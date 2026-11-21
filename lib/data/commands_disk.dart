@@ -13,6 +13,8 @@ const List<LinuxCommand> diskCommands = [
       CommandOption('-T, --print-type', '显示文件系统类型'),
       CommandOption('-i, --inodes', '查看 inode 使用情况'),
       CommandOption('-a, --all', '显示所有文件系统'),
+      CommandOption('-k / -m', '以 KB / MB 为单位显示'),
+      CommandOption('-x <类型>', '排除指定类型的文件系统'),
       CommandOption('--total', '显示汇总行'),
     ],
     examples: [
@@ -20,6 +22,8 @@ const List<LinuxCommand> diskCommands = [
       CommandExample('df -h /home', '查看 /home 所在文件系统'),
       CommandExample('df -i', '查看 inode 使用情况'),
       CommandExample('df -hT', '查看空间和文件系统类型'),
+      CommandExample('df -h --total', '查看各分区及总计'),
+      CommandExample('df -h -x tmpfs -x devtmpfs', '只看真实磁盘分区'),
     ],
   ),
   LinuxCommand(
@@ -34,12 +38,16 @@ const List<LinuxCommand> diskCommands = [
       CommandOption('-a, --all', '包含文件而不只是目录'),
       CommandOption('--max-depth=<层数>', '限制显示深度'),
       CommandOption('-c', '显示汇总'),
+      CommandOption('--exclude <模式>', '排除匹配的文件'),
+      CommandOption('-x', '不跨文件系统统计'),
     ],
     examples: [
       CommandExample('du -sh dir', '查看目录总占用'),
       CommandExample('du -sh *', '查看当前目录各条目占用'),
       CommandExample('du -h --max-depth=1', '只看一层子目录的占用'),
       CommandExample('du -sh * | sort -rh | head', '找出占用最大的几个'),
+      CommandExample('du -ah dir | sort -rh | head', '含文件，按大小排行'),
+      CommandExample('du -sh --exclude="*.log" dir', '统计时排除日志文件'),
     ],
   ),
   LinuxCommand(
@@ -59,6 +67,8 @@ const List<LinuxCommand> diskCommands = [
       CommandExample('sudo mount /dev/sdb1 /mnt', '挂载分区'),
       CommandExample('sudo mount -o loop file.iso /mnt', '挂载 ISO 镜像'),
       CommandExample('sudo mount -o ro /dev/sdb1 /mnt', '只读挂载'),
+      CommandExample('sudo mount -t vfat /dev/sdb1 /mnt', '按类型挂载 U 盘'),
+      CommandExample('sudo mount --bind /src /dst', '绑定挂载目录'),
     ],
   ),
   LinuxCommand(
@@ -90,6 +100,7 @@ const List<LinuxCommand> diskCommands = [
     ],
     examples: [
       CommandExample('sudo fdisk -l', '列出磁盘和分区'),
+      CommandExample('sudo fdisk -l /dev/sda', '列出指定磁盘的分区'),
       CommandExample('sudo fdisk /dev/sda', '进入分区交互界面'),
     ],
   ),

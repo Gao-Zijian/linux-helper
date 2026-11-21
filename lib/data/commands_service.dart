@@ -13,14 +13,22 @@ const List<LinuxCommand> serviceCommands = [
       CommandOption('status <服务>', '查看服务状态'),
       CommandOption('enable/disable <服务>', '设置/取消开机自启'),
       CommandOption('reload <服务>', '重载配置'),
+      CommandOption('is-enabled <服务>', '查看是否开机自启'),
       CommandOption('list-units', '列出所有单元'),
+      CommandOption('list-unit-files', '列出所有单元文件'),
+      CommandOption('mask/unmask <服务>', '屏蔽/解除屏蔽服务'),
       CommandOption('daemon-reload', '重载 systemd 配置'),
     ],
     examples: [
       CommandExample('sudo systemctl start nginx', '启动 nginx'),
       CommandExample('sudo systemctl enable nginx', '设置开机自启'),
       CommandExample('systemctl status nginx', '查看服务状态'),
+      CommandExample('systemctl is-enabled nginx', '查看是否开机自启'),
       CommandExample('sudo systemctl restart sshd', '重启 ssh 服务'),
+      CommandExample('sudo systemctl reload nginx', '重载 nginx 配置'),
+      CommandExample('systemctl list-units --type=service', '列出所有服务'),
+      CommandExample('systemctl list-units --type=service --state=running', '列出运行中的服务'),
+      CommandExample('sudo systemctl daemon-reload', '重载 systemd 配置'),
     ],
   ),
   LinuxCommand(
@@ -56,8 +64,10 @@ const List<LinuxCommand> serviceCommands = [
     examples: [
       CommandExample('sudo journalctl -u nginx', '查看 nginx 日志'),
       CommandExample('sudo journalctl -f', '实时跟踪系统日志'),
+      CommandExample('sudo journalctl -b', '查看本次启动以来的日志'),
       CommandExample('sudo journalctl --since "1 hour ago"', '看最近一小时日志'),
       CommandExample('sudo journalctl -p err', '只看错误日志'),
+      CommandExample('sudo journalctl -k', '查看内核日志'),
     ],
   ),
   LinuxCommand(
@@ -163,6 +173,8 @@ const List<LinuxCommand> serviceCommands = [
       CommandExample('crontab -l', '查看已有任务'),
       CommandExample('0 2 * * * /path/backup.sh', '每天凌晨 2 点备份'),
       CommandExample('*/5 * * * * /path/check.sh', '每 5 分钟执行一次'),
+      CommandExample('0 * * * * /path/hourly.sh', '每小时整点执行'),
+      CommandExample('@reboot /path/start.sh', '开机自动执行'),
     ],
   ),
   LinuxCommand(

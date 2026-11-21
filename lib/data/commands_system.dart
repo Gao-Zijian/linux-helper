@@ -20,6 +20,7 @@ const List<LinuxCommand> systemCommands = [
       CommandExample('uname -a', '查看完整系统信息'),
       CommandExample('uname -r', '只查看内核版本'),
       CommandExample('uname -m', '查看硬件架构'),
+      CommandExample('uname -srm', '查看内核名、版本和架构'),
     ],
   ),
   LinuxCommand(
@@ -54,6 +55,7 @@ const List<LinuxCommand> systemCommands = [
       CommandExample('uptime', '查看运行时长和负载'),
       CommandExample('uptime -p', '只显示"已运行 X 小时"'),
       CommandExample('uptime -s', '查看系统启动时间'),
+      CommandExample('watch -n 1 uptime', '每秒刷新负载和运行时长'),
     ],
   ),
   LinuxCommand(
@@ -73,8 +75,12 @@ const List<LinuxCommand> systemCommands = [
     examples: [
       CommandExample('date', '显示当前日期时间'),
       CommandExample('date +%Y-%m-%d', '输出标准格式日期'),
+      CommandExample('date "+%Y-%m-%d %H:%M:%S"', '输出完整日期时间'),
       CommandExample('date +%s', '输出当前 Unix 时间戳'),
+      CommandExample('date +%A', '输出星期几'),
       CommandExample('date -d "2 days ago"', '计算两天前的日期'),
+      CommandExample('date -d "@1600000000"', '把时间戳转成日期'),
+      CommandExample('date -u', '以 UTC 时间显示'),
     ],
   ),
   LinuxCommand(
@@ -210,6 +216,8 @@ const List<LinuxCommand> systemCommands = [
     examples: [
       CommandExample('free -h', '以可读单位查看内存使用'),
       CommandExample('free -m', '以 MB 为单位查看'),
+      CommandExample('free -g', '以 GB 为单位查看'),
+      CommandExample('free -h --total', '查看内存并显示汇总'),
       CommandExample('free -h -s 2', '每 2 秒刷新内存状态'),
     ],
   ),
@@ -229,6 +237,8 @@ const List<LinuxCommand> systemCommands = [
       CommandExample('lsblk', '查看磁盘和分区结构'),
       CommandExample('lsblk -f', '查看文件系统类型和挂载点'),
       CommandExample('lsblk -o NAME,SIZE,TYPE,MOUNTPOINT', '自定义列查看'),
+      CommandExample('lsblk -a', '查看所有设备（含空的）'),
+      CommandExample('lsblk /dev/sda', '只查看指定磁盘'),
     ],
   ),
   LinuxCommand(

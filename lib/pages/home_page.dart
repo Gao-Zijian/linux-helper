@@ -20,6 +20,16 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   SortMode _sortMode = SortMode.alphabetical;
   String _keyword = '';
+  final _searchController = TextEditingController();
+
+  // 当前查看的命令；为 null 时显示欢迎页
+  LinuxCommand? _current;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,11 +37,22 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.primary,
         foregroundColor: Colors.white,
-        title: const Text(
-          'linux-helper',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        title: Text(
+          _current == null ? 'linux-helper' : '命令详情',
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
+        // 有抽屉时左侧自动显示汉堡图标；详情页额外提供「返回首页」按钮
+        actions: _current == null
+            ? null
+            : [
+                IconButton(
+                  tooltip: '返回首页',
+                  icon: const Icon(Icons.home_outlined),
+                  onPressed: () => setState(() => _current = null),
+                ),
+              ],
       ),
+      // 唯一的抽屉，位于根 Scaffold，任意界面（首页/详情）都能从左侧划出
       drawer: Drawer(
         width: 300,
         child: SafeArea(
@@ -46,8 +67,18 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
-      body: _buildBody(context),
+      body: _current == null
+          ? _buildWelcome(context)
+          : CommandDetailView(command: _current!),
     );
+  }
+
+  void _openCommand(LinuxCommand cmd) {
+    // 点选命令后清空搜索词，避免抽屉重开时列表仍被过滤
+    _keyword = '';
+    _searchController.clear();
+    Navigator.pop(context); // 关闭抽屉
+    setState(() => _current = cmd);
   }
 
   // ---------------- 抽屉头部 ----------------
@@ -136,10 +167,21 @@ class _HomePageState extends State<HomePage> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
       child: TextField(
+        controller: _searchController,
         onChanged: (v) => setState(() => _keyword = v.trim()),
         decoration: InputDecoration(
           hintText: '搜索命令…',
           prefixIcon: const Icon(Icons.search, size: 20),
+          suffixIcon: _keyword.isEmpty
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.clear, size: 18),
+                  tooltip: '清除搜索',
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _keyword = '');
+                  },
+                ),
           isDense: true,
           filled: true,
           fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
@@ -252,18 +294,12 @@ class _HomePageState extends State<HomePage> {
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 12),
       ),
-      onTap: () {
-        Navigator.pop(context); // 关闭抽屉
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => DetailPage(command: cmd)),
-        );
-      },
+      onTap: () => _openCommand(cmd),
     );
   }
 
-  // ---------------- 主内容区 ----------------
-  Widget _buildBody(BuildContext context) {
+  // ---------------- 欢迎页 ----------------
+  Widget _buildWelcome(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Padding(
@@ -278,7 +314,11 @@ class _HomePageState extends State<HomePage> {
                 color: scheme.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.terminal, size: 44, color: Color(0xFF1E88E5)),
+              child: const Icon(
+                Icons.terminal,
+                size: 44,
+                color: Color(0xFF1E88E5),
+              ),
             ),
             const SizedBox(height: 20),
             const Text(

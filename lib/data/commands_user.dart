@@ -15,11 +15,14 @@ const List<LinuxCommand> userCommands = [
       CommandOption('-G <组>', '指定附加组'),
       CommandOption('-d <目录>', '指定家目录'),
       CommandOption('-u <UID>', '指定用户 ID'),
+      CommandOption('-e <日期>', '设置账号过期日期'),
+      CommandOption('-r', '创建系统账号'),
     ],
     examples: [
       CommandExample('sudo useradd -m -s /bin/bash john', '创建带家目录的用户'),
       CommandExample('sudo useradd -G sudo john', '创建并加入 sudo 组'),
       CommandExample('sudo useradd -m -s /bin/bash -u 2000 alice', '指定 UID 创建'),
+      CommandExample('sudo useradd -m -s /usr/sbin/nologin bob', '创建不可登录的服务账号'),
     ],
   ),
   LinuxCommand(
@@ -74,6 +77,9 @@ const List<LinuxCommand> userCommands = [
       CommandExample('passwd', '修改自己的密码'),
       CommandExample('sudo passwd john', '管理员设置某用户密码'),
       CommandExample('sudo passwd -S john', '查看账号密码状态'),
+      CommandExample('sudo passwd -l john', '锁定账号密码'),
+      CommandExample('sudo passwd -u john', '解锁账号密码'),
+      CommandExample('sudo passwd -e john', '强制下次登录改密码'),
     ],
   ),
   LinuxCommand(

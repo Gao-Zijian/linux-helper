@@ -17,7 +17,10 @@ const List<LinuxCommand> shellCommands = [
       CommandExample('echo hello', '输出文本'),
       CommandExample('echo -n "no newline"', '输出但不换行'),
       CommandExample('echo -e "line1\\nline2"', '输出多行'),
+      CommandExample('echo "\$HOME"', '输出环境变量的值'),
+      CommandExample('echo "\$((1+2))"', '输出算术运算结果'),
       CommandExample('echo "text" >> file.txt', '追加内容到文件'),
+      CommandExample('echo {a,b,c}', '大括号展开输出多个值'),
     ],
   ),
   LinuxCommand(
@@ -69,6 +72,7 @@ const List<LinuxCommand> shellCommands = [
     examples: [
       CommandExample('export PATH=\$PATH:/usr/local/bin', '追加 PATH'),
       CommandExample('export JAVA_HOME=/usr/lib/jvm/java', '设置环境变量'),
+      CommandExample('export LANG=en_US.UTF-8', '设置语言环境'),
       CommandExample('export', '查看所有环境变量'),
     ],
   ),
@@ -277,8 +281,10 @@ const List<LinuxCommand> shellCommands = [
     examples: [
       CommandExample('find . -name "*.log" | xargs rm', '批量删除找到的文件'),
       CommandExample('find . -name "*.txt" -print0 | xargs -0 grep foo', '安全地批量搜索'),
+      CommandExample('ls | xargs -n 5', '每次传 5 个参数分批处理'),
       CommandExample('ls | xargs -I {} echo "file: {}"', '逐个处理'),
       CommandExample('cat urls.txt | xargs -P 4 curl -O', '并行下载'),
+      CommandExample('echo "a b c" | xargs -t mkdir', '打印实际执行的命令'),
     ],
   ),
   LinuxCommand(

@@ -18,13 +18,21 @@ const List<LinuxCommand> archiveCommands = [
       CommandOption('-v, --verbose', '显示处理过程'),
       CommandOption('-f <文件>', '指定归档文件名'),
       CommandOption('-C <目录>', '解压到指定目录'),
+      CommandOption('--exclude <模式>', '打包时排除匹配的文件'),
+      CommandOption('-r', '向已有归档追加文件'),
+      CommandOption('--delete', '从归档中删除文件'),
+      CommandOption('-u', '只追加比归档中更新的文件'),
     ],
     examples: [
       CommandExample('tar -czf backup.tar.gz dir', '打包并 gzip 压缩目录'),
       CommandExample('tar -xzf backup.tar.gz', '解压 tar.gz 文件'),
+      CommandExample('tar -cjf backup.tar.bz2 dir', '用 bzip2 压缩打包'),
+      CommandExample('tar -cJf backup.tar.xz dir', '用 xz 压缩打包'),
       CommandExample('tar -tf backup.tar.gz', '查看归档内容不解压'),
       CommandExample('tar -czvf backup.tar.gz dir', '压缩并显示过程'),
+      CommandExample('tar -czf backup.tar.gz --exclude="*.log" dir', '打包但排除 log'),
       CommandExample('tar -xzf file.tar.gz -C /tmp', '解压到指定目录'),
+      CommandExample('tar -xzf file.tar.gz specific.txt', '只解压归档中的某个文件'),
     ],
   ),
   LinuxCommand(
@@ -45,7 +53,10 @@ const List<LinuxCommand> archiveCommands = [
       CommandExample('gzip file.txt', '压缩文件为 file.txt.gz'),
       CommandExample('gzip -d file.txt.gz', '解压 gz 文件'),
       CommandExample('gzip -k file.txt', '压缩但保留原文件'),
+      CommandExample('gzip -c file.txt > file.gz', '压缩并自定义输出'),
       CommandExample('gzip -9 bigfile', '最高压缩率压缩'),
+      CommandExample('gzip -l file.gz', '查看压缩文件信息'),
+      CommandExample('gzip -t file.gz', '测试压缩文件完整性'),
     ],
   ),
   LinuxCommand(
@@ -93,7 +104,9 @@ const List<LinuxCommand> archiveCommands = [
     examples: [
       CommandExample('bzip2 file', '压缩为 file.bz2'),
       CommandExample('bzip2 -d file.bz2', '解压 bz2 文件'),
+      CommandExample('bzip2 -k file', '压缩但保留原文件'),
       CommandExample('tar -cjf archive.tar.bz2 dir', 'bzip2 压缩打包'),
+      CommandExample('tar -xjf archive.tar.bz2', '解压 bzip2 归档'),
     ],
   ),
   LinuxCommand(
@@ -127,7 +140,9 @@ const List<LinuxCommand> archiveCommands = [
     examples: [
       CommandExample('xz file', '压缩为 file.xz'),
       CommandExample('xz -d file.xz', '解压 xz 文件'),
+      CommandExample('xz -k file', '压缩但保留原文件'),
       CommandExample('tar -cJf archive.tar.xz dir', 'xz 压缩打包'),
+      CommandExample('tar -xJf archive.tar.xz', '解压 xz 归档'),
       CommandExample('xz -9 -T 4 bigfile', '多线程最高压缩'),
     ],
   ),
@@ -163,8 +178,10 @@ const List<LinuxCommand> archiveCommands = [
     examples: [
       CommandExample('zip -r archive.zip dir', '递归压缩整个目录'),
       CommandExample('zip archive.zip a.txt b.txt', '压缩多个文件'),
+      CommandExample('zip -9 -r archive.zip dir', '最高压缩率打包'),
       CommandExample('zip -e -r secret.zip dir', '加密压缩'),
       CommandExample('zip -r a.zip dir -x "*.log"', '压缩但排除 log 文件'),
+      CommandExample('zip -r a.zip dir -x "*.git*"', '压缩但排除版本库'),
     ],
   ),
   LinuxCommand(
@@ -185,6 +202,9 @@ const List<LinuxCommand> archiveCommands = [
       CommandExample('unzip archive.zip', '解压到当前目录'),
       CommandExample('unzip -d /tmp archive.zip', '解压到指定目录'),
       CommandExample('unzip -l archive.zip', '查看压缩包内容'),
+      CommandExample('unzip -o archive.zip', '覆盖已有文件直接解压'),
+      CommandExample('unzip -n archive.zip', '不覆盖已有文件'),
+      CommandExample('unzip -t archive.zip', '测试压缩包完整性'),
       CommandExample('unzip -P pass archive.zip', '用密码解压'),
     ],
   ),

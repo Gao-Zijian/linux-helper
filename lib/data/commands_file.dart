@@ -10,6 +10,7 @@ const List<LinuxCommand> fileCommands = [
         'ls 是 list 的缩写，是使用频率最高的命令之一，几乎每次打开终端都会用到。它的历史可以追溯到 1961 年的 CTSS 系统以及 1965 年的 Multics 系统，Unix 的 ls 命令则由 Ken Thompson 和 Dennis Ritchie 等人继承发展而来。ls 的职责非常纯粹：把目录里的文件和子目录的名字显示出来，但它通过丰富的选项可以同时显示权限、所有者、大小、修改时间等元数据。最常用的组合是 ls -l，它用"长格式"输出，每一行包含文件类型与权限位、硬链接数、属主、属组、字节数、修改时间和文件名，行首的十个字符里第一个字符表示文件类型（- 普通文件、d 目录、l 符号链接、b 块设备、c 字符设备、s 套接字、p 命名管道），后面九个字符则按"属主/属组/其他人"三组各三个权限位（r 读、w 写、x 执行）排列。日常里人们习惯给 ls 配一个别名 alias ls="ls --color=auto"，让不同类型的文件显示不同颜色，这样目录、可执行文件、链接一眼就能分辨。ls -a 会额外显示以点开头的隐藏文件，ls -h 把文件大小换成人类可读的 K/M/G 单位，ls -t 按修改时间倒序排列，ls -S 按文件大小排序。值得一提的是，ls 的结果默认并不区分文件和目录，很多新手误以为 ls 是"查看目录本身"，其实它查看的是目录这个特殊文件里记录的名字列表。',
     options: [
       CommandOption('-a, --all', '显示所有文件，包括以 . 开头的隐藏文件'),
+      CommandOption('-A, --almost-all', '显示所有文件，但不含 . 和 .. 本身'),
       CommandOption('-l', '使用长格式，显示权限、属主、大小、时间等详细信息'),
       CommandOption('-h, --human-readable', '与 -l 配合，文件大小以 K/M/G 等可读单位显示'),
       CommandOption('-t', '按修改时间排序，最新的排在最前'),
@@ -18,6 +19,9 @@ const List<LinuxCommand> fileCommands = [
       CommandOption('-R, --recursive', '递归列出所有子目录内容'),
       CommandOption('-i, --inode', '显示每个文件的 inode 编号'),
       CommandOption('-d, --directory', '只显示目录本身的信息，不列出目录内容'),
+      CommandOption('-F, --classify', '在文件名后加标记：/ 目录、* 可执行、@ 链接'),
+      CommandOption('--color=auto', '按文件类型着色显示（目录/可执行/链接不同色）'),
+      CommandOption('-Q, --quote-name', '用双引号包裹文件名'),
       CommandOption('-1', '每行只显示一个文件名'),
     ],
     examples: [
@@ -26,8 +30,11 @@ const List<LinuxCommand> fileCommands = [
       CommandExample('ls -lh', '长格式 + 人类可读的文件大小'),
       CommandExample('ls -lt', '按修改时间从新到旧排列'),
       CommandExample('ls -lS', '按文件大小从大到小排列'),
+      CommandExample('ls -ltr', '按修改时间从旧到新排列'),
       CommandExample('ls -R', '递归列出当前目录及所有子目录的内容'),
       CommandExample('ls -ld /etc', '只查看 /etc 目录本身的属性，不展开其内容'),
+      CommandExample('ls -F', '用后缀标记区分文件类型'),
+      CommandExample('ls -l /home | grep "^d"', '只列出目录'),
     ],
   ),
   LinuxCommand(
@@ -39,6 +46,7 @@ const List<LinuxCommand> fileCommands = [
     options: [
       CommandOption('cd [目录]', '进入指定目录'),
       CommandOption('cd ~', '回到当前用户的家目录'),
+      CommandOption('cd ~<用户>', '进入指定用户的家目录'),
       CommandOption('cd ..', '回到上一级目录'),
       CommandOption('cd -', '回到上一次所在目录'),
       CommandOption('cd /', '切换到根目录'),
@@ -47,8 +55,11 @@ const List<LinuxCommand> fileCommands = [
       CommandExample('cd /etc', '切换到 /etc 目录'),
       CommandExample('cd', '直接回到当前用户的家目录'),
       CommandExample('cd ..', '返回上一级目录'),
+      CommandExample('cd ../../..', '向上返回三级目录'),
       CommandExample('cd -', '在前后两个目录之间来回切换'),
       CommandExample('cd ~/project', '进入家目录下的 project 目录'),
+      CommandExample('cd ~root', '进入 root 用户的家目录'),
+      CommandExample('cd "\$HOME"', '用变量进入家目录'),
     ],
   ),
   LinuxCommand(
@@ -64,7 +75,9 @@ const List<LinuxCommand> fileCommands = [
     examples: [
       CommandExample('pwd', '打印当前目录的绝对路径'),
       CommandExample('pwd -P', '打印解析符号链接后的真实物理路径'),
+      CommandExample('pwd -L', '打印保留符号链接的逻辑路径'),
       CommandExample('cd /tmp && pwd', '进入 /tmp 后确认当前所在位置'),
+      CommandExample('echo "当前目录：\$(pwd)"', '在脚本中取当前目录值'),
     ],
   ),
   LinuxCommand(
@@ -82,7 +95,9 @@ const List<LinuxCommand> fileCommands = [
       CommandExample('mkdir project', '创建名为 project 的目录'),
       CommandExample('mkdir -p a/b/c', '一次创建多级嵌套目录'),
       CommandExample('mkdir -m 700 secret', '创建仅属主可访问的目录'),
+      CommandExample('mkdir -m 755 public', '创建标准权限的目录'),
       CommandExample('mkdir -v dir1 dir2', '创建多个目录并打印结果'),
+      CommandExample('mkdir -p ~/project/{src,bin,lib}', '用大括号一次建多个子目录'),
     ],
   ),
   LinuxCommand(
@@ -114,6 +129,8 @@ const List<LinuxCommand> fileCommands = [
       CommandOption('-i', '删除每个文件前都询问确认'),
       CommandOption('-v, --verbose', '打印被删除的每个文件'),
       CommandOption('-d, --dir', '删除空目录（不递归）'),
+      CommandOption('-I', '删除超过 3 个文件时，只提示一次确认'),
+      CommandOption('--one-file-system', '递归时不跨越到其它文件系统'),
       CommandOption('--', '分隔选项与文件名，防止 - 开头的名字被当选项'),
     ],
     examples: [
@@ -121,6 +138,7 @@ const List<LinuxCommand> fileCommands = [
       CommandExample('rm -i *.txt', '删除所有 txt 文件，每个都询问确认'),
       CommandExample('rm -rf build', '递归强制删除 build 目录及其内容（慎用）'),
       CommandExample('rm -v *.log', '删除所有 log 文件并打印过程'),
+      CommandExample('rm -I *.tmp', '批量删除临时文件，只确认一次'),
       CommandExample('rm -- -file', '删除名为 -file 的特殊文件'),
     ],
   ),
@@ -138,6 +156,8 @@ const List<LinuxCommand> fileCommands = [
       CommandOption('-a, --archive', '归档模式复制，完整保留属性与链接'),
       CommandOption('-v, --verbose', '打印复制过程'),
       CommandOption('-f, --force', '覆盖时强制，不提示'),
+      CommandOption('-n, --no-clobber', '不覆盖已存在的目标文件'),
+      CommandOption('-b, --backup', '覆盖前先备份目标文件'),
       CommandOption('-l, --link', '不复制内容，改为创建硬链接'),
       CommandOption('-s, --symbolic-link', '不复制内容，改为创建符号链接'),
     ],
@@ -146,7 +166,9 @@ const List<LinuxCommand> fileCommands = [
       CommandExample('cp -r dir1 dir2', '递归复制整个目录'),
       CommandExample('cp -a src dst', '归档模式完整复制目录，保留一切属性'),
       CommandExample('cp -u a.txt backup/', '仅当 a.txt 更新时才覆盖备份'),
+      CommandExample('cp -n a.txt dir/', '目标已存在则不覆盖'),
       CommandExample('cp f1 f2 f3 /tmp/', '一次复制多个文件到同一目录'),
+      CommandExample('cp -p file /backup/', '复制并保留权限和时间戳'),
     ],
   ),
   LinuxCommand(
@@ -168,6 +190,9 @@ const List<LinuxCommand> fileCommands = [
       CommandExample('mv old.txt new.txt', '重命名文件'),
       CommandExample('mv dir1 dir2', '移动或重命名目录'),
       CommandExample('mv -i *.txt docs/', '移动所有 txt 文件，覆盖前询问'),
+      CommandExample('mv -n a.txt dir/', '目标已存在则跳过'),
+      CommandExample('mv -u a.txt backup/', '仅当源更新时才移动'),
+      CommandExample('mv -b a.txt dir/', '覆盖前自动备份目标'),
       CommandExample('mv -v f1 f2 f3 /backup/', '移动多个文件并打印过程'),
     ],
   ),
@@ -187,8 +212,11 @@ const List<LinuxCommand> fileCommands = [
     ],
     examples: [
       CommandExample('touch file.txt', '创建空文件，或更新已有文件时间戳'),
+      CommandExample('touch f1 f2 f3', '一次创建多个空文件'),
       CommandExample('touch -a file.txt', '只更新访问时间'),
+      CommandExample('touch -m file.txt', '只更新修改时间'),
       CommandExample('touch -d "2 days ago" file.txt', '把时间设为两天前'),
+      CommandExample('touch -t 202401011200 file.txt', '设为指定时间'),
       CommandExample('touch -r a.txt b.txt', '让 b.txt 的时间戳与 a.txt 一致'),
     ],
   ),
@@ -208,8 +236,11 @@ const List<LinuxCommand> fileCommands = [
     examples: [
       CommandExample('ln a.txt b.txt', '为 a.txt 创建硬链接 b.txt'),
       CommandExample('ln -s /usr/bin/python3 python', '创建指向 python3 的软链接'),
+      CommandExample('ln -s file.txt link', '创建软链接 link'),
       CommandExample('ln -sf target link', '强制更新软链接指向'),
       CommandExample('ln -s ../config/app.conf app.conf', '用相对路径创建软链接'),
+      CommandExample('readlink link', '查看软链接指向的目标'),
+      CommandExample('unlink link', '删除软链接'),
     ],
   ),
   LinuxCommand(
@@ -229,6 +260,8 @@ const List<LinuxCommand> fileCommands = [
       CommandExample('stat -f /', '查看根目录所在文件系统的信息'),
       CommandExample('stat -c %s file.txt', '只输出文件的字节大小'),
       CommandExample('stat -c %a file.txt', '以八进制输出文件的权限位'),
+      CommandExample('stat -c %y file.txt', '查看文件的修改时间'),
+      CommandExample('stat -c %U file.txt', '查看文件的属主'),
     ],
   ),
   LinuxCommand(
@@ -427,8 +460,11 @@ const List<LinuxCommand> fileCommands = [
     examples: [
       CommandExample('dd if=ubuntu.iso of=/dev/sdb bs=4M status=progress', '制作 U 盘启动盘'),
       CommandExample('dd if=/dev/zero of=test bs=1M count=100', '生成 100M 的零填充文件'),
+      CommandExample('dd if=/dev/urandom of=rand bs=1K count=1', '生成随机数据文件'),
       CommandExample('dd if=/dev/sda of=disk.img bs=64K', '备份整块磁盘为镜像'),
+      CommandExample('dd if=disk.img of=/dev/sdb bs=4M', '把镜像写回磁盘'),
       CommandExample('dd if=old of=new conv=ucase', '复制并把内容转为大写'),
+      CommandExample('dd if=/dev/zero of=swap bs=1M count=1024', '生成 1G 交换文件'),
     ],
   ),
   LinuxCommand(
