@@ -1,415 +1,5383 @@
 import '../models/command.dart';
 
-/// 系统信息命令
-const List<LinuxCommand> systemCommands = [
+final List<LinuxCommand> systemCommands = [
   LinuxCommand(
-    name: 'uname',
+    name: 'cal',
     category: CategoryId.system,
-    function: '显示系统内核信息',
-    basicUsage:
-        'uname 是 unix name 的缩写，用来显示当前系统的信息，最经典也最常见的用法是 uname -a，一口气输出内核名、主机名、内核版本号、硬件架构、操作系统等全部信息。单独执行 uname 默认只显示内核名称（如 Linux）。各选项对应不同字段：-s 内核名、-n 主机名、-r 内核版本（release）、-v 内核编译版本、-m 机器硬件架构（如 x86_64、aarch64）、-p 处理器类型、-i 硬件平台、-o 操作系统。写脚本判断系统架构时，uname -m 是标准做法，很多安装脚本靠它决定下载 x86 还是 arm 的二进制包。',
-    options: [
-      CommandOption('-a, --all', '显示全部信息'),
-      CommandOption('-s, --kernel-name', '内核名称'),
-      CommandOption('-n, --nodename', '主机名'),
-      CommandOption('-r, --kernel-release', '内核版本'),
-      CommandOption('-m, --machine', '硬件架构'),
-      CommandOption('-o, --operating-system', '操作系统'),
-    ],
-    examples: [
-      CommandExample('uname -a', '查看完整系统信息'),
-      CommandExample('uname -r', '只查看内核版本'),
-      CommandExample('uname -m', '查看硬件架构'),
-      CommandExample('uname -srm', '查看内核名、版本和架构'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'hostname',
-    category: CategoryId.system,
-    function: '显示或设置主机名',
-    basicUsage:
-        'hostname 显示或设置系统的主机名（网络上的机器标识）。不带参数时打印当前主机名，hostname 新名字 可以临时修改主机名（重启后失效），持久化修改则需要编辑 /etc/hostname 文件或用 hostnamectl set-hostname。选项 -i 显示主机名对应的 IP 地址，-I 显示所有非回环 IP 地址，-f 显示完整限定域名（FQDN），-s 只显示短主机名（去掉域名部分）。在多机服务器环境里，确认自己连到了哪台机器时 hostname 是最快的检查。',
-    options: [
-      CommandOption('-i, --ip-address', '显示主机名对应的 IP'),
-      CommandOption('-I, --all-ip-addresses', '显示所有非回环 IP'),
-      CommandOption('-f, --fqdn', '显示完整域名'),
-      CommandOption('-s, --short', '只显示短主机名'),
-    ],
-    examples: [
-      CommandExample('hostname', '查看当前主机名'),
-      CommandExample('hostname -I', '查看本机所有 IP 地址'),
-      CommandExample('hostname -f', '查看完整域名'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'uptime',
-    category: CategoryId.system,
-    function: '显示系统运行时间和负载',
-    basicUsage:
-        'uptime 显示系统已经连续运行了多长时间，同时给出当前时间、登录用户数和过去 1 分钟、5 分钟、15 分钟的平均负载（load average）。负载是衡量系统繁忙程度的关键指标：大致可以理解为"等待运行的进程平均数"，数字和 CPU 核数对比——单核机器负载 1.0 意味着满载，多核则要除以核数。uptime 是排查"系统为什么变卡"的第一眼：如果负载远高于核数，说明有进程在排队。它的历史可以追溯到早期 Unix，是最古老的系统诊断命令之一。',
-    options: [
-      CommandOption('-p, --pretty', '以更友好的格式显示运行时长'),
-      CommandOption('-s, --since', '显示系统启动的时间点'),
-    ],
-    examples: [
-      CommandExample('uptime', '查看运行时长和负载'),
-      CommandExample('uptime -p', '只显示"已运行 X 小时"'),
-      CommandExample('uptime -s', '查看系统启动时间'),
-      CommandExample('watch -n 1 uptime', '每秒刷新负载和运行时长'),
-    ],
+    function: '以日历网格形式显示指定月份或年份的日期排列',
+    basicUsage: '''```bash
+cal [选项] [[月份] 年份]
+```
+
+cal 把日期排成一张月历表格打印出来。不带任何参数时，它显示当前月份的日历；给出一个月份和一个年份，例如 cal 1 2024，就显示 2024 年 1 月；只给出一个年份，例如 cal 2024，则显示整年的日历。月份用 1 到 12 的数字表示，年份要写完整四位，这样才能和月份参数区分开。参数的位置是固定的，月份在前、年份在后，写反了会把月份当成年份来解释。
+
+输出的第一行居中显示月份和年份，例如 January 2024。第二行是星期标题，依次列出七个缩写：Su 是星期日，Mo 是星期一，Tu 是星期二，We 是星期三，Th 是星期四，Fr 是星期五，Sa 是星期六。它们对应下面的七列，因此每一列固定代表一个星期几。标题行下方的数字就是该月的日期，按星期对齐排成若干行，从该月第一天所在的列开始，一直排到月末。日期之间用空格隔开，看起来整齐清晰。
+
+传统上第一列是星期日，这一点由默认设置决定。如果希望星期一作为一周的开始，可以使用相应的选项，此时标题行的顺序会变成 Mo Tu We Th Fr Sa Su，日期也跟着整体挪动。某些实现还提供反向选项，把星期日重新设为第一列。理解这一点很重要，因为同一个月的日历在两种设置下外观不同，但日期与星期的对应关系是一致的。
+
+除了单个月份，cal 还能一次显示多张月历。-3 显示上个月、本月和下个月，非常适合快速查看前后时间；-n 加上数字显示从指定月份开始的连续若干个月；-y 显示全年。还有 -j 选项把格子里的数字改成一年中的第几天，例如 2 月的日期会显示成 32 到 60 这样的编号，而不是 1 到 29。选项可以和月份年份参数配合使用，命令会按选项指定的范围展开。
+
+使用时要注意，不同来源的 cal 实现在细节上略有差异，例如全年日历是逐月排列还是多个月份并排显示，以及是否支持高亮今天的选项。显示结果还会受到当前地区设置的影响，星期起始日和月份名称语言都可能随之变化，下面示例采用中文环境下也常见的英文缩写与周日开头的排版作为说明。''',
+    options: '''- `-3`：显示上个月、当前月和下个月共三张月历，依次纵向排列。不带月份年份参数时以当前月份为中心，带参数时以给定月份为中心，便于一眼看清相邻月份。
+
+- `-m`：把星期一定为一周的第一天。加上它后，标题列顺序变为 Mo Tu We Th Fr Sa Su，所有日期按这个新顺序重新对齐。
+
+- `-s`：把星期日定为一周的第一天。这是多数环境下的默认行为，显式写出可以在地区设置不同的情况下强制得到周日开头的排版。
+
+- `-j`：用一年中的第几天来标记日期，也就是儒略日编号。1 月显示 1 到 31，2 月接着显示 32 起，闰年 2 月最后一天为 60，不再显示每月从 1 开始的日号。
+
+- `-y`：显示指定年份的全年日历。不带年份参数时显示今年，具体排版因实现而异，常见做法是把十二个月分成若干组并排输出。
+
+- `-n`：显示连续若干个月的日历，后面跟要显示的月数。它通常和月份年份参数配合使用，例如从 2024 年 1 月开始连续显示三个月。
+
+- `--help`：显示帮助信息并退出，列出可用选项和参数写法。''',
+    examples: '''**显示当前月份的日历**
+
+不带参数直接执行，打印当前月份的月历。这里假设当前是 2024 年 1 月。
+
+```bash
+cal
+```
+
+输出：
+
+```
+   January 2024
+Su Mo Tu We Th Fr Sa
+ 1  2  3  4  5  6
+ 8  9 10 11 12 13 14
+15 16 17 18 19 20 21
+22 23 24 25 26 27 28
+29 30 31
+```
+
+第一行是居中的月份和年份 January 2024。第二行是星期标题，七列依次是周日到周六。下面五行是日期，1 月 1 日落在周一列，所以第一行的数字从 Mo 列开始，前面留出空白。每行七个位置对应一周七天，日期按此规律排到 31 日结束。
+
+**显示指定月份的日历**
+
+依次给出月份和年份，就能查看任意月份。
+
+```bash
+cal 1 2024
+```
+
+输出：
+
+```
+   January 2024
+Su Mo Tu We Th Fr Sa
+ 1  2  3  4  5  6
+ 8  9 10 11 12 13 14
+15 16 17 18 19 20 21
+22 23 24 25 26 27 28
+29 30 31
+```
+
+参数中 1 表示一月，2024 表示年份，结果与直接显示当前月份相同，因为这里假设的当前月份正好是一月。若写成 cal 2 2024，则显示二月的日历。年份要写四位，写 cal 1 24 会被理解成别的含义而得不到预期结果。
+
+**显示当前月及前后两个月**
+
+-3 一次给出上个月、本月和下个月，便于对照查看。下面假设当前是 2024 年 6 月。
+
+```bash
+cal -3
+```
+
+输出：
+
+```
+      May 2024
+Su Mo Tu We Th Fr Sa
+          1  2  3  4
+ 5  6  7  8  9 10 11
+12 13 14 15 16 17 18
+19 20 21 22 23 24 25
+26 27 28 29 30 31
+
+      June 2024
+Su Mo Tu We Th Fr Sa
+                   1
+ 2  3  4  5  6  7  8
+ 9 10 11 12 13 14 15
+16 17 18 19 20 21 22
+23 24 25 26 27 28 29
+30
+
+      July 2024
+Su Mo Tu We Th Fr Sa
+    1  2  3  4  5  6
+ 7  8  9 10 11 12 13
+14 15 16 17 18 19 20
+21 22 23 24 25 26 27
+28 29 30 31
+```
+
+三张月历按五月、六月、七月的顺序纵向排列，中间各留一个空行分隔。五月 1 日是星期三，所以从 We 列开始；六月 1 日是星期六，独占第一行最右侧；七月 1 日是星期一，从 Mo 列开始。带参数时例如 cal -3 6 2024 同样以六月为中心显示这三个月。
+
+**把星期一作为第一列**
+
+用 -m 改变一周的起始日，观察标题和日期的整体移动。
+
+```bash
+cal -m 1 2024
+```
+
+输出：
+
+```
+   January 2024
+Mo Tu We Th Fr Sa Su
+ 1  2  3  4  5  6  7
+ 8  9 10 11 12 13 14
+15 16 17 18 19 20 21
+22 23 24 25 26 27 28
+29 30 31
+```
+
+标题行变成 Mo Tu We Th Fr Sa Su，第一列现在是星期一。1 月 1 日本来就是星期一，因此它落在第一列的第一格，整行排到周日的 7 日。与默认排版相比，同样是 1 月 1 日到 7 日这一周，只是列的顺序整体左移了一位。
+
+**强制使用星期日开头**
+
+-s 把星期日设回第一列，在地区设置不同的环境下也能得到固定排版。
+
+```bash
+cal -s 1 2024
+```
+
+输出：
+
+```
+   January 2024
+Su Mo Tu We Th Fr Sa
+    1  2  3  4  5  6
+ 8  9 10 11 12 13 14
+15 16 17 18 19 20 21
+22 23 24 25 26 27 28
+29 30 31
+```
+
+标题行恢复为 Su Mo Tu We Th Fr Sa，与第一张示例相同。由于 1 月 1 日是星期一，它落在 Mo 列，所以第一行前面的 Su 列留空。这个选项的价值在于明确的语义，当系统地区设置导致默认起始日不同时，它可以保证得到一致的周日开头布局。
+
+**用一年中的第几天显示日期**
+
+-j 把格子里的日号换成儒略日编号，这里以闰年二月为例。
+
+```bash
+cal -j 2 2024
+```
+
+输出：
+
+```
+  February 2024
+Su Mo Tu We Th Fr Sa
+            32 33 34
+35 36 37 38 39 40 41
+42 43 44 45 46 47 48
+49 50 51 52 53 54 55
+56 57 58 59 60
+```
+
+格子里的数字不再是 1 到 29，而是从 32 开始的连续编号。因为一月有 31 天，所以二月一日是一年中的第 32 天，二月二十九日是第 60 天。2024 年是闰年，二月有 29 天，最后一行以 60 结束；平年的二月则会在 59 结束。
+
+**显示连续三个月的日历**
+
+-n 指定月数，配合月份年份参数从该月起连续展开。
+
+```bash
+cal -n 3 1 2024
+```
+
+输出：
+
+```
+   January 2024
+Su Mo Tu We Th Fr Sa
+    1  2  3  4  5  6
+ 8  9 10 11 12 13 14
+15 16 17 18 19 20 21
+22 23 24 25 26 27 28
+29 30 31
+
+  February 2024
+Su Mo Tu We Th Fr Sa
+             1  2  3
+ 4  5  6  7  8  9 10
+11 12 13 14 15 16 17
+18 19 20 21 22 23 24
+25 26 27 28 29
+
+    March 2024
+Su Mo Tu We Th Fr Sa
+                1  2
+ 3  4  5  6  7  8  9
+10 11 12 13 14 15 16
+17 18 19 20 21 22 23
+24 25 26 27 28 29 30
+31
+```
+
+从 2024 年 1 月开始连续显示三个月，依次是一月、二月、三月，中间用空行分隔。二月只有 29 天，因为 2024 能被 4 整除且不是整百年，是闰年。三月 1 日是星期五，所以从 Fr 列开始，最后 31 日单独占一行。
+
+**查看闰年二月的天数**
+
+直接显示闰年的二月，可以直观看到多出来的那一天。
+
+```bash
+cal 2 2024
+```
+
+输出：
+
+```
+  February 2024
+Su Mo Tu We Th Fr Sa
+             1  2  3
+ 4  5  6  7  8  9 10
+11 12 13 14 15 16 17
+18 19 20 21 22 23 24
+25 26 27 28 29
+```
+
+这个月共有 29 天，最后一行以 29 结束。对比平年例如 cal 2 2023，最后一行只会到 28。判断闰年的规则是年份能被 4 整除且不能被 100 整除，或者能被 400 整除，2024 符合第一种情况，因此是闰年。
+
+**显示全年的日历**
+
+-y 一次给出整年的十二个月。全年输出较长，下面只摘录年初的开头部分，其余月份以相同格式继续排列。
+
+```bash
+cal -y 2024
+```
+
+输出：
+
+```
+                               2024
+       January               February               March
+Su Mo Tu We Th Fr Sa  Su Mo Tu We Th Fr Sa  Su Mo Tu We Th Fr Sa
+    1  2  3  4  5  6               1  2  3                  1  2
+ 7  8  9 10 11 12 13   4  5  6  7  8  9 10   3  4  5  6  7  8  9
+14 15 16 17 18 19 20  11 12 13 14 15 16 17  10 11 12 13 14 15 16
+21 22 23 24 25 26 27  18 19 20 21 22 23 24  17 18 19 20 21 22 23
+28 29 30 31           25 26 27 28 29        24 25 26 27 28 29 30
+                                             31
+```
+
+这是三个月份并排的排版，顶部居中显示年份 2024。接下来一行并列写着 January、February、March 三个月份名，再下一行是三组星期标题。之后每一行同时给出三个月份的日期，各组之间用空格隔开，空白格保证各列对齐。例如第一行里一月的 1 日在周一列，二月的 1 日在周四列，三月的 1 日在周五列。实际输出会把十二个月分成四组这样的排版依次列出，这里只展示第一组。''',
   ),
   LinuxCommand(
     name: 'date',
     category: CategoryId.system,
-    function: '显示或设置系统日期时间',
-    basicUsage:
-        'date 显示当前的日期和时间，也能设置系统时间（需要权限）。它的强大之处在于输出格式完全自定义，用 + 号加格式串控制，例如 date +%Y-%m-%d 输出 2024-01-15 这样的标准日期，%H:%M:%S 输出时分秒，%A 星期几，%s 是 Unix 时间戳。写日志、给文件命名、记录脚本执行时间都离不开它。date -d 还能解析和计算时间，date -d "yesterday" 显示昨天，date -d "+1 week" 显示一周后，这对脚本里做日期运算非常方便。设置时间用 date -s "2024-01-15 10:30:00"，现代系统更推荐用 timedatectl。',
-    options: [
-      CommandOption('+%Y-%m-%d', '自定义格式输出日期'),
-      CommandOption('+%H:%M:%S', '输出时分秒'),
-      CommandOption('+%s', '输出 Unix 时间戳'),
-      CommandOption('-d <字符串>', '解析或计算时间，如 -d "yesterday"'),
-      CommandOption('-s <字符串>', '设置系统时间'),
-      CommandOption('-u, --utc', '以 UTC 时间显示'),
-    ],
-    examples: [
-      CommandExample('date', '显示当前日期时间'),
-      CommandExample('date +%Y-%m-%d', '输出标准格式日期'),
-      CommandExample('date "+%Y-%m-%d %H:%M:%S"', '输出完整日期时间'),
-      CommandExample('date +%s', '输出当前 Unix 时间戳'),
-      CommandExample('date +%A', '输出星期几'),
-      CommandExample('date -d "2 days ago"', '计算两天前的日期'),
-      CommandExample('date -d "@1600000000"', '把时间戳转成日期'),
-      CommandExample('date -u', '以 UTC 时间显示'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'cal',
-    category: CategoryId.system,
-    function: '显示日历',
-    basicUsage:
-        'cal 打印日历，不带参数显示当前月份的月历，当前日期会被高亮标出。cal 2024 显示 2024 年整年日历，cal 3 2024 显示 2024 年 3 月，cal -3 显示上个月、本月、下个月三个月。-y 显示整年，-j 用一年中的第几天（儒略日）标注日期。它是终端里快速查日期、查星期几的小工具，简洁直观，也是 Unix 最早的一批实用程序之一。',
-    options: [
-      CommandOption('-3', '显示前后三个月'),
-      CommandOption('-y', '显示整年日历'),
-      CommandOption('-j', '以儒略日编号显示'),
-      CommandOption('-m', '以周一起始'),
-    ],
-    examples: [
-      CommandExample('cal', '显示本月日历'),
-      CommandExample('cal 2024', '显示 2024 年全年日历'),
-      CommandExample('cal -3', '显示前后三个月的日历'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'who',
-    category: CategoryId.system,
-    function: '显示当前登录的用户',
-    basicUsage:
-        'who 列出当前登录到系统的所有用户及其登录信息：用户名、登录终端（tty/pts）、登录时间和来源 IP。它读取 /var/run/utmp 文件，是检查"现在有谁在系统上"的标准工具。输出里 pts/0 这类表示远程伪终端会话，tty1 等表示本地控制台。who 配合选项能提供更多信息：-b 系统最后启动时间，-r 当前运行级别，-q 只显示用户数和用户名清单。它和 w 的区别在于 w 还额外显示每个用户在做什么。',
-    options: [
-      CommandOption('-b', '显示系统最后启动时间'),
-      CommandOption('-r', '显示当前运行级别'),
-      CommandOption('-q', '只显示用户数和用户名'),
-      CommandOption('-H', '显示表头'),
-    ],
-    examples: [
-      CommandExample('who', '查看当前登录的用户'),
-      CommandExample('who -b', '查看系统启动时间'),
-      CommandExample('who -q', '统计登录用户数'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'whoami',
-    category: CategoryId.system,
-    function: '显示当前有效用户名',
-    basicUsage:
-        'whoami 打印当前会话的"有效用户"名字，回答"我现在到底是谁"的问题。它和 id -un 等价，但比 who am i 更可靠——后者在 sudo 之后可能显示错误。当你频繁 su 或 sudo 切换身份、在脚本里需要知道当前身份时，whoami 是最直接的确认方式。它显示的是有效用户 ID 对应的名字，即 sudo 之后 whoami 会显示 root 而非原用户。',
-    options: [
-      CommandOption('（无常用选项）', '直接输出当前用户名'),
-    ],
-    examples: [
-      CommandExample('whoami', '查看当前用户'),
-      CommandExample('sudo whoami', 'sudo 后确认身份（显示 root）'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'id',
-    category: CategoryId.system,
-    function: '显示用户的 UID、GID 和所属组',
-    basicUsage:
-        'id 显示用户的身份信息：用户 ID（UID）、组 ID（GID）以及所属的所有组。不带参数时显示当前用户的信息，id 用户名 则查看指定用户。输出形如 uid=1000(user) gid=1000(user) groups=1000(user),27(sudo)，其中 groups 列出该用户所属的全部附加组，这在排查"用户为什么访问不了某文件"时很关键——文件权限是按组判断的，用户所在的任何一个组拥有权限即可。-u 只显示 UID，-g 只显示 GID，-G 显示所有组 ID，-n 配合它们显示名字而非数字。写脚本检查权限、或者 sudo 后确认身份时常用。',
-    options: [
-      CommandOption('-u', '只显示用户 ID'),
-      CommandOption('-g', '只显示主组 ID'),
-      CommandOption('-G', '显示所有组 ID'),
-      CommandOption('-n', '显示名字而非数字'),
-    ],
-    examples: [
-      CommandExample('id', '查看当前用户的完整身份信息'),
-      CommandExample('id www-data', '查看指定用户的 uid 和组'),
-      CommandExample('id -u', '只输出当前用户的 UID'),
-      CommandExample('id -nG', '列出当前用户所属的所有组名'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'w',
-    category: CategoryId.system,
-    function: '显示登录用户及其活动',
-    basicUsage:
-        'w 是 who 的增强版，除了列出登录用户，还显示他们当前正在运行的命令、登录时间、空闲时长和系统负载。第一行是 uptime 的输出，之后每个用户一行，最后一列 WHAT 显示该用户正在执行的命令。w 是管理员快速了解"谁在系统上干什么"的一站式工具。选项 -h 隐藏表头，-s 精简输出，-f 显示来源。',
-    options: [
-      CommandOption('-h', '不显示表头'),
-      CommandOption('-s', '精简输出'),
-      CommandOption('-f', '显示登录来源'),
-    ],
-    examples: [
-      CommandExample('w', '查看登录用户及其活动'),
-      CommandExample('w -s', '精简查看用户活动'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'last',
-    category: CategoryId.system,
-    function: '查看历史登录记录',
-    basicUsage:
-        'last 读取 /var/log/wtmp 文件，倒序显示系统的历史登录记录：谁在什么时间从哪登录、何时登出、会话持续多久。它还能显示系统重启记录（行首是 reboot）。last 是排查"有没有可疑登录"、追踪用户登录习惯、审计系统使用情况的重要工具。last -n 10 只看最近 10 条，last 用户名 只看某用户。相关的 lastb 读取 /var/log/btmp 显示登录失败记录，用来发现暴力破解尝试。',
-    options: [
-      CommandOption('-n <数量>', '只显示最近 N 条'),
-      CommandOption('-a', '把主机名放到最后显示'),
-      CommandOption('-x', '同时显示关机、运行级别变更记录'),
-    ],
-    examples: [
-      CommandExample('last', '查看所有历史登录记录'),
-      CommandExample('last -n 20', '查看最近 20 条登录记录'),
-      CommandExample('last root', '查看 root 的登录历史'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'lastb',
-    category: CategoryId.system,
-    function: '查看登录失败记录',
-    basicUsage:
-        'lastb 读取 /var/log/btmp 文件，显示登录失败的记录，也就是谁在什么时候尝试登录但失败了。这是安全审计的核心工具，能帮助发现针对 SSH 等服务的暴力破解攻击——如果看到大量来自陌生 IP 的失败尝试，说明有人正在尝试猜密码。需要 root 权限才能查看。用法和 last 类似，支持 -n 限制条数。',
-    options: [
-      CommandOption('-n <数量>', '只显示最近 N 条'),
-      CommandOption('-a', '把主机名放到最后显示'),
-    ],
-    examples: [
-      CommandExample('sudo lastb', '查看登录失败记录'),
-      CommandExample('sudo lastb -n 20', '查看最近 20 条失败记录'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'free',
-    category: CategoryId.system,
-    function: '显示内存使用情况',
-    basicUsage:
-        'free 显示系统的物理内存和交换分区（swap）的使用情况，输出总量、已用、空闲、缓存等指标。最常用的是 free -h，用人类可读的 G/M 单位显示。理解 free 的输出需要知道 Linux 的内存策略：系统会尽量用空闲内存做缓存（buffer/cache），所以"空闲"（free）很小不一定代表内存紧张，真正要看的是 available 这一列——它表示在不影响现有进程的前提下还能分配多少内存。当 available 持续很低、swap 大量使用时，才说明内存确实不够。free 是内存排查的第一站。',
-    options: [
-      CommandOption('-h, --human', '以人类可读单位显示'),
-      CommandOption('-m', '以 MB 为单位显示'),
-      CommandOption('-g', '以 GB 为单位显示'),
-      CommandOption('-s <秒>', '每隔 N 秒刷新一次'),
-      CommandOption('-t, --total', '显示汇总行'),
-    ],
-    examples: [
-      CommandExample('free -h', '以可读单位查看内存使用'),
-      CommandExample('free -m', '以 MB 为单位查看'),
-      CommandExample('free -g', '以 GB 为单位查看'),
-      CommandExample('free -h --total', '查看内存并显示汇总'),
-      CommandExample('free -h -s 2', '每 2 秒刷新内存状态'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'lsblk',
-    category: CategoryId.system,
-    function: '列出块设备（磁盘、分区）信息',
-    basicUsage:
-        'lsblk 是 list block devices 的缩写，以树状结构列出系统的块设备：磁盘（如 sda）、分区（sda1、sda2）、逻辑卷、以及它们之间的挂载关系。输出包含设备名、大小、类型、挂载点等，是了解磁盘布局的最直观工具。lsblk -f 额外显示文件系统类型、UUID 和标签，lsblk -o 可自定义显示的列。相比老式 fdisk -l 的输出，lsblk 的树状视图清晰得多，是现代系统上查看磁盘结构的第一选择。',
-    options: [
-      CommandOption('-f, --fs', '显示文件系统类型、UUID、挂载点'),
-      CommandOption('-a, --all', '显示所有设备，包括空的'),
-      CommandOption('-o <列>', '自定义显示列'),
-      CommandOption('-m', '显示属主和权限'),
-    ],
-    examples: [
-      CommandExample('lsblk', '查看磁盘和分区结构'),
-      CommandExample('lsblk -f', '查看文件系统类型和挂载点'),
-      CommandExample('lsblk -o NAME,SIZE,TYPE,MOUNTPOINT', '自定义列查看'),
-      CommandExample('lsblk -a', '查看所有设备（含空的）'),
-      CommandExample('lsblk /dev/sda', '只查看指定磁盘'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'lscpu',
-    category: CategoryId.system,
-    function: '显示 CPU 架构信息',
-    basicUsage:
-        'lscpu 汇总 /proc/cpuinfo 的信息，以清晰格式显示 CPU 的架构、型号、核心数、线程数、频率、缓存大小、字节序等。关键指标包括 CPU(s) 逻辑处理器总数、Core(s) per socket 每颗物理核数、Thread(s) per core 超线程数、Model name 型号、以及支持的指令集 Flags（如 avx2）。判断机器性能、确定编译优化参数、检查是否支持虚拟化（看 Flags 里的 vmx/svm）时都要用到它。',
-    options: [
-      CommandOption('-e', '以列表形式显示每个 CPU'),
-      CommandOption('-p', '只显示在线 CPU'),
-      CommandOption('-J, --json', '以 JSON 格式输出'),
-    ],
-    examples: [
-      CommandExample('lscpu', '查看完整 CPU 信息'),
-      CommandExample('lscpu | grep "Model name"', '只看 CPU 型号'),
-      CommandExample('lscpu | grep -i virt', '检查是否支持虚拟化'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'lsusb',
-    category: CategoryId.system,
-    function: '列出 USB 设备',
-    basicUsage:
-        'lsusb 列出系统所有 USB 总线上的设备，输出总线号、设备号、厂商 ID、产品 ID 和设备描述。它读取 USB 设备数据库，能把十六进制的 ID 翻译成厂商和产品名（如 Realtek、Logitech）。-t 以树状显示 USB 设备的层级关系，-v 显示详尽信息，-s 按总线号:设备号精确查询。排查 USB 设备是否被识别、驱动是否加载、插拔 U 盘后系统是否看到它时，lsusb 是第一手情报。',
-    options: [
-      CommandOption('-t', '以树状结构显示'),
-      CommandOption('-v, --verbose', '显示详细信息'),
-      CommandOption('-s <总线:设备>', '精确查询指定设备'),
-      CommandOption('-d <厂商:产品>', '按 ID 过滤'),
-    ],
-    examples: [
-      CommandExample('lsusb', '列出所有 USB 设备'),
-      CommandExample('lsusb -t', '树状查看 USB 设备层级'),
-      CommandExample('lsusb -v', '查看 USB 设备详细信息'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'lspci',
-    category: CategoryId.system,
-    function: '列出 PCI 设备',
-    basicUsage:
-        'lspci 列出系统所有 PCI/PCIe 总线上的设备，包括显卡、网卡、声卡、NVMe 硬盘、USB 控制器等。输出含设备地址、厂商、型号，-v 显示更详细信息，-k 显示每个设备由哪个内核驱动接管（drivers），-nn 同时显示数字的厂商和设备 ID。排查硬件是否被正确识别、驱动是否加载时，lspci 配合 lspci -k 是标准流程。',
-    options: [
-      CommandOption('-v, --verbose', '显示详细信息'),
-      CommandOption('-k', '显示内核驱动'),
-      CommandOption('-nn', '显示数字厂商/设备 ID'),
-      CommandOption('-s <地址>', '精确查询指定设备'),
-    ],
-    examples: [
-      CommandExample('lspci', '列出所有 PCI 设备'),
-      CommandExample('lspci -k', '查看设备及对应驱动'),
-      CommandExample('lspci | grep -i vga', '查找显卡信息'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'lsmod',
-    category: CategoryId.system,
-    function: '列出已加载的内核模块',
-    basicUsage:
-        'lsmod 列出当前已加载的内核模块（驱动），输出模块名、大小和被哪些模块依赖。内核模块是 Linux 把驱动做成可插拔组件的机制，lsmod 实际是格式化 /proc/modules 的内容。排查驱动问题时，lsmod | grep 模块名 能确认某个驱动有没有加载。配合 modprobe 加载模块、rmmod 卸载模块、modinfo 查看模块信息，构成完整的模块管理闭环。',
-    options: [
-      CommandOption('（无常用选项）', '直接列出已加载模块'),
-    ],
-    examples: [
-      CommandExample('lsmod', '列出所有已加载模块'),
-      CommandExample('lsmod | grep nvidia', '检查显卡驱动是否加载'),
-      CommandExample('lsmod | grep usb', '查看 USB 相关模块'),
-    ],
+    function: '显示或设置系统的日期和时间',
+    basicUsage: '''```bash
+date [选项] [+格式]
+date [-d 字符串 | -s 字符串 | -f 文件 | -r 文件]
+```
+
+date 用来读取系统时钟里的日期和时间，也用来在系统管理员权限下重新设定它们。不带任何选项直接执行时，它按照一个固定的默认格式打印当前时刻，形如 Mon Jan 15 10:30:05 CST 2024，其中依次包含星期、月份、日、时分秒、时区和年份。这个默认输出适合人直接阅读，但顺序不便于程序处理，于是 date 提供了以加号开头的格式串，让你自己决定输出哪些部分以及按什么顺序排列。
+
+格式串由普通文字和以百分号开头的占位符组成。写 date +%Y-%m-%d 就会只输出四位年份、两位月份和两位日期，中间用连字符连接，得到 2024-01-15 这样的结果。占位符之间可以夹任意文字，需要用反斜杠转义才能输出百分号本身。常用的占位符覆盖年、月、日、时、分、秒、星期名、月份名、时间戳、时区缩写、一年中的第几天以及周数等维度，灵活组合后几乎能满足任何排版需求。
+
+除了显示当前时刻，date 还能把一段文字解析成日期再输出，这靠 -d 选项实现。它认识很多自然语言写法，例如 yesterday、tomorrow、next Monday、-1 day 或者明确的 2024-01-15 10:30:00，解析后既可以用默认格式显示，也可以配合格式串只取需要的部分。这种能力让脚本可以方便地做日期推算，比如算出三天后的日期或某个星期一的日期。解析时的参照点是当前时刻，涉及相对描述的结果会随执行时间变化。
+
+设置时间用 -s 选项，后面跟上要设定的日期时间字符串，写法和 -d 接受的格式类似。修改系统时间会影响整个系统，因此必须是 root 用户才有权限执行，普通用户会得到拒绝的提示。系统正常运行时通常依靠网络时间同步自动校准，手动设置多用于初次安装或同步服务尚未就绪的场景。除了系统时间，机器里还有一块由电池供电的硬件时钟，系统关机时通常会把时间写回它，开机时再读出来作为初始时间，这两者不是一回事。
+
+另外几个选项拓展了读取范围。-u 让输出采用协调世界时而不是本地时区，-r 显示某个文件的最后修改时间，-f 从文件里逐行读取日期字符串并逐行解析输出。环境变量 TZ 可以临时改变 date 采用的时区，不需要改动系统设置。使用时要留意，相对日期的解析结果依赖执行当天的日期，文档示例里会明确说明假设的当前时间，实际运行时的输出会随真实时间变化。''',
+    options: '''- `-d`：解析指定的日期时间字符串并按给定格式输出，而不是读取当前时刻。它接受自然语言描述和多种标准写法，例如 yesterday、next Monday、2024-01-15 10:30:00 等，是做日期推算的核心选项。
+
+- `-s`：设置系统日期和时间，后面跟要设定的日期时间字符串，写法与 -d 类似。此操作改变整个系统的时钟，需要 root 权限，普通用户执行会被拒绝。
+
+- `-u`：以协调世界时显示或设置时间。加上它后，输出中的时区缩写变为 UTC，时分秒也相应换算，例如本地上午十点半在东八区会显示为凌晨两点半。
+
+- `-r`：显示指定文件的最后修改时间。命令读取文件的元数据，把修改时刻按默认格式或指定格式打印出来，而不是读取系统当前时间。
+
+- `-f`：从指定文件中逐行读取日期时间字符串，对每一行分别解析并输出一行结果。文件内容可以是任意能被 -d 识别的写法，适合批量处理日期。
+
+- `+格式`：指定输出格式，加号后面跟格式串，由普通文字和百分号占位符组成。例如 +%Y-%m-%d 输出年、月、日，+%F %T 输出日期和时间。占位符的字母区分大小写，写错会得到不同的字段。
+
+- `--iso-8601`：按国际标准规定的格式输出日期和时间，可选参数决定精度，例如日期、带时区的完整时间等，便于生成可交换的时间表示。
+
+- `--rfc-email`：按电子邮件协议中规定的日期格式输出，例如 Mon, 15 Jan 2024 10:30:05 +0800，常用于邮件头。
+
+- `--rfc-3339`：按 RFC 3339 标准格式输出时间戳，形如 2024-01-15 10:30:05+08:00，带时区偏移，适合跨系统传递时间戳。可以在等号后指定精度，例如 --rfc-3339=ns 表示精确到纳秒。
+
+- `--debug`：打印日期解析的中间过程，显示字符串被如何解释，便于排查相对日期为何得到意外的结果。
+
+- `--help`：显示帮助信息并退出，列出所有选项和格式说明。
+
+- `--version`：显示命令自身的版本信息并退出。
+
+date 常用的格式占位符包括：%Y 四位年份、%m 两位月份、%d 两位日期、%H 两位小时、%M 两位分钟、%S 两位秒、%a 星期缩写、%A 星期全称、%b 月份缩写、%B 月份全称、%e 空格补足的日、%F 等价于 %Y-%m-%d、%T 等价于 %H:%M:%S、%s 从纪元起算的秒数、%Z 时区缩写、%z 与协调世界时的数值偏移、%j 一年中的第几天、%U 以周日为一周起点的周数、%W 以周一为起点的周数、%u 数字的星期几、%w 另一种数字星期表示、%D 等价于 %m/%d/%y、%n 换行、%t 制表符、%% 表示百分号本身。''',
+    examples: '''**显示当前的日期和时间**
+
+不带任何选项执行，得到默认的完整时间表示。
+
+```bash
+date
+```
+
+输出：
+
+```
+Mon Jan 15 10:30:05 CST 2024
+```
+
+这一行从左到右依次是：Mon 表示星期一，Jan 表示一月，15 是当月的日期，10:30:05 分别是小时、分钟和秒，CST 是时区缩写，这里指中国标准时间，2024 是年份。默认格式把星期和月份放在前面，适合人阅读，但不便于排序和程序解析。
+
+**按年月日格式输出**
+
+用格式串只取日期部分，并按年由大到小的顺序排列，便于排序和比较。
+
+```bash
+date +%Y-%m-%d
+```
+
+输出：
+
+```
+2024-01-15
+```
+
+%Y 输出四位年份 2024，%m 输出两位月份 01，%d 输出两位日期 15，中间的连字符是写在格式串里的普通文字，会被原样打印。这种写法在日志文件名和备份目录中非常常见。
+
+**同时输出日期和时间**
+
+%F 和 %T 是两个组合占位符，分别等价于年月日和时分秒的写法。
+
+```bash
+date "+%F %T"
+```
+
+输出：
+
+```
+2024-01-15 10:30:05
+```
+
+%F 展开成 2024-01-15，%T 展开成 10:30:05，中间的空格来自格式串。因为格式串里含有空格，所以用引号把它包起来作为一个整体参数传给命令。这是脚本里记录时间戳最常用的形式。
+
+**输出时间戳和一年中的位置**
+
+一次取出秒级时间戳、一年中的第几天、周数以及星期和月份的全称。
+
+```bash
+date +"%s %j %U %A %B"
+```
+
+输出：
+
+```
+1705285805 015 02 Monday January
+```
+
+各字段依次说明。%s 是从纪元起点到当前时刻的秒数 1705285805，常用于程序间传递时间。%j 是一年中的第几天，015 说明这是第 15 天。%U 是以周日为起点计算的周数，02 说明处于第 2 周。%A 是星期全称 Monday。%B 是月份全称 January。注意 %U 与 %W 的起点不同，得到的周数可能相差一周。
+
+**把指定日期字符串转换成时间**
+
+用 -d 给出一个明确的日期时间，命令会把它解析后按默认格式显示。
+
+```bash
+date -d "2024-01-15 10:30:00"
+```
+
+输出：
+
+```
+Mon Jan 15 10:30:00 CST 2024
+```
+
+解析出来的时刻是 2024 年 1 月 15 日上午 10 点 30 分 00 秒，按默认格式显示时星期自动推算为 Monday，时区采用系统当前的 CST。如果加上格式串，例如 date -d "2024-01-15 10:30:00" +%F，就只输出 2024-01-15。
+
+**用相对描述推算前后几天**
+
+-d 认识 yesterday 和 tomorrow 这类自然语言，配合格式串只取日期部分。下面假设当前日期为 2024 年 1 月 15 日。
+
+```bash
+date -d "yesterday" +%F
+date -d "tomorrow" +%F
+date -d "-1 day" +%F
+```
+
+输出：
+
+```
+2024-01-14
+2024-01-16
+2024-01-14
+```
+
+第一行 yesterday 表示昨天，得到 2024-01-14。第二行 tomorrow 表示明天，得到 2024-01-16。第三行用 -1 day 表示往前推一天，结果与 yesterday 相同。这些相对写法以执行时的当前日期为参照，你在别的日子运行会得到不同的结果。
+
+**推算下一个星期几**
+
+next 加上星期名可以算出下一个对应的星期几。下面假设当前日期为 2024 年 1 月 15 日星期一。
+
+```bash
+date -d "next Monday" +%F
+date -d "2024-01-15 +3 days" +%F
+```
+
+输出：
+
+```
+2024-01-22
+2024-01-18
+```
+
+第一条命令的 next Monday 指下一个星期一，因为当天正好是星期一，所以得到一周之后的 2024-01-22。第二条命令先给出基准日期 2024-01-15，再加三天，得到 2024-01-18。这种写法适合计算到期日和计划任务的时间点。
+
+**查看文件的最后修改时间**
+
+-r 读取的是文件的修改时间，而不是当前时刻。
+
+```bash
+date -r /etc/hostname
+```
+
+输出：
+
+```
+Wed Jan 10 09:15:22 CST 2024
+```
+
+这一行表示 etc 目录下主机名文件最后一次被修改是在 2024 年 1 月 10 日星期三上午 9 点 15 分 22 秒，时区为 CST。文件本身的修改时间由系统记录，不同机器上这个文件的时间会因安装或配置时间不同而不同。
+
+**以协调世界时显示**
+
+-u 把本地时间换算成协调世界时再输出。
+
+```bash
+date -u
+```
+
+输出：
+
+```
+Mon Jan 15 02:30:05 UTC 2024
+```
+
+与本地时间 Mon Jan 15 10:30:05 CST 2024 相比，时分秒从 10:30:05 变成 02:30:05，正好相差八个小时，时区缩写也从 CST 变成 UTC。这是因为本地时区是东八区，比协调世界时快八小时。日期仍是同一天，因为换算后没有跨过午夜。
+
+**从文件批量解析日期**
+
+-f 逐行读取文件中的日期描述，一行一个结果。下面假设当前日期为 2024 年 1 月 15 日，文件中依次写着 2024-01-15、yesterday 和 next Monday 三行。
+
+```bash
+cat dates.txt
+date -f dates.txt +%F
+```
+
+输出：
+
+```
+2024-01-15
+yesterday
+next Monday
+2024-01-15
+2024-01-14
+2024-01-22
+```
+
+前三行是文件里的内容，分别是明确日期、相对描述和下一个星期一。后三行是 date 的解析结果，依次把 2024-01-15 原样格式化输出、把 yesterday 解析成 2024-01-14、把 next Monday 解析成 2024-01-22。若文件中某一行无法被解析，命令会报错并指出是哪一行有问题。
+
+**以 root 权限设置系统时间**
+
+-s 真正改变系统时钟，因此必须使用管理员权限。
+
+```bash
+sudo date -s "2024-01-15 10:30:05"
+date
+```
+
+输出：
+
+```
+Mon Jan 15 10:30:05 CST 2024
+Mon Jan 15 10:30:05 CST 2024
+```
+
+第一条命令把系统时间设置为 2024 年 1 月 15 日 10 点 30 分 05 秒，命令自身会回显设置后的时间。第二条命令再次查看，确认系统时间已经更新。若以普通用户身份执行第一条命令，会收到只有 root 才能修改时间的提示，设置不会生效。系统开启网络时间同步后，手动设置的时间可能被后续同步再次覆盖。
+
+**用传统格式设置时间**
+
+除了 -s，date 还接受一种紧凑的位置参数写法来设置时间。
+
+```bash
+sudo date 011510302024.05
+```
+
+输出：
+
+```
+Mon Jan 15 10:30:05 CST 2024
+```
+
+这一串数字按固定的位置含义解释：01 是月份，15 是日期，10 是小时，30 是分钟，2024 是年份，点号后面的 05 是秒。命令执行后回显新的时间。这种写法紧凑但不直观，日常更推荐使用 -s 配合清晰的日期字符串。''',
   ),
   LinuxCommand(
     name: 'dmesg',
     category: CategoryId.system,
-    function: '查看内核日志（环形缓冲）',
-    basicUsage:
-        'dmesg 打印内核环形缓冲区里的日志，记录系统启动过程、硬件检测、驱动加载、以及运行时的内核事件和错误。系统刚启动时硬件有没有被正确识别、磁盘 IO 报错、USB 设备插拔、网络接口状态，都能在 dmesg 里找到痕迹。dmesg 输出往往很长，常用 dmesg | tail 看末尾、dmesg | grep 关键词过滤。-T 把时间戳转成人类可读的日期时间，-w 持续跟踪新日志。现代系统里 dmesg 的内容也并入了 journalctl（journalctl -k），但 dmesg 依然是最直接的内核日志入口。',
-    options: [
-      CommandOption('-T', '时间戳转为可读日期'),
-      CommandOption('-w, --follow', '持续输出新日志'),
-      CommandOption('-H', '人类可读的输出'),
-      CommandOption('-l <级别>', '按日志级别过滤'),
-    ],
-    examples: [
-      CommandExample('dmesg | tail', '查看最近的内核日志'),
-      CommandExample('dmesg | grep -i usb', '查看 USB 相关内核消息'),
-      CommandExample('dmesg -T | grep -i error', '带时间查看错误日志'),
-      CommandExample('dmesg -w', '持续跟踪内核日志'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'hwclock',
-    category: CategoryId.system,
-    function: '读写硬件时钟（RTC）',
-    basicUsage:
-        'hwclock 读取或设置硬件时钟（Real Time Clock，主板上的 CMOS 时钟）。系统有两套时间：硬件时钟独立于操作系统、关机也走时，系统时钟则是内核维护的、开机后从硬件时钟同步而来。hwclock -r 读取硬件时钟，hwclock -w 把系统时间写回硬件时钟，hwclock -s 用硬件时钟设置系统时间。历史上还有个经典问题是 Linux 和 Windows 对硬件时钟的时区约定不同（本地时间 vs UTC），导致双系统时间错乱，需要 hwclock 或 timedatectl 统一。现代系统多由 systemd 自动同步，直接操作 hwclock 已不常见。',
-    options: [
-      CommandOption('-r, --show', '读取硬件时钟'),
-      CommandOption('-w, --systohc', '把系统时间写入硬件时钟'),
-      CommandOption('-s, --hctosys', '用硬件时钟设置系统时间'),
-    ],
-    examples: [
-      CommandExample('hwclock -r', '读取硬件时钟'),
-      CommandExample('hwclock -w', '同步系统时间到硬件时钟'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'timedatectl',
-    category: CategoryId.system,
-    function: '管理系统日期时间和时区',
-    basicUsage:
-        'timedatectl 是 systemd 提供的日期时间管理工具，替代传统的 date 和 hwclock 完成时区、NTP 同步的统一管理。不带参数执行会显示当前本地时间、UTC 时间、时区、是否启用 NTP 同步等状态。list-timezones 列出所有可用时区，set-timezone Asia/Shanghai 设置时区，set-time 手动设置时间，set-ntp true 开启网络时间同步。相比零散的旧命令，timedatectl 把时间相关配置集中管理，是现代 Linux 的标准做法。',
-    options: [
-      CommandOption('status', '显示时间状态（默认）'),
-      CommandOption('list-timezones', '列出所有时区'),
-      CommandOption('set-timezone <时区>', '设置时区'),
-      CommandOption('set-time <时间>', '手动设置时间'),
-      CommandOption('set-ntp <true|false>', '开关网络时间同步'),
-    ],
-    examples: [
-      CommandExample('timedatectl', '查看时间和时区状态'),
-      CommandExample('timedatectl set-timezone Asia/Shanghai', '设置上海时区'),
-      CommandExample('timedatectl set-ntp true', '开启网络时间同步'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'hostnamectl',
-    category: CategoryId.system,
-    function: '查看和设置主机名',
-    basicUsage:
-        'hostnamectl 是 systemd 提供的工具，用来查看和设置主机名及相关的系统标识信息。不带参数执行会显示主机名、操作系统、内核、硬件、机器 ID 等信息。set-hostname 新名字 可以持久化地修改主机名（写入 /etc/hostname，重启后仍生效），这比直接用 hostname 命令的临时修改更彻底。它还支持设置"漂亮主机名"等附加属性。现代 Linux 推荐用它管理主机名。',
-    options: [
-      CommandOption('status', '显示主机名和系统信息（默认）'),
-      CommandOption('set-hostname <名字>', '持久化设置主机名'),
-      CommandOption('set-icon-name <名字>', '设置图标名'),
-    ],
-    examples: [
-      CommandExample('hostnamectl', '查看主机名和系统信息'),
-      CommandExample('sudo hostnamectl set-hostname myserver', '修改主机名'),
-    ],
+    function: '读取并显示内核环形缓冲区中记录的启动和运行期消息',
+    basicUsage: '''```bash
+dmesg [选项]
+```
+
+dmesg 用来查看内核写进环形缓冲区的消息。环形缓冲区是内核在内存里预留的一块固定区域，内核在启动过程中以及之后运行时，把各种事件记录到这里，包括硬件探测结果、驱动加载情况、设备插入拔出的提示、文件系统挂载信息以及错误和警告。因为这块区域容量有限，写满之后新的消息会覆盖最旧的内容，所以它保存的是最近一段时间的记录，而不是永久日志。直接运行 dmesg 会把当前缓冲区里的所有消息打印出来，最早的记录排在最前面。
+
+每行开头的方括号里是一个数字，表示从系统启动到这条消息产生时经过的时间，单位是秒，小数点后面是微秒部分。例如 [0.000000] 是内核刚开始运行的时刻，[1.234567] 是启动后约 1.23 秒。这个时间戳来自内核的单调时钟，不受系统时间被调整的影响，但系统经历休眠再唤醒后，单调时钟不再前进，因此换算成日历时间会出现偏差。时间戳后面是消息正文，正文常常带有一个前缀，指出产生消息的子系统，例如 usb 1-1: 表示某条 USB 总线上编号 1 的设备，EXT4-fs 表示文件系统，systemd[1] 表示进程号为 1 的初始化进程。
+
+选项围绕三个方向展开。改变时间显示方式的选项有 -T 和 -t，前者把秒数换算成人类可读的日期时间，后者干脆去掉时间戳；-H 打开更适合人阅读的综合模式，包含彩色输出和分页。-l 按消息级别过滤，例如只看错误和警告，-f 按设施过滤，-x 把优先级编号翻译成文字前缀。-w 让命令保持运行并持续打印新产生的消息，适合一边操作设备一边观察内核反应。-c 在读取之后清空缓冲区，-s 调整读取时使用的缓冲区大小，以免默认尺寸不够而漏掉较早的记录。
+
+使用中有几个要点。查看启动阶段的信息要趁早，系统运行越久，早期消息越容易被新内容覆盖掉。某些系统上普通用户可能无法读取缓冲区，这是内核的安全限制在起作用，需要相应权限才能查看。按级别过滤时，级别名称后面可以加一个加号，表示包含这个级别以及比它更严重的级别。另外，-T 显示的日期时间在休眠唤醒之后可能不准确，做精确的时间关联时应当保留原始秒数，或者结合其他日志交叉验证。''',
+    options: '''- `-T` / `--ctime`：把默认的启动后秒数换算成人类可读的日历时间。换算依据当前系统时间与启动时间的差值，系统经历过休眠唤醒后结果可能不准。
+
+- `-t` / `--notime`：完全不打印方括号里的时间戳，只输出消息正文。把输出交给其他工具处理、而时间戳会造成干扰时用它。
+
+- `-l` / `--level`：只显示指定级别的消息，级别之间用逗号分隔。在级别名后面加加号，可以一并包含更严重的级别；把加号放在前面则包含更轻的级别。
+
+- `-f` / `--facility`：只显示指定设施的消息，设施之间用逗号分隔，例如 daemon 表示系统守护进程。可用设施名称见命令帮助。
+
+- `-x` / `--decode`：把消息开头的优先级编号解码成人类可读的前缀，同时把设施编号也翻译出来，便于理解每条消息的来源和严重程度。
+
+- `-L` / `--color[=when]`：给输出着色，不同级别的消息使用不同颜色。可选参数是 auto、never 或 always，不写参数时等价于 auto，也就是仅在输出到终端时着色。
+
+- `-H` / `--human`：启用适合人阅读的综合输出模式，自动带上彩色、相对时间和分页等功能，交互式查看时体验更好。
+
+- `-w` / `--follow`：先输出已有消息，然后保持运行，持续打印之后新产生的消息。需要实时观察内核对某个操作的反应时非常有用，用中断键结束。
+
+- `-W` / `--follow-new`：只等待并打印新的消息，不输出缓冲区里已有的旧内容。
+
+- `-c` / `--read-clear`：先打印缓冲区的全部内容，然后把它清空。清空后这些消息将无法再通过 dmesg 读取，执行前要确认已经保存了需要的内容。
+
+- `-C` / `--clear`：直接清空环形缓冲区，不打印任何内容。
+
+- `-s` / `--buffer-size`：指定读取缓冲区时使用的内存大小，默认是一万六千多字节。内核缓冲区被设置得比默认大时，加大这个值才能读到完整的记录。
+
+- `-n` / `--console-level`：设置消息输出到控制台的级别阈值。例如设为 1 表示只有紧急级别的消息才显示在控制台上。这个选项只改变控制台输出，不影响消息写入缓冲区，使用它时 dmesg 不会打印或清空缓冲区。
+
+- `-d` / `--show-delta`：在时间戳之外再显示相邻两条消息之间的时间差，便于看出事件发生得有多密集。
+
+- `-e` / `--reltime`：用本地时间加相对时间差的格式显示时间戳，可读性更好，但本地时间换算同样受休眠唤醒影响。
+
+- `--since` / `--until`：只显示指定时间之后或之前的记录，时间可以写成绝对时间，也可以写成像一小时前这样的相对说法。
+
+- `-r` / `--raw`：输出原始消息内容，不去掉开头的优先级前缀。安全起见，不可打印字符仍会被转义。
+
+- `-k` / `--kernel`：只显示来自内核的消息。
+
+- `-u` / `--userspace`：只显示来自用户空间程序的消息。
+
+- `-J` / `--json`：以 JSON 格式输出，便于程序解析，时间戳统一采用秒加微秒的形式。
+
+- `-S` / `--syslog`：强制使用 syslog 内核接口读取消息。较新的内核默认从设备节点读取，这个选项用于兼容旧接口。
+
+- `-F` / `--file`：从指定的日志文件读取消息，而不是读取内核缓冲区。
+
+- `-h` / `--help`：显示帮助信息并退出，帮助里会列出所有可用的级别和设施名称。
+
+- `-V` / `--version`：显示 dmesg 工具自身的版本信息并退出。
+
+dmesg 支持的消息级别按严重程度从高到低依次是 emerg 紧急、alert 警报、crit 严重、err 错误、warn 警告、notice 注意、info 信息和 debug 调试。紧急表示系统已经无法使用，警报表示需要立即处理，严重表示关键组件失效，错误表示功能出错，警告表示可能出现问题，注意表示值得留意但不算错误，信息是正常运行时的提示，调试则是最详细的开发调试信息。使用 -l err+ 就能把错误以及比它更严重的三个级别一起筛选出来。''',
+    examples: '''**查看内核缓冲区的全部消息**
+
+不带选项直接运行，得到从启动到现在的内核消息。下面是一台虚拟机上的输出节选。
+
+```bash
+dmesg
+```
+
+输出：
+
+```
+[    0.000000] Linux version 5.15.0-88-generic (buildd@lcy02-amd64-113) (gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0, GNU ld (GNU Binutils for Ubuntu) 2.38) #98-Ubuntu SMP Mon Oct 9 15:18:56 UTC 2023 (Ubuntu 5.15.0-88.98-generic 5.15.116)
+[    0.000000] Command line: BOOT_IMAGE=/vmlinuz-5.15.0-88-generic root=UUID=3f9b6c2a-8d41-4e77-9c10-5a2e6f1b3d90 ro quiet splash
+[    0.000000] KERNEL supported cpus:
+[    0.000000]   Intel GenuineIntel
+[    0.000000] NX (Execute Disable) protection: active
+[    0.041604] DMI: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.15.0-1ubuntu2 04/01/2014
+[    0.041604] Hypervisor detected: KVM
+[    0.151223] ACPI: Core revision 20210604
+[    0.312004] pci 0000:00:00.0: [8086:1237] type 00 class 0x060000
+[    0.456789] usb 1-1: new high-speed USB device number 2 using xhci_hcd
+[    0.512345] usb 1-1: New USB device found, idVendor=0781, idProduct=5581, bcdDevice= 1.00
+[    0.678901] usb 1-1: Product: Ultra
+[    0.812345] usb 1-1: Manufacturer: SanDisk
+[    1.234567] EXT4-fs (sda2): mounted filesystem with ordered data mode.
+[    1.456789] systemd[1]: systemd 249 running in system mode.
+[    2.345678] igb 0000:03:00.0 eth0: NIC Link is Up 1000 Mbps Full Duplex
+```
+
+每行开头的方括号内容是时间戳，例如 [0.000000] 表示内核启动的瞬间，[0.456789] 表示启动后约 0.46 秒，数字精确到微秒。时间戳后面是消息正文。第一行是内核版本与编译信息，包含编译器版本和构建时间。Command line 一行是启动内核时传入的命令行参数，其中 root 指定了根文件系统的标识。NX 一行说明处理器的禁止执行保护已经生效。DMI 一行记录主板或虚拟机的型号信息，这里表明系统运行在 QEMU 虚拟机里，随后的 Hypervisor detected 一行进一步确认是 KVM。pci 开头的一行记录探测到的 PCI 设备编号。usb 开头的几行描述一个高速 USB 设备被识别的过程，包括它的厂商编号、产品编号、产品名称和制造商。EXT4-fs 一行说明根文件系统挂载成功。systemd[1] 是初始化进程报告自身进入运行模式。最后一行是网卡报告链路已建立，速率为千兆全双工。
+
+**把时间戳换算成日历时间**
+
+用 -T 把启动后的秒数换成具体的日期和时间，便于和其他日志对照。
+
+```bash
+dmesg -T | tail -5
+```
+
+输出：
+
+```
+[Mon Nov 23 09:12:35 2026] usb 1-1: Product: Ultra
+[Mon Nov 23 09:12:35 2026] usb 1-1: Manufacturer: SanDisk
+[Mon Nov 23 09:12:36 2026] EXT4-fs (sda2): mounted filesystem with ordered data mode.
+[Mon Nov 23 09:12:36 2026] systemd[1]: systemd 249 running in system mode.
+[Mon Nov 23 09:12:37 2026] igb 0000:03:00.0 eth0: NIC Link is Up 1000 Mbps Full Duplex
+```
+
+时间戳变成了星期、月份、日期、时分秒和年份的完整形式。要注意它是用当前时间减去启动时长反推出来的，系统如果经历过休眠唤醒，单调时钟停止前进，这段时间的换算结果就会偏早，因此它只适合快速定位，不适合做精确的时间推断。
+
+**去掉时间戳只看消息正文**
+
+用 -t 去掉方括号里的时间信息，输出更清爽。
+
+```bash
+dmesg -t | head -5
+```
+
+输出：
+
+```
+Linux version 5.15.0-88-generic (buildd@lcy02-amd64-113) (gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0, GNU ld (GNU Binutils for Ubuntu) 2.38) #98-Ubuntu SMP Mon Oct 9 15:18:56 UTC 2023 (Ubuntu 5.15.0-88.98-generic 5.15.116)
+Command line: BOOT_IMAGE=/vmlinuz-5.15.0-88-generic root=UUID=3f9b6c2a-8d41-4e77-9c10-5a2e6f1b3d90 ro quiet splash
+KERNEL supported cpus:
+  Intel GenuineIntel
+NX (Execute Disable) protection: active
+```
+
+所有行都不再带时间戳，只剩下消息本身。这种格式在把输出贴进报告、或者用其他工具按关键字提取正文时更方便。
+
+**只看错误和警告消息**
+
+用 --level 加级别名过滤，逗号分隔可以指定多个级别。
+
+```bash
+dmesg --level=err,warn
+```
+
+输出：
+
+```
+[    0.912345] ACPI Warning: SystemIO range 0x0000000000000820-0x000000000000082F conflicts with OpRegion
+[    1.234567] usb 1-2: device descriptor read/64, error -71
+[    2.345678] systemd[1]: Failed to mount /mnt/backup.
+[   45.678901] EXT4-fs error (device sda2): ext4_find_entry: reading directory #1234567
+```
+
+输出里只保留了警告和错误级别的消息。第一条是 ACPI 报告输入输出地址范围冲突，第二条是 USB 设备读取描述符出错，第三条是挂载失败，第四条是文件系统在读取目录时报错。这个命令是排查硬件和驱动异常时最常用的入口，因为它把海量正常信息过滤掉，只留下值得关注的内容。
+
+**查看某个级别及其更严重的消息**
+
+在级别名后面加加号，把更严重的级别一并包含进来。
+
+```bash
+dmesg --level=err+ | head -5
+```
+
+输出：
+
+```
+[    0.000000] Kernel command line: BOOT_IMAGE=/vmlinuz-5.15.0-88-generic ro
+[    1.234567] usb 1-2: device descriptor read/64, error -71
+[    2.345678] systemd[1]: Failed to mount /mnt/backup.
+[   45.678901] EXT4-fs error (device sda2): ext4_find_entry: reading directory #1234567
+```
+
+err+ 表示错误以及比它更严重的 crit、alert 和 emerg 三个级别，比逐个写出四个名字要省事。把加号放在级别前面，例如 +warn，则表示警告以及比它更轻的 notice、info 和 debug。
+
+**解码消息开头的优先级前缀**
+
+用 -x 让原本隐藏在正文里的优先级编号显示成可读前缀。
+
+```bash
+dmesg -x | head -5
+```
+
+输出：
+
+```
+kern  :info  : [    0.000000] Linux version 5.15.0-88-generic (buildd@lcy02-amd64-113)
+kern  :info  : [    0.000000] Command line: BOOT_IMAGE=/vmlinuz-5.15.0-88-generic ro
+kern  :info  : [    0.000000] KERNEL supported cpus:
+kern  :warn  : [    0.912345] ACPI Warning: SystemIO range conflict
+kern  :err   : [    1.234567] usb 1-2: device descriptor read/64, error -71
+```
+
+每行开头多了设施名和级别名，例如 kern 表示消息来自内核，info、warn 和 err 分别是信息、警告和错误级别。默认输出其实也带着这些优先级，只是被命令解析掉没有显示，-x 把它们还原出来，便于直接看出每条消息的来源和严重程度。
+
+**用彩色区分不同级别**
+
+用 -L 让终端按消息级别着色。
+
+```bash
+dmesg -L
+```
+
+输出在支持彩色的终端上会按级别显示不同颜色：错误和严重消息通常为红色，警告为黄色，普通信息为默认颜色。把输出重定向到文件或管道给其他命令时，颜色通常会自动关闭，所以这里看不到纯文本形式的颜色差异。如果希望无论输出到哪里都保留颜色，可以写成 -L always；想强制关闭则用 -L never。
+
+**实时跟踪新产生的内核消息**
+
+用 -w 一边显示已有消息，一边保持运行等待新消息。
+
+```bash
+dmesg -w
+```
+
+输出（节选，随后命令保持运行）：
+
+```
+[    0.000000] Linux version 5.15.0-88-generic (buildd@lcy02-amd64-113)
+[    0.456789] usb 1-1: new high-speed USB device number 2 using xhci_hcd
+[    2.345678] igb 0000:03:00.0 eth0: NIC Link is Up 1000 Mbps Full Duplex
+```
+
+命令先把缓冲区里现有的消息打印出来，然后停在那里不返回。此时如果插入一个 U 盘，内核产生的新消息会立刻追加到屏幕上，这样就不用反复手动执行 dmesg 去看有没有新内容。观察结束后按中断键退出。这个功能依赖可读的内核消息设备节点，较新的系统都支持。
+
+**读取之后清空缓冲区**
+
+用 -c 在打印完毕后把环形缓冲区清空。
+
+```bash
+dmesg -c | tail -3
+```
+
+输出：
+
+```
+[    1.456789] systemd[1]: systemd 249 running in system mode.
+[    2.345678] igb 0000:03:00.0 eth0: NIC Link is Up 1000 Mbps Full Duplex
+[    2.678901] systemd[1]: Reached target Network.
+```
+
+这些消息先被正常打印出来，随后缓冲区被清空。再次执行不带选项的 dmesg 时，这些旧消息就不会再出现，只能看到清空之后新产生的记录。这个操作不可撤销，想保留内容应当在清空前把输出重定向到文件。如果只想清空而不查看，用 -C 更直接。
+
+**扩大读取缓冲区以读取完整记录**
+
+用 -s 指定更大的读取缓冲区，单位是字节。
+
+```bash
+dmesg -s 131072 | head -3
+```
+
+输出：
+
+```
+[    0.000000] Linux version 5.15.0-88-generic (buildd@lcy02-amd64-113)
+[    0.000000] Command line: BOOT_IMAGE=/vmlinuz-5.15.0-88-generic ro quiet splash
+[    0.000000] KERNEL supported cpus:
+```
+
+这里把读取缓冲区设为 131072 字节，也就是 128K。当内核的日志缓冲区被配置得比默认的 16392 字节更大时，默认值只能读到最近的一部分消息，加大它才能把早期的启动记录一并取出来。设置得比内核实际缓冲区大并没有坏处，只是多分配一些内存。
+
+**设置控制台消息级别阈值**
+
+用 -n 限制哪些消息会显示到控制台上。
+
+```bash
+dmesg -n 1
+```
+
+输出：
+
+```
+（无输出）
+
+这个选项只设置控制台的消息级别阈值，不会打印缓冲区内容，也不会清空它。级别 1 对应 alert，意味着只有警报和比它更严重的紧急消息才会出现在控制台上，错误、警告和普通提示都只写进缓冲区供日后查看。这个设置是临时的，重启后会恢复默认值。''',
   ),
   LinuxCommand(
     name: 'env',
     category: CategoryId.system,
-    function: '显示或设置环境变量',
-    basicUsage:
-        'env 不带参数时列出当前 shell 的所有环境变量（形如 KEY=VALUE），如 PATH、HOME、USER、LANG 等。它另一个重要用途是在一个干净或修改过的环境里运行命令：env VAR=value command 会临时设置变量并执行命令，env -i command 则在完全清空环境变量的情况下运行命令（常用于隔离测试）。env 还常用于查看某个脚本会用到的 PATH 是什么、排查变量是否被正确传递。与之相关的 printenv 专门打印环境变量，set 则列出 shell 变量（范围更广）。',
-    options: [
-      CommandOption('-i, --ignore-environment', '以空环境运行命令'),
-      CommandOption('-u <变量>', '移除某个环境变量'),
-      CommandOption('VAR=value', '临时设置变量并执行命令'),
-    ],
-    examples: [
-      CommandExample('env', '列出所有环境变量'),
-      CommandExample('env | grep PATH', '查看 PATH 变量'),
-      CommandExample('env -i bash', '以干净环境启动 bash'),
-      CommandExample('env DEBUG=1 ./app', '带临时变量运行程序'),
-    ],
+    function: '在临时环境中运行程序并显示环境变量',
+    basicUsage: '''```bash
+env [选项] [变量=值...] [命令 [参数...]]
+env [选项]
+```
+
+env 有两种用法，取决于是不是给出了要运行的命令。不带命令参数直接运行时，它把当前所有的环境变量一次性打印出来，每行一个，采用 NAME=value 的格式。环境变量是 shell 与程序之间传递配置信息的通道，比如 HOME 指向家目录、PATH 决定去哪里找可执行程序、LANG 影响语言和排序规则。用 env 查看它们，能快速了解一个程序将会在怎样的环境里启动。
+
+当命令作为参数给出时，env 的角色就变成了"临时环境的搭建者"。它先按你的要求调整环境，比如设置几个变量、移除几个变量、清空整个环境或者换一个工作目录，然后在调整后的环境里启动那条命令。命令运行结束后，所有临时改动都随之消失，当前shell 的环境不受任何影响。这种"只影响这一次运行"的特性非常安全，既让程序拿到了需要的配置，又不会把改动遗留下来污染后续的会话。
+
+在命令前面写上若干个变量赋值的形式是最常见的用法，例如 env FOO=bar command。赋值必须写在命令名之前，多个赋值之间用空格隔开，每个都是 NAME=value 的结构。如果赋值的名字原本就存在，新值会覆盖旧值；如果不存在，就等于临时新增一个。被启动的命令在整个运行期间都能读到这些值，而命令退出后它们立即失效。利用这一点可以针对不同需求反复调用同一条命令，每次给它不同的配置，而不必修改系统或shell 的设置。
+
+-i 选项把这套思路推到极致，它让命令在一个完全空白的环境里启动。程序将看不到 HOME、PATH 等任何继承来的变量，仿佛被放进一个干净的房间。这在需要排除环境干扰、复现纯净运行条件，或者运行来源不明、不该让它接触敏感信息的程序时很有价值。不过要注意，环境清空后连查找命令所用的路径也没有了，所以要么写出命令的完整路径，要么用 -i 之后再临时补上必要的变量。
+
+-u 选项用于精确移除某个变量，比 -i 温和得多。它只把指定的名字从环境里摘掉，其余变量原样保留，适合"只不想让程序看到某一项"的场景，比如临时隐藏 HOME 来测试程序在缺少家目录配置时的表现。这个选项可以重复书写，一次移除多个变量。-C 或 --chdir 则会在启动命令前切换工作目录，让命令在指定位置运行，省去手动进入目录再退出的步骤。
+
+命令的退出状态会原样传回给调用者，因此 env 可以自然地用在条件判断和管道里。它查找要运行的命令时遵循当前的搜索路径，除非用 -i 清空了环境，这时需要显式给出路径或者自行补上路径变量。''',
+    options: '''- `-i`, `--ignore-environment`：从一个完全空白的环境开始运行命令，不继承当前任何环境变量。这是隔离外部影响、构建纯净运行环境的关键选项。用它时要注意补上程序必需的变量，尤其是查找命令用的路径变量，否则可能找不到要执行的程序。
+
+- `-u`, `--unset`：从环境中移除指定的变量，只影响这一次运行。写法是 -u 变量名，可以重复使用多次来移除多个变量。它适合精确控制，比如临时屏蔽某个配置项，而不动其余环境。
+
+- `-C`, `--chdir`：在运行命令之前把工作目录切换到指定的位置。这样命令就在该目录下执行，相对路径都以新目录为基准，不必手动进入目录再返回。
+
+- `-0`, `--null`：在不带命令、只列出环境变量时，用空字符而不是换行来结束每一行。环境变量的值可能包含换行或其他特殊字符，用空字符分隔可以让后续工具安全地逐项处理。
+
+- `-S`, `--split-string`：把一个字符串按空白拆分成多个参数。它主要用于脚本解释器一行，让那些只接受单个参数的系统也能传递多个参数给解释器。
+
+- `--help`：显示帮助信息并退出，列出用法格式和所有可用选项。
+
+- `--version`：显示版本信息并退出，包括程序名称和所属 coreutils 的版本号。''',
+    examples: '''**查看当前所有环境变量**
+
+不带任何参数时，打印完整的环境列表，下面解释几行典型输出。
+
+```bash
+env
+```
+
+输出（节选，因环境而异）：
+
+```
+SHELL=/bin/bash
+PWD=/home/user
+LOGNAME=user
+HOME=/home/user
+LANG=en_US.UTF-8
+PATH=/usr/local/bin:/usr/bin:/bin
+USER=user
+```
+
+每一行都是 NAME=value 的形式，等号左边是变量名、右边是它的值。SHELL 指出当前使用的 shell，PWD 是当前工作目录，HOME 是家目录，LANG 决定语言与排序规则，PATH 是用冒号分隔的程序搜索路径，USER 和 LOGNAME 都是当前用户名。
+
+**临时设置一个变量来运行命令**
+
+在命令前写赋值，变量只对这一次运行生效。
+
+```bash
+env FOO=bar sh -c \u0027echo "FOO=\$FOO"\u0027
+echo "当前 shell 中 FOO=\${FOO:-未设置}"
+```
+
+输出：
+
+```
+FOO=bar
+当前 shell 中 FOO=未设置
+```
+
+第一行里 FOO=bar 被传给了新启动的 sh，所以它能读到 bar；第二行回到原来的 shell，FOO 依然是未设置状态，说明临时赋值没有留下痕迹。
+
+**一次设置多个变量**
+
+多个赋值写在命令前，用空格隔开。
+
+```bash
+env APP_ENV=production LOG_LEVEL=debug sh -c \u0027echo "\$APP_ENV / \$LOG_LEVEL"\u0027
+```
+
+输出：
+
+```
+production / debug
+```
+
+两个变量都被传给了命令。需要给程序一次性灌入一组配置时，这样写既清晰又不会污染当前环境。
+
+**临时覆盖已有的变量**
+
+同名赋值会覆盖环境里原来的值，仅对本次运行有效。
+
+```bash
+echo "原本 LANG=\$LANG"
+env LANG=C sh -c \u0027echo "运行命令时 LANG=\$LANG"\u0027
+echo "之后 LANG=\$LANG"
+```
+
+输出：
+
+```
+原本 LANG=en_US.UTF-8
+运行命令时 LANG=C
+之后 LANG=en_US.UTF-8
+```
+
+命令运行时看到的是覆盖后的 C，退出后原 shell 里的 LANG 恢复原样，非常适合试探不同语言环境下的程序行为。
+
+**移除一个变量后运行命令**
+
+用 -u 精确摘掉某个变量，其余环境保持不变。
+
+```bash
+env -u HOME sh -c \u0027echo "HOME=[\$HOME]"; echo "USER=[\$USER]"\u0027
+```
+
+输出：
+
+```
+HOME=[]
+USER=[user]
+```
+
+HOME 被移除后变成空，而没有被指定移除的 USER 仍然保留着原值，体现了 -u 的精确性。
+
+**一次移除多个变量**
+
+重复使用 -u 可以连续移除多个变量。
+
+```bash
+env -u HOME -u USER sh -c \u0027echo "HOME=[\$HOME] USER=[\$USER] PATH=[\$PATH]"\u0027
+```
+
+输出：
+
+```
+HOME=[] USER=[] PATH=[/usr/local/bin:/usr/bin:/bin]
+```
+
+HOME 和 USER 都被清空，PATH 因为没有被移除仍然存在。
+
+**在完全空白的环境中运行命令**
+
+用 -i 清空环境，观察程序看到的世界。
+
+```bash
+env -i sh -c \u0027echo "PATH=[\$PATH]"; echo "HOME=[\$HOME]"\u0027
+```
+
+输出：
+
+```
+PATH=[]
+HOME=[]
+```
+
+所有继承来的变量都不见了，PATH 和 HOME 都是空的。这正是 -i 想要的效果：排除当前环境的任何影响。
+
+**清空环境后补齐必要变量**
+
+-i 之后可以再写赋值，为命令补上必需的配置。
+
+```bash
+env -i PATH=/usr/bin:/bin sh -c \u0027echo "PATH=\$PATH"; whoami\u0027
+```
+
+输出：
+
+```
+PATH=/usr/bin:/bin
+user
+```
+
+手工补上 PATH 后，命令查找恢复正常，whoami 能顺利找到并执行。这样既获得了干净环境，又保留了运行所需的最小配置。
+
+**运行不受信任程序前隔离敏感信息**
+
+清空环境可以避免把密钥一类的敏感变量传给程序。
+
+```bash
+env -i /usr/bin/env
+```
+
+输出：
+
+```
+（无输出）
+```
+
+因为环境被清空，被调用的 env 没有任何变量可打印，所以输出为空。这说明敏感变量确实没有被传递下去，适合在启动来源不明的程序前做隔离。
+
+**切换工作目录后运行命令**
+
+用 -C 让命令在指定目录下执行。
+
+```bash
+env -C /tmp pwd
+```
+
+输出：
+
+```
+/tmp
+```
+
+pwd 输出的是切换后的目录 /tmp，调用结束后当前 shell 的工作目录并没有改变。
+
+**用空字符分隔输出以便程序化处理**
+
+用 -0 配合转换工具，可以安全查看每个变量的边界。
+
+```bash
+env -0 | tr \u0027\\0\u0027 \u0027\\n\u0027 | head -n 3
+```
+
+输出：
+
+```
+SHELL=/bin/bash
+PWD=/home/user
+LOGNAME=user
+```
+
+env -0 用空字符分隔各变量，tr 把空字符换成换行便于阅读，head 只取前三行。空字符分隔确保即使变量值里含有换行也不会被误拆，适合脚本逐项读取。
+
+**在脚本解释器行使用 env**
+
+脚本开头常见的写法是借助 env 查找解释器。
+
+```bash
+cat > demo.sh <<\u0027EOF\u0027
+#!/usr/bin/env bash
+echo "脚本已启动"
+EOF
+chmod +x demo.sh
+./demo.sh
+```
+
+输出：
+
+```
+脚本已启动
+```
+
+第一行 #!/usr/bin/env bash 让系统通过 env 在搜索路径里找到 bash 来运行脚本，这样即使 bash 不在固定位置也能正常工作。''',
+  ),
+  LinuxCommand(
+    name: 'free',
+    category: CategoryId.system,
+    function: '显示系统物理内存和交换空间的总量已用量与空闲量',
+    basicUsage: '''```bash
+free [-b | -k | -m | -g | -h] [-w] [-t] [-s 秒数] [-c 次数] [-l]
+```
+
+free 把系统当前的内存家底一次列清楚。不带任何选项执行它，屏幕上出现两行数字：Mem 这一行描述物理内存，Swap 这一行描述交换空间。每行从左往右排着好几列，默认以 kibibyte 为单位，也就是每个数字都以 1024 字节为一份来计算。
+
+先看各列的含义。total 是这一类内存的总量；used 是已经被占用的部分；free 是此刻完全没有被使用的部分；shared 主要是被共享内存机制占掉的；buff/cache 是内核拿去做缓冲区和页缓存的部分；available 是系统经过估算后认为还能从容分配给新程序、且不必动用交换空间的内存量。这里最值得琢磨的是 buff/cache 和 available 的关系。内核会把读过的磁盘数据暂时留在页缓存里，把要写回磁盘的数据先攒在缓冲区里，这些内存看起来被占用了，实际上随时可以腾出来交给需要它的程序，所以 buff/cache 并不是真的丢了。也正因为如此，单看 free 一列往往会低估可用内存，它只统计那些一个字节都没被碰过的空闲页；available 则把可回收的缓存考虑进来，同时扣掉那些虽然标记为可回收、但因为正被占用而实际收不回来的部分，因此更接近"我还能不能再开一个程序"这个问题的答案。
+
+在早一些版本的输出里，Mem 行下方还会多出一行以 -/+ 标示的数字，它的两列分别记作减号和加号。带减号的那个数是用 used 减掉缓冲区和缓存后得到的，表示刨掉随时能回收的部分之后程序真正占掉的内存；带加号的那个数是用 free 加上缓冲区和缓存后得到的，表示当前实际上可以动用的内存。现在的版本把这件事用一个 available 列直接告诉你了，两种写法说的是同一回事，看懂其中一种就够。
+
+默认行为是打印一次就退出。想盯着内存随时间的变化，可以用 -s 加上一个秒数，让它每隔这么久刷新一次；再加上 -c 并给出次数，刷新够指定次数后就自动停下来，不必手动去中断。想让列更宽、把缓冲区和缓存拆成两列各自观察，可以用 -w。想在数据行下面再添一行各列的合计，可以用 -t。单位方面，如果觉得默认的 kibibyte 数字太长不好读，可以用 -m 换成 mebibyte、用 -g 换成 gibibyte，或者干脆用 -h，让命令自己按数值大小挑一个合适的单位并把单位一起标注出来。''',
+    options: '''- `-b`：以字节为单位显示所有数值，单位最小、数字最精确，但一列往往有十多位，读起来费劲
+
+- `-k`：以 kibibyte 为单位显示，1 KiB 等于 1024 字节，这是不带选项时的默认单位
+
+- `-m`：以 mebibyte 为单位显示，1 MiB 等于 1024 KiB，适合查看几 GB 量级的内存
+
+- `-g`：以 gibibyte 为单位显示，1 GiB 等于 1024 MiB，内存较大时数字更清爽，但小数会被舍去
+
+- `-h`：自动按数值大小选择最合适的单位，并在数字后附上 B、Ki、Mi、Gi 等标记，最直观易读
+
+- `-w`：切换到宽模式，把原本合在一起的 buff/cache 拆成 buffers 和 cache 两列分别显示，行会超过 80 个字符
+
+- `-t`：在末尾增加一行 Total，把内存行与交换行的各列分别相加，便于看总量
+
+- `-s 秒数`：每隔指定的秒数重复显示一次，秒数可以是小数，用于持续观察内存变化，按 Ctrl+C 结束
+
+- `-c 次数`：总共显示指定的次数后自动退出，必须和 -s 配合使用，否则不会生效
+
+- `-l`：额外显示低端内存和高端内存的细分统计，多用于 32 位系统上的内存分布排查
+
+- `-V`：显示版本信息后退出''',
+    examples: '''**以默认单位查看内存使用**
+
+不带任何选项执行，得到以 kibibyte 为单位的完整内存快照。
+
+```bash
+free
+```
+
+输出：
+
+```
+              total        used        free      shared  buff/cache   available
+Mem:       16384576     4381824     1126400      184320    10876352    10652928
+Swap:       2097148           0     2097148
+```
+
+这份输出的读法如下。第一行是表头，依次给出六列的名称；第二行 Mem 描述物理内存；第三行 Swap 描述交换空间。对 Mem 行逐列来看：total 为 16384576 KiB，约 15.6 GiB，是系统识别到的可用物理内存总量；used 为 4381824 KiB，约 4.2 GiB，是已经分配给程序和内核的部分；free 为 1126400 KiB，约 1.1 GiB，是完全空闲、一个字节都没用的部分；shared 为 184320 KiB，约 180 MiB，主要是共享内存占用的；buff/cache 为 10876352 KiB，约 9.8 GiB，是被缓冲区和页缓存占用但随时可回收的部分；available 为 10652928 KiB，约 10.2 GiB，是系统估算的还能给新程序用的内存。可以注意到 free 只有 1.1 GiB，而 available 有 10.2 GiB，差额正是来自 buff/cache 中可回收的缓存，这说明判断内存够不够应该看 available 而不是 free。
+
+对 Swap 行来看：total 为 2097148 KiB，约 2 GiB，是交换空间总量；used 为 0，表示当前完全没有用到交换；free 为 2097148 KiB，表示交换空间全部空闲。交换空间只有在物理内存吃紧时才会被使用，used 长期不为零通常意味着内存压力较大。Swap 行只有三列，没有 shared 和 buff/cache，因为这些概念只针对物理内存。
+
+**以人类可读的方式查看内存**
+
+加上 -h 后，命令自动把每个数字缩放到合适的单位并标出来，不用自己再去换算。
+
+```bash
+free -h
+```
+
+输出：
+
+```
+              total        used        free      shared  buff/cache   available
+Mem:            15Gi       4.2Gi       1.1Gi       180Mi       9.8Gi        10Gi
+Swap:          2.0Gi          0B       2.0Gi
+```
+
+每一列的含义和上一个例子完全相同，只是单位变了。total 显示 15Gi 表示物理内存总量约 15 GiB，used 4.2Gi 表示已用约 4.2 GiB，free 1.1Gi 表示真正空闲约 1.1 GiB，shared 180Mi 表示共享内存约 180 MiB，buff/cache 9.8Gi 表示缓冲区加缓存约 9.8 GiB，available 10Gi 表示还能分配给新程序约 10 GiB。Swap 行的 2.0Gi 是交换空间总量，0B 表示一点都没用，2.0Gi 表示全部空闲。注意 used 加 free 加 buff/cache 大致等于 total，这三部分构成了物理内存的主要去向。
+
+**以兆字节为单位查看**
+
+-m 把数字统一换算成 mebibyte，比默认的 kibibyte 短一些，适合做粗略比较。
+
+```bash
+free -m
+```
+
+输出：
+
+```
+              total        used        free      shared  buff/cache   available
+Mem:          15999        4279        1100         180       10621       10403
+Swap:          2047           0        2047
+```
+
+这里 total 15999 表示约 15999 MiB，接近 16 GiB；used 4279 约 4.2 GiB；free 1100 约 1.1 GiB；shared 180 约 180 MiB；buff/cache 10621 约 10 GiB；available 10403 约 10 GiB。Swap 的 2047 是交换空间约 2 GiB，used 为 0 说明没有使用。和 -h 相比，这一版所有列都用同一单位，横向相加更方便。
+
+**以吉字节为单位查看**
+
+-g 把数字换算成 gibibyte，只保留整数位，在内存很大时一眼就能看出量级。
+
+```bash
+free -g
+```
+
+输出：
+
+```
+              total        used        free      shared  buff/cache   available
+Mem:              15           4           1           0          10          10
+Swap:              2           0           2
+```
+
+total 15 表示物理内存约 15 GiB，used 4 表示已用约 4 GiB，free 1 表示空闲约 1 GiB，buff/cache 10 表示缓存约 10 GiB，available 10 表示可用约 10 GiB。shared 原本约 180 MiB，不足 1 GiB，换成 GiB 后小数被舍去就成了 0，这并不表示没有共享内存，只是单位太大看不出来。当需要精确数值时应该改用 -m 或 -b。
+
+**在末尾显示合计行**
+
+-t 会在最后追加一行 Total，把物理内存和交换空间的对应列加起来。
+
+```bash
+free -t -h
+```
+
+输出：
+
+```
+              total        used        free      shared  buff/cache   available
+Mem:            15Gi       4.2Gi       1.1Gi       180Mi       9.8Gi        10Gi
+Swap:          2.0Gi          0B       2.0Gi
+Total:          17Gi       4.2Gi       3.1Gi       180Mi       9.8Gi        12Gi
+```
+
+新增的 Total 行里，total 17Gi 是物理内存与交换空间的总和，used 4.2Gi 是两者已用之和，free 3.1Gi 是 1.1Gi 加 2.0Gi 的结果，buff/cache 仍是 9.8Gi 因为交换空间没有这一项，available 12Gi 是物理内存可用量加上全部交换空间。这一行在想快速了解整台机器总共能拿出多少内存时很方便。
+
+**用宽模式分别查看缓冲与缓存**
+
+-w 把 buff/cache 拆开成 buffers 和 cache 两列，可以看清内核到底把内存花在了哪里。
+
+```bash
+free -w -h
+```
+
+输出：
+
+```
+              total        used        free      shared     buffers       cache   available
+Mem:            15Gi       4.2Gi       1.1Gi       180Mi       488Mi       9.3Gi        10Gi
+Swap:          2.0Gi          0B       2.0Gi
+```
+
+这里 buffers 为 488Mi，表示内核缓冲区占了约 488 MiB；cache 为 9.3Gi，表示页缓存占了约 9.3 GiB；两者相加约等于普通模式下 buff/cache 的 9.8Gi。可见绝大多数缓存是页缓存，也就是最近读过的文件数据在内存中的副本，而缓冲区只占很小一部分。表头也因此多了一列，整行变得更长。
+
+**以字节为单位精确查看**
+
+-b 给出以字节为单位的原始数字，适合需要精确数值的场合。
+
+```bash
+free -b
+```
+
+输出：
+
+```
+              total        used        free      shared  buff/cache   available
+Mem:    16767797248    4495769600   1153433600    188743680  11135160320  10910269440
+Swap:    2147483648             0   2147483648
+```
+
+total 16767797248 是物理内存的字节数，used 4495769600 是已用字节数，free 1153433600 是空闲字节数，shared 188743680 是共享内存字节数，buff/cache 11135160320 是缓存字节数，available 10910269440 是可分配字节数。Swap 行的 2147483648 是交换空间字节数，used 为 0 表示全部空闲。这些数字虽然精确但位数太多，日常查看不如 -h 直观。
+
+**每隔两秒刷新一次持续观察**
+
+-s 后面跟秒数，命令会不停刷新，适合一边运行某个程序一边观察内存变化。
+
+```bash
+free -s 2
+```
+
+输出：
+
+```
+              total        used        free      shared  buff/cache   available
+Mem:       16384576     4381824     1126400      184320    10876352    10652928
+Swap:       2097148           0     2097148
+
+              total        used        free      shared  buff/cache   available
+Mem:       16384576     4390912     1114112      184320    10875952    10643136
+Swap:       2097148           0     2097148
+```
+
+两次输出之间隔了两秒，中间空了一行作为分隔。对比两份快照可以看到 used 从 4381824 涨到 4390912，free 从 1126400 降到 1114112，说明这两秒内有程序又申请了一些内存；total 始终不变，符合物理内存总量固定的事实。这种持续刷新会一直进行下去，看完后按 Ctrl+C 终止即可。
+
+**限定刷新次数后自动退出**
+
+-c 配合 -s 使用，可以让命令打印够指定次数就自己停下来，方便放进脚本或一次性抓取几份样本。
+
+```bash
+free -h -s 1 -c 3
+```
+
+输出：
+
+```
+              total        used        free      shared  buff/cache   available
+Mem:            15Gi       4.2Gi       1.1Gi       180Mi       9.8Gi        10Gi
+Swap:          2.0Gi          0B       2.0Gi
+
+              total        used        free      shared  buff/cache   available
+Mem:            15Gi       4.2Gi       1.1Gi       180Mi       9.8Gi        10Gi
+Swap:          2.0Gi          0B       2.0Gi
+
+              total        used        free      shared  buff/cache   available
+Mem:            15Gi       4.2Gi       1.1Gi       180Mi       9.8Gi        10Gi
+Swap:          2.0Gi          0B       2.0Gi
+```
+
+这里每秒刷新一次，一共打印三次后命令主动退出，不需要手工中断。三份输出看起来一样，是因为 -h 会把数字取整到常见单位，一两秒内的细微变化不足以改变显示结果；如果换成 -m 或 -b 就更容易看出差别。
+
+**单独查看交换空间的使用情况**
+
+把输出通过管道交给 grep，只留下 Swap 那一行，可以快速确认系统有没有在用交换空间。
+
+```bash
+free -h | grep -i swap
+```
+
+输出：
+
+```
+Swap:          2.0Gi          0B       2.0Gi
+```
+
+这一行三个数字依次是交换空间总量 2.0Gi、已用 0B、空闲 2.0Gi。used 为 0B 说明物理内存目前完全够用，系统没有把任何页面换出到磁盘。如果这里 used 长期是一个不小的数字，就说明内存压力下系统已经开始使用交换空间，程序响应速度可能变慢。''',
+  ),
+  LinuxCommand(
+    name: 'hostname',
+    category: CategoryId.system,
+    function: '显示或设置系统当前使用的网络节点主机名',
+    basicUsage: '''```bash
+hostname [选项]
+hostname [新主机名]
+```
+
+hostname 用来查看或改变这台机器在当前运行状态下的名字。不带任何参数执行时，它打印内核里记录的主机名，也就是系统在启动后实际使用的那个名字。这个名字会出现在命令行提示符、日志开头以及许多网络协议的标识字段里，是区分不同机器的基本依据。
+
+除了查看，hostname 也能设置名字。只要在命令后面跟上一个新名字，并且以 root 权限执行，内核里的主机名就会立刻被改成新值，执行完再运行一次 hostname 就能看到变化。不过这种改动是临时的，它只影响当前这次运行，机器重启后会恢复成配置文件里记录的名字。原因在于主机名有两个层面：一个是内核里当前生效的运行时值，另一个是保存在配置文件中的静态值。系统启动时读取静态值来初始化运行时值，而 hostname 命令改变的是运行时值，并不写回配置文件。要让改动永久生效，需要修改系统的主机名配置文件，或者使用能够同时更新多个字段配置的专门工具。
+
+很多选项用于从不同角度解析名字。主机名可以只包含一个简短的名字，也可以是包含域名部分的完整名称。短名字是完整名称中最前面的一段，域名部分则跟在第一个点号之后。hostname 的若干选项分别负责取出这些不同部分，还有的选项把主机名交给系统的名称解析机制去查出对应的 IP 地址，或者反过来把本机所有网络接口上的地址、所有可用的完整名称列出来。这些解析过程依赖本机的名称解析配置以及 hosts 文件和 DNS 服务，因此在隔离环境里某些查询可能得不到结果。
+
+使用时要留意权限与解析两个方面。查看类操作任何用户都能做，而设置类操作需要 root 权限，普通用户执行会收到权限不足的提示。带解析功能的选项能否给出结果，取决于名字解析是否配置正确，如果主机名字无法被解析成地址，相关的查询选项就会报错而不是返回一个空值。另外，主机名里通常只使用字母、数字和连字符，避免包含空格或其他特殊字符，以免给脚本和网络服务带来解析上的麻烦。''',
+    options: '''- `-f`：显示完整限定域名。它把当前主机名交给名称解析机制，返回包含主机名和域名部分的完整形式，例如 server01.example.com。这个结果取决于解析配置，而不只是内核里记录的短名字。
+
+- `-i`：显示主机名解析得到的 IP 地址。它把当前的主机名当作待解析的名字去查询对应的地址，因此能否返回取决于 hosts 文件或 DNS 中是否有相应记录，解析失败时会给出错误提示。
+
+- `-s`：显示短主机名，也就是完整名称中第一个点号之前的部分。如果主机名本来就没有域名部分，输出和直接执行 hostname 相同。
+
+- `-I`：显示本机所有网络接口上配置的 IP 地址。它不经过主机名解析，而是直接枚举接口上的地址，多个地址之间用空格分隔，常写成一行。
+
+- `-A`：显示本机所有完整限定域名。它通过解析本机各个地址反向查询对应的完整名称，把所有查到的名字一行列出，同样依赖名称解析配置。
+
+- `-d`：显示 DNS 域名部分，即完整名称中第一个点号之后的内容。如果主机名里不包含域名部分，会返回空行或解析失败的信息。
+
+- `-F`：从指定文件中读取主机名并设置。后面要跟一个文件名，命令读取该文件第一行作为新主机名，效果等同于直接给出名字，同样需要 root 权限且改动是临时的。
+
+- `-a`：显示主机的别名列表。这是较早期用法，现代系统中大多返回空结果或不被支持，了解即可。
+
+- `-y`：显示 NIS 域名，也叫 YP 域名。仅在系统配置了 NIS 域时才有输出，用于旧的目录服务环境。
+
+- `-v`：显示详细信息，在执行设置操作时把处理过程打印出来，便于确认命令到底做了什么。
+
+- `-V`：显示命令自身的版本信息并退出，注意这不是系统的版本。
+
+- `-h`：显示简短的帮助信息并退出，列出可用选项。''',
+    examples: '''**查看当前主机名**
+
+不带任何参数执行，直接打印内核中当前生效的主机名。
+
+```bash
+hostname
+```
+
+输出：
+
+```
+server01
+```
+
+这一行就是系统当前使用的短主机名。它的值在开机时由配置文件读入内核，之后可以被临时改动。
+
+**显示完整限定域名**
+
+用 -f 取得包含域名部分的完整名称，便于在需要唯一标识的场景中使用。
+
+```bash
+hostname -f
+```
+
+输出：
+
+```
+server01.example.com
+```
+
+结果由名称解析机制给出，其中 server01 是主机名，example.com 是所属域名。若解析配置缺失，这一项可能无法返回预期结果。
+
+**显示短主机名**
+
+-s 只取完整名称的第一段，忽略域名部分。
+
+```bash
+hostname -s
+```
+
+输出：
+
+```
+server01
+```
+
+即使完整名称是 server01.example.com，这里也只返回点号前面的 server01。当本机主机名本来就不带域名时，输出和直接执行 hostname 一致。
+
+**显示 DNS 域名部分**
+
+-d 返回完整名称中点号之后的域名部分。
+
+```bash
+hostname -d
+```
+
+输出：
+
+```
+example.com
+```
+
+这一行是域名部分。如果本机主机名没有包含域名信息，该命令可能输出空行或提示无法解析。
+
+**显示主机名解析得到的地址**
+
+-i 把主机名当作待解析的名字去查询对应的 IP 地址，前提是本机解析配置中有对应记录。
+
+```bash
+hostname -i
+```
+
+输出：
+
+```
+192.168.1.10
+```
+
+这里返回的是主机名 server01 解析出来的地址。需要说明的是，这一过程依赖 hosts 文件或 DNS 中存在该名字的记录，如果记录缺失，命令会报出名称或服务未知的错误，而不是返回空值。
+
+**列出本机所有网络接口的 IP 地址**
+
+-I 直接枚举接口上的地址，不依赖主机名解析。
+
+```bash
+hostname -I
+```
+
+输出：
+
+```
+192.168.1.10 127.0.0.1
+```
+
+输出在一行里列出了两个地址，用空格分隔。第一个是网卡上的局域网地址，第二个是回环接口地址。在有多块网卡或配置了虚拟地址的机器上，这里会出现更多条目。
+
+**列出所有完整限定域名**
+
+-A 把所有地址反向解析得到的完整名称列出来。
+
+```bash
+hostname -A
+```
+
+输出：
+
+```
+server01.example.com
+```
+
+这里返回一个完整名称。若本机有多个地址且各自都有反向解析记录，输出会是多个名字写在同一行。与 -I 一样，它能否返回结果取决于名称解析是否配置得当。
+
+**临时修改主机名**
+
+以 root 权限在命令后跟上新名字，即可立刻改变当前生效的主机名。
+
+```bash
+sudo hostname server02
+hostname
+```
+
+输出：
+
+```
+server02
+```
+
+第一条命令把内核中的运行时主机名改成 server02，第二条命令再次查看，确认改动已经生效。要特别注意，这种改动只在本次运行期间有效，机器重启后会恢复成配置文件里的旧名字，想永久生效必须另行修改主机名配置文件。
+
+**从文件读取主机名进行设置**
+
+-F 让命令从指定文件的第一行读取名字，适合在自动化脚本中使用。
+
+```bash
+echo "server03" > /tmp/newhost
+sudo hostname -F /tmp/newhost
+hostname
+```
+
+输出：
+
+```
+server03
+```
+
+先把新名字写进临时文件，再用 -F 让 hostname 读取该文件第一行并设置为当前主机名，最后确认输出已经是 server03。和直接给名字的方式一样，这里的改动同样是临时的，重启后会丢失。
+
+**查看命令版本信息**
+
+-V 显示的是 hostname 工具自身的版本，和系统内核版本无关。
+
+```bash
+hostname -V
+```
+
+输出：
+
+```
+hostname (GNU net-tools) 2.0
+```
+
+这一行说明该 hostname 来自 net-tools 工具集，版本为 2.0。不同发行版提供的实现可能不同，版本号也会略有差异，需要查看内核版本时应使用专门显示系统信息的命令。''',
+  ),
+  LinuxCommand(
+    name: 'hostnamectl',
+    category: CategoryId.system,
+    function: '查询和设置系统主机名以及机器标识相关信息',
+    basicUsage: '''```bash
+hostnamectl [子命令] [选项]
+```
+
+hostnamectl 用来查看和修改一台机器的名字以及相关标识。它把主机名分成三类来管理，这种划分是理解它的关键。静态主机名是持久保存的那一个，写入系统的主机名配置文件，开机时被读取，因此重启后依然有效，通常就是命令行提示符里显示的短名字。临时主机名来自运行时的网络环境，例如动态主机配置协议下发的名字，它只在本次运行期间起作用，而且只有在没有设置静态主机名时才会被采用。漂亮主机名则面向人阅读，允许包含空格和大小写混合的字符，例如 Web Server 01，它保存在另一份机器信息文件里，主要用于图形界面和展示场合。
+
+直接执行 hostnamectl 不带任何参数，就相当于执行 status 子命令，它会把三类主机名以及一大串系统标识以键值对列表的形式打印出来。这些字段包括图标名称、机箱类型、机器编号、启动编号、虚拟化环境、操作系统、内核版本和硬件架构。每一项占据一行，左边是字段名，经过对齐后右边是字段值，阅读起来一目了然。机器编号是系统安装时生成的唯一标识，重启也不会变；启动编号则每次开机都会重新生成，用来区分不同的启动周期。虚拟化一栏说明当前是否运行在虚拟机里以及用的是哪种技术，若运行在物理机上通常不显示这一行。
+
+修改操作通过不同的子命令完成，名字都以 set 开头，后面接要修改的字段。修改静态主机名和漂亮主机名会写入相应的配置文件，因而长期有效；修改临时主机名只作用于当前运行，且受静态主机名是否存在的制约。图标名称和机箱类型属于机器信息的一部分，前者是一个用于显示图标的标识，后者描述机器的外形类别，例如台式机、笔记本、服务器或虚拟机。所有修改都需要 root 权限，普通用户只能查看。修改完成后再次执行 status，就能看到新的取值。
+
+查看时还可以用选项限定范围。默认情况下显示所有内容，加上表示静态、临时或漂亮的选项，则只输出对应那一类主机名，这在脚本里取值很方便。还可以把结果以结构化格式输出，便于程序解析。整个命令围绕的是系统层面的标识，不涉及网络接口的 DNS 解析细节，因此和解析相关的名字查询并不在它的职责之内。''',
+    options: '''- `status`：显示当前所有主机名和系统标识信息。这是不带参数时的默认子命令，输出为对齐的键值对列表，涵盖静态、临时、漂亮主机名以及机器编号、启动编号、虚拟化、操作系统、内核、架构等字段。
+
+- `set-hostname`：设置静态主机名，后面跟新的名字。结果写入主机名配置文件，重启后依然有效，需要 root 权限。名字只能包含字母、数字和连字符，不能带空格或点号以外的特殊字符。这个子命令还能带上附加开关来区分设置哪一种主机名：`set-hostname NAME --transient` 设置的是临时主机名，只在当前运行期间有效，重启后丢失，仅当系统没有静态主机名时它才成为实际生效的名字；`set-hostname NAME --pretty` 设置的是漂亮主机名，允许空格和更丰富的字符，用于图形界面等展示场合。
+
+- `set-icon-name`：设置图标名称，这是一个用于图形界面选择图标的标识串，例如 computer-vm 或 computer-server。需要 root 权限，结果长期保存。
+
+- `set-chassis`：设置机箱类型，描述机器的外形类别，常见取值有 desktop、laptop、server、vm、tablet 等。需要 root 权限，结果长期保存。
+
+- `--static`：只显示静态主机名。加上它时命令仅输出那一个值，适合在脚本里赋给变量。
+
+- `--transient`：只显示临时主机名。若当前没有生效的临时主机名，输出为空。
+
+- `--pretty`：只显示漂亮主机名。若从未设置过漂亮主机名，输出为空。
+
+- `--json`：以结构化格式输出全部信息，可跟 short 或 pretty 等参数指定排版方式，便于程序读取而不是给人直接阅读。
+
+- `-H`：操作指定的远程主机，后面跟用户名和主机名，需要目标机器上的系统服务支持远程调用。
+
+- `--no-pager`：把结果直接输出到终端，不进入分页器，适合在脚本或日志中捕获输出。
+
+- `-h`：显示简短帮助信息并退出。''',
+    examples: '''**查看全部主机名与系统标识**
+
+直接执行 hostnamectl 或明确写 status，得到完整的键值对列表，这是最常用的查看方式。
+
+```bash
+hostnamectl
+```
+
+输出：
+
+```
+   Static hostname: server01
+         Icon name: computer-vm
+           Chassis: vm
+        Machine ID: c3f8e9a1b2d44f0e9c7d5a6b8e0f1a23
+           Boot ID: b1a2c3d4-e5f6-4789-9abc-def012345678
+  Virtualization: kvm
+  Operating System: Ubuntu 22.04.3 LTS
+            Kernel: Linux 5.15.0-88-generic
+      Architecture: x86-64
+```
+
+每一行左边是字段名，右边是字段值，逐行说明如下。Static hostname 是静态主机名 server01，持久保存并在开机时生效。Icon name 是图标名称 computer-vm，用于图形界面选择图标。Chassis 是机箱类型 vm，说明这是一台虚拟机。Machine ID 是机器编号，一串十六进制字符，安装系统时生成且终身不变，用于唯一标识这台机器。Boot ID 是启动编号，采用通用唯一识别码的格式，每次开机都会重新生成，可用来区分不同启动周期。Virtualization 是虚拟化环境 kvm，表示运行在内核虚拟机之上，物理机上通常没有这一行。Operating System 是操作系统及版本 Ubuntu 22.04.3 LTS。Kernel 是内核版本 Linux 5.15.0-88-generic。Architecture 是硬件架构 x86-64，说明是 64 位系统。这里没有出现漂亮主机名和临时主机名，是因为当前未设置漂亮主机名，且已有静态主机名所以临时主机名未被采用。
+
+**设置静态主机名**
+
+用 set-hostname 修改持久生效的静态主机名，改完立刻查看确认。
+
+```bash
+sudo hostnamectl set-hostname server02
+hostnamectl --static
+```
+
+输出：
+
+```
+server02
+```
+
+第一条命令把静态主机名改成 server02，结果写入配置文件，重启后仍然有效。第二条命令只取出静态主机名这一项，输出 server02 表明修改成功。需要注意的是，新的静态主机名会让原先由网络下发的临时主机名退居次要位置，实际生效的名字将以静态值为准。
+
+**设置漂亮主机名**
+
+漂亮主机名允许包含空格，适合写成对人类友好的描述。
+
+```bash
+sudo hostnamectl set-hostname "Web Server 01" --pretty
+hostnamectl --pretty
+```
+
+输出：
+
+```
+Web Server 01
+```
+
+第一条命令设置漂亮主机名为 Web Server 01，里面的空格被完整保留。第二条命令只显示漂亮主机名，确认设置成功。这个值主要用于图形界面的展示，不会改变命令行提示符里显示的短名字。
+
+**清除漂亮主机名**
+
+把漂亮主机名设为空字符串即可取消它。
+
+```bash
+sudo hostnamectl set-hostname "" --pretty
+hostnamectl --pretty
+```
+
+输出：
+
+```
+（无输出）
+```
+
+第二条命令没有任何输出，说明漂亮主机名已经被清除。设置空值时不需要额外参数，命令会删除对应的配置字段。此时再看完整的 status 输出，就不会再出现 Pretty hostname 这一行。
+
+**设置临时主机名**
+
+临时主机名只在本次运行有效，且在没有静态主机名时才会真正生效。
+
+```bash
+sudo hostnamectl set-hostname temp01 --transient
+hostnamectl --transient
+```
+
+输出：
+
+```
+temp01
+```
+
+第一条命令设置临时主机名为 temp01，第二条命令把它单独取出来确认。要理解它的实际地位：由于本机已有静态主机名 server02，系统对外生效的仍是静态值，临时主机名只是被记录下来备用。一旦删除静态主机名，临时值就会顶上来成为当前主机名。机器重启后这个临时设置也会消失。
+
+**分别查看三类主机名**
+
+用三个限定选项可以只取某一类主机名，方便在脚本中分别使用。
+
+```bash
+hostnamectl --static
+hostnamectl --transient
+hostnamectl --pretty
+```
+
+输出：
+
+```
+server02
+temp01
+Web Server 01
+```
+
+三行依次是静态主机名、临时主机名和漂亮主机名。静态值来自配置文件，临时值来自运行时设置，漂亮值是面向展示的描述。若某类主机名未设置，对应行会是空的，脚本中因此要做空值判断。
+
+**设置图标名称与机箱类型**
+
+这两个字段描述机器的外观属性，常用于图形界面呈现。
+
+```bash
+sudo hostnamectl set-icon-name computer-server
+sudo hostnamectl set-chassis server
+hostnamectl
+```
+
+输出：
+
+```
+   Static hostname: server02
+ Pretty hostname: Web Server 01
+         Icon name: computer-server
+           Chassis: server
+        Machine ID: c3f8e9a1b2d44f0e9c7d5a6b8e0f1a23
+           Boot ID: b1a2c3d4-e5f6-4789-9abc-def012345678
+  Operating System: Ubuntu 22.04.3 LTS
+            Kernel: Linux 5.15.0-88-generic
+      Architecture: x86-64
+```
+
+前两条命令分别把图标名称设为 computer-server、机箱类型设为 server，都需 root 权限且长期保存。第三条命令的输出里，Icon name 已变成 computer-server，Chassis 已变成 server。这次输出还多出了 Pretty hostname 一行，其值是前面设置过的 Web Server 01，说明漂亮主机名确实被持久保存了。虚拟化一行此次未出现，是因为示例环境的细节展示随配置而异。
+
+**以结构化格式输出**
+
+--json 让输出变成便于程序解析的格式，适合写脚本处理。
+
+```bash
+hostnamectl --json=short
+```
+
+输出：
+
+```
+{"StaticHostname":"server02","PrettyHostname":"Web Server 01","IconName":"computer-server","Chassis":"server","MachineID":"c3f8e9a1b2d44f0e9c7d5a6b8e0f1a23","BootID":"b1a2c3d4-e5f6-4789-9abc-def012345678","OperatingSystem":"Ubuntu 22.04.3 LTS","KernelName":"Linux","KernelRelease":"5.15.0-88-generic","Architecture":"x86-64"}
+```
+
+这一行是键值形式的结构化数据，每个字段以双引号括起的名字开头，后跟冒号和对应的值，字段之间用逗号分隔，整体用大括号包住。字段名与 status 输出里的项一一对应，例如 StaticHostname 对应静态主机名，KernelRelease 对应内核发行版本，程序可以直接按名取出所需值，而不必去解析对齐的文本。''',
+  ),
+  LinuxCommand(
+    name: 'hwclock',
+    category: CategoryId.system,
+    function: '读取或者设置硬件实时时钟并与系统时间相互同步',
+    basicUsage: '''```bash
+hwclock [功能] [选项] ...
+```
+
+一台机器里其实走着两个时钟。一个是硬件实时时钟，也常叫 RTC 或 CMOS 时钟，它是主板上靠一颗小电池供电的独立芯片，机器关机甚至拔掉电源后照样在走；另一个是系统时间，由内核在启动之后靠定时器中断来维护，平时程序读到的年月日时分秒基本都来自它。硬件时钟的任务很单纯，就是在开机那一瞬间给系统时间一个初始值，之后便退居幕后。两者分工不同，所以在谈论时间时先分清说的是哪一个很重要。
+
+hwclock 就是用来管理这块硬件时钟的。不带任何功能选项执行它，默认动作是读取硬件时钟并把时间按标准格式打印出来。有一点容易看错：它打印出来的一律是本地时间，即使硬件时钟内部是按 UTC 保存的，显示时也会换算成当前时区的时间，末尾还会附上时区相对 UTC 的偏移量。
+
+两个同步方向要分清楚。-s 是拿硬件时钟去设置系统时间，通常在开机早期、文件系统还没挂载成可写时执行一次，让内核从电池维持的时间起步；-w 反过来，把当前系统时间写回硬件时钟，适合在系统时间已经被网络时间服务校准过之后执行，这样下次开机也能接着正确的时间走。特别要提醒的是，-s 不应该在系统正常运行期间随便执行，因为把系统时间猛地往前或往后跳，会让文件时间戳错乱，也可能干扰那些依赖时间的程序。在关机脚本里调用 -w 是更常见的做法。
+
+-u 和 -l 用来告诉 hwclock 硬件时钟内部到底存的是 UTC 还是本地时间，因为时钟芯片自身并不记录这个信息，全靠使用者说明。如果指定错了，读写都会出错。Linux 一般建议硬件时钟存 UTC，这样夏令时切换交给系统处理就不会乱；若两者都不指定，hwclock 会去参考 /etc/adjtime 里上次的设置，文件不存在时默认按 UTC 处理。要记住加 -u 并不会让屏幕上的数字变成 UTC，它只是说明硬件时钟的时间尺度，输出仍然按本地时间加时区偏移的格式呈现。--date 配合 --set 可以直接把硬件时钟设成指定时刻，参数必须是本地时间而且不要带时区信息。-a 则根据 /etc/adjtime 里记录的漂移率，补偿硬件时钟日积月累走快或走慢的误差，因为这类时钟通常不够精准，但误差往往很稳定，可以预测和修正。
+
+权限方面，读取硬件时钟普通用户通常也能做，但设置、同步和调整会写 /etc/adjtime 并访问底层设备，需要 root 权限，实际操作中一般加 sudo 来执行。还有一点要如实说明：部分系统把 hwclock 放在 /sbin 目录下，而普通用户的 PATH 未必包含 /sbin，直接敲 hwclock 可能提示找不到命令，这时用完整路径 /sbin/hwclock 调用即可。在虚拟机里通常不需要操心硬件时钟的同步，宿主机已经把时间透传进来，客户机只要依赖宿主机或系统自带的时间同步服务就行；在虚拟机里手动写硬件时钟往往没有意义，甚至会和宿主机的时间管理策略冲突。''',
+    options: '''- `-r, --show`：读取硬件时钟并把时间打印到标准输出，不带任何功能选项时默认执行的就是这个动作
+
+- `-s, --hctosys`：用硬件时钟的时间来设置系统时间，读取时会按记录补偿走时误差，一般只在开机早期调用
+
+- `-w, --systohc`：用当前系统时间设置硬件时钟，并更新校准时间戳，常放在关机流程里
+
+- `--set`：把硬件时钟直接设定为 --date 给出的时间，并更新相关时间戳
+
+- `-u, --utc`：声明硬件时钟内部按 UTC 时间尺度保存，读写时据此换算，输出仍显示为本地时间
+
+- `-l, --localtime`：声明硬件时钟内部按本地时间保存，适合与某些旧系统双启动的场景
+
+- `-a, --adjust`：根据 /etc/adjtime 中记录的漂移率补偿硬件时钟的系统性走时误差
+
+- `--date=时间字符串`：与 --set 或 --predict 配合使用，给出要设定的时间，按本地时间解释且不要带时区信息
+
+- `--predict`：根据漂移率预测未来某个时刻硬件时钟的读数，主要用于设置定时唤醒
+
+- `-f, --rtc=设备文件`：指定要访问的实时时钟设备文件，不指定时依次尝试默认的几个设备节点
+
+- `--noadjfile`：完全不读写 /etc/adjtime，使用此选项时必须明确给出 -u 或 -l
+
+- `--test`：只演示将要执行的操作而不真正更改时钟或配置文件，隐含详细输出
+
+- `-v, --verbose`：显示命令内部工作的更多细节，便于排查问题
+
+- `-V, --version`：显示版本信息后退出''',
+    examples: '''**读取硬件时钟的时间**
+
+不假思索地敲下 hwclock，得到的就是硬件时钟当前的读数，这是最常用的功能。
+
+```bash
+hwclock -r
+```
+
+输出：
+
+```
+2024-01-15 10:30:05.0 +0800
+```
+
+逐字段来看。2024-01-15 是日期，依次是年、月、日；10:30:05.0 是时间，依次是时、分、秒，小数点后面的 0 是秒的小数部分；最后的 +0800 表示当前时区比协调世界时 UTC 向东偏移 8 小时，也就是东八区。把日期、时间和时区合起来读，就是东八区 2024 年 1 月 15 日上午 10 点 30 分 05 秒。尽管这一行看起来和 date 命令的输出格式不太一样，但它表达的同样是本地时间，这一点在后面解释 -u 时还会提到。
+
+**不带选项直接读取**
+
+因为读取硬件时钟是默认动作，其实连 -r 都可以省略。
+
+```bash
+hwclock
+```
+
+输出：
+
+```
+2024-01-15 10:30:05.0 +0800
+```
+
+不加任何参数时，hwclock 自动按 --show 来工作，输出和上一个例子完全一样。这种写法最省事，适合每天随手确认一下硬件时钟有没有跑偏。
+
+**以 UTC 时间尺度读取**
+
+-u 用来告诉命令硬件时钟内部存的是 UTC 时间，命令会据此完成换算后再显示。
+
+```bash
+hwclock -r -u
+```
+
+输出：
+
+```
+2024-01-15 10:30:05.0 +0800
+```
+
+这里要特别澄清一个常见误解：加上 -u 并不会让显示出来的数字变成 UTC 时间。hwclock 的输出格式固定是本地时间加时区偏移，所以即使硬件时钟内部按 UTC 保存，命令也会把它换算成东八区的本地时间再打印，得到的仍是 10:30:05，末尾的 +0800 说明时区偏移是 8 小时。-u 真正的作用只是声明硬件时钟的时间尺度，让换算知道从哪里起步。
+
+**时间尺度声明错误会读出偏差**
+
+如果硬件时钟实际按 UTC 保存却错用了 -l，读出的时间就会差出整个时区。
+
+```bash
+hwclock -r -l
+```
+
+输出：
+
+```
+2024-01-15 02:30:05.0 +0800
+```
+
+假设这台机器的硬件时钟内部存的确实是 UTC 时间 02:30:05，正确做法是用 -u 读取并换算出 10:30:05。这里错用了 -l，命令把 02:30:05 当成已经是本地时间，于是不做换算直接显示，结果比真实的本地时间少了 8 小时。这个反例说明 -u 和 -l 必须和硬件时钟的实际设置保持一致，选错会让读写都偏离正确值。
+
+**把系统时间写回硬件时钟**
+
+当系统时间已经通过网络校准准确后，用 -w 把这个正确时间固化到硬件时钟里。
+
+```bash
+sudo hwclock -w
+```
+
+输出：
+
+（无输出）
+
+成功执行时 hwclock -w 不会打印任何内容，这正是它正常工作的表现。它把当前系统时间写进硬件时钟，同时更新 /etc/adjtime 里的校准时间戳，供以后补偿走时误差使用。执行需要 root 权限，所以前面加了 sudo。想确认是否成功，可以用 echo \$? 查看退出码，返回 0 表示成功；也可以接着执行一次 hwclock -r，看看硬件时钟是不是已经跟上了系统时间。
+
+**用硬件时钟设置系统时间**
+
+-s 是 -w 的反方向，把硬件时钟的时间读出来设置系统时间。
+
+```bash
+sudo hwclock -s
+```
+
+输出：
+
+（无输出）
+
+这条命令同样没有任何成功输出，它悄悄地把系统时间调整成硬件时钟读数。这个动作要放在系统启动早期、文件系统的写操作开始之前完成，用来给内核一个正确的起点。千万不要在系统已经正常运行、有程序在读写文件的时候执行它，因为系统时间突然跳跃会造成文件时间戳错乱，还可能让依赖时间顺序的程序出现异常。这也是它和 -w 使用时机不同的地方：一个在开机时读，一个在关机时写。
+
+**直接把硬件时钟设定到指定时间**
+
+除了同步，也可以明确给出一个时间让硬件时钟对准它。
+
+```bash
+sudo hwclock --set --date="2024-01-15 10:30:05"
+hwclock -r
+```
+
+输出：
+
+（第一条命令无输出）
+
+```
+2024-01-15 10:30:05.0 +0800
+```
+
+第一条命令把硬件时钟直接设为 2024 年 1 月 15 日 10 点 30 分 05 秒，成功时本身不打印内容。--date 给出的参数按本地时间解释，所以不要在里面写时区信息，也不要用相对时间；小数秒部分会被默默丢弃。第二条命令读回硬件时钟，显示 2024-01-15 10:30:05.0 +0800，和设定的值一致，说明写入成功。
+
+**按漂移率补偿硬件时钟**
+
+硬件时钟往往走得不太准，但误差通常很稳定，-a 就是用来修正这种系统性误差的。
+
+```bash
+sudo hwclock -a
+```
+
+输出：
+
+（无输出）
+
+命令根据 /etc/adjtime 里保存的漂移率，算出从上次校准到现在硬件时钟大概快了或慢了多少，然后相应地把时间加减回去，成功时没有输出。如果漂移量不足一秒，它会先记着不动，等累积超过一秒再一起修正，这样能避免频繁微调带来的误差。要留意的是，如果系统上运行着网络时间同步服务，它会在后台自动维持系统时间，这时一般不需要再用 -a 去调硬件时钟，两套机制同时作用反而可能互相干扰。
+
+**试运行查看将要做的操作**
+
+--test 让你在不真正改动任何东西的前提下，看看命令会做什么。
+
+```bash
+sudo hwclock --test -w
+```
+
+输出：
+
+```
+hwclock from util-linux 2.37.2
+Using the rtc interface to the clock.
+Assuming hardware clock is kept in UTC time.
+Waiting for clock tick...
+...got clock tick
+Time read from Hardware Clock: 2024/01/15 02:30:05
+Set Hardware Clock to: 2024/01/15 02:30:06 UTC
+```
+
+--test 会隐含详细输出，把内部步骤一行行列出来：先是版本信息，接着说明通过实时时钟设备接口访问硬件、假定硬件时钟按 UTC 保存、等待时钟跳变并成功捕获，最后读到的时间和准备写入的时间。最关键是整个过程只演示不落地，硬件时钟和 /etc/adjtime 都不会被真正修改，因此可以先拿它确认命令行为是否符合预期。具体文字会随版本和硬件不同略有差异。
+
+**通过完整路径调用**
+
+有些系统把命令放在 /sbin，普通用户的搜索路径里没有这个目录，就需要写全路径。
+
+```bash
+sudo /sbin/hwclock -r
+```
+
+输出：
+
+```
+2024-01-15 10:30:05.0 +0800
+```
+
+当直接敲 hwclock 提示找不到命令时，多半是因为它位于 /sbin 而当前用户的 PATH 不包含该目录。写成 /sbin/hwclock 用完整路径调用就能绕过这个问题。加上 sudo 是因为读取硬件时钟虽然普通用户有时也能做，但用完整路径配合 sudo 能保证访问设备节点时不会因为权限不足而失败。
+
+**查看命令版本**
+
+-V 让命令报告自己的版本，便于确认环境和排查兼容性问题。
+
+```bash
+hwclock -V
+```
+
+输出：
+
+```
+hwclock from util-linux 2.37.2
+```
+
+这一行给出命令名称和版本号 2.37.2。不同版本支持的选项和默认行为可能有细微差别，遇到输出格式不一致或者某个选项不起作用时，先确认版本往往能少走弯路。''',
+  ),
+  LinuxCommand(
+    name: 'id',
+    category: CategoryId.system,
+    function: '显示用户与所属组以及权限信息',
+    basicUsage: '''```bash
+id [选项] [用户名...]
+```
+
+id 用来回答"某个用户是谁、属于哪些组"这类身份问题。不带任何选项直接运行时，它报告当前进程自己的身份，输出一行固定格式的内容，依次给出用户ID、主组ID和所属的全部组。每个数字后面都用括号附上对应的名字，例如 uid=1000(user) 表示用户ID 是 1000、名字是 user。系统内部真正用来判断权限的是那些数字，括号里的名字是从用户数据库和组数据库里查出来便于人阅读的。
+
+在用户名数据库里，每个账号对应一个唯一的用户ID，每个组对应一个唯一的组ID。除了登录时所属的主组，一个用户还可以加入若干附加组，从而额外获得这些组才有的权限。id 的 groups 字段会把主组和所有附加组一并列出来。当你在排查"为什么这个用户能读写某个文件"这类问题时，看一眼他的组列表通常就能找到答案。
+
+也可以把一个用户名作为参数交给它，查询别人的身份信息，例如 id alice 会输出 alice 的用户ID、组ID和所属组。可以同时给多个用户名，它会逐行输出每个人的信息。如果指定的用户名不存在，它会给出提示并返回一个非零的退出状态，脚本里可以据此判断账号是否存在。
+
+关于用户ID，有两个概念需要分清。真实用户ID记录的是这个会话最初以哪个账号登录，有效用户ID则是内核在做权限检查时实际采用的身份。绝大多数情况下两者相同，因此在普通会话里 id 显示的数字就是你的登录账号。但在权限提升的场景下它们会分离：执行 sudo 时命令的有效用户ID变成 0，也就是管理员，于是 id 输出 uid=0(root)。id 默认报告的就是有效用户ID，想看真实用户ID需要配合 -r 选项。sudo 的默认策略通常会把真实用户ID也一并设为 0，但在某些设置了特殊权限位的程序里，真实用户ID会保留原来的普通用户值，这时 id -u 显示 0 而 id -ru 显示原来的 1000，两者的差别就体现出来了。
+
+选项之间可以灵活搭配。-u 只取用户ID，-g 只取主组ID，-G 取所有组ID，再配合 -n 就能让这些数字变成名字。比如 id -un 直接给出用户名，效果等同于 whoami。不带选项时的输出格式是固定的，不能和 -z 一起用，而 -z 只适合在只取某一类ID、需要程序化处理的场合使用。
+
+有些资料里会提到 id -p 这个写法，它表示以简短格式输出，但在 GNU 的实现里并没有这个选项，写上去会被当成非法参数报出错误。在 Linux 上直接使用默认输出就已经足够清楚，不需要额外的开关。''',
+    options: '''- `-u`, `--user`：只打印有效用户ID的数字。这是脚本里最常用的形式，因为输出干净，只有一个数字，便于直接比较或赋值。例如 id -u 在普通用户下输出 1000，在 root 下输出 0。
+
+- `-g`, `--group`：只打印有效主组ID的数字。它对应输出中的 gid 字段，反映的是当前身份所属的主组，而不是所有附加组。
+
+- `-G`, `--groups`：打印所有组ID，包括主组和每一个附加组，用空格分隔。想知道某个用户完整加入了哪些组时用它，输出例如 1000 27 6。
+
+- `-n`, `--name`：把ID换成名字显示，必须和 -u、-g 或 -G 配合使用才有意义。单独写 id -n 不会改变默认输出；写成 id -un 得到用户名，id -gn 得到主组名，id -Gn 得到所有组名。
+
+- `-r`, `--real`：要求显示真实ID而不是有效ID，配合 -u、-g、-G 使用。它是理解权限提升的关键：id -ru 给出真实用户ID，把它和 id -u 的结果对比，就能看出当前身份是否经过了切换。
+
+- `-a`：为了兼容其他系统的 id 实现而保留的选项，在 GNU 版本里会被忽略，作用等同于不带选项的默认输出。看到别人脚本里写 id -a 时，可以理解为他就是想看完整的身份信息。
+
+- `-Z`, `--context`：只打印当前进程的安全上下文，也就是 SELinux 之类的强制访问控制标签。在启用了安全模块的系统上排障时会用到，普通环境里这个字段通常显示为 unconfined。
+
+- `-z`, `--zero`：用空字符而不是空格来分隔各项，便于配合 xargs -0 处理。它不能用于默认格式，只能和 -u、-g、-G 这类只输出一组值的选项一起用，例如 id -Gz。
+
+- `--help`：显示帮助信息并退出，列出所有可用选项的简要说明。
+
+- `--version`：显示版本信息并退出，包括程序名称和所属 coreutils 的版本号。''',
+    examples: '''**查看当前用户的完整身份信息**
+
+不带选项运行时，输出最全面的身份概况，下面逐字段解释。
+
+```bash
+id
+```
+
+输出：
+
+```
+uid=1000(user) gid=1000(user) groups=1000(user),27(sudo),6(disk)
+```
+
+各字段含义如下：`uid=1000(user)` 是有效用户ID为 1000，对应名字 user；`gid=1000(user)` 是有效主组ID为 1000，组名也叫 user；`groups=1000(user),27(sudo),6(disk)` 列出所属的全部组，其中 1000 是主组，27 是 sudo 组、成员可以用 sudo 提权，6 是 disk 组、通常拥有访问磁盘设备的权限。
+
+**只显示有效用户ID**
+
+用 -u 取纯数字的用户ID，常用于脚本判断。
+
+```bash
+id -u
+```
+
+输出（普通用户）：
+
+```
+1000
+```
+
+只有数字 1000，没有括号和名字，方便直接拿去比较，例如判断结果是否为 0 来确认是不是管理员。
+
+**只显示用户名**
+
+用 -un 组合，-u 取用户ID、-n 要求显示名字，效果与 whoami 相同。
+
+```bash
+id -un
+```
+
+输出：
+
+```
+user
+```
+
+如果用户ID无法解析成名字，这里会退而显示对应的数字。
+
+**查看所有所属组的ID**
+
+用 -G 得到主组和全部附加组的数字编号。
+
+```bash
+id -G
+```
+
+输出：
+
+```
+1000 27 6
+```
+
+三个数字依次为用户的主组 1000、sudo 组 27、disk 组 6，各项之间用空格隔开。
+
+**查看所有所属组的名字**
+
+在 -G 的基础上加 -n，把组ID换成组名，更容易阅读。
+
+```bash
+id -Gn
+```
+
+输出：
+
+```
+user sudo disk
+```
+
+看到 sudo 出现在列表里，就能理解这个用户为什么有资格执行管理员命令。
+
+**查看指定用户的身份信息**
+
+把用户名作为参数，可以查询别人而不局限于自己。
+
+```bash
+id alice
+```
+
+输出：
+
+```
+uid=1001(alice) gid=1001(alice) groups=1001(alice),27(sudo)
+```
+
+输出格式和查询自己时一样，只是换成了 alice 的ID和她的组列表。若用户不存在，会提示 no such user 并返回非零状态。
+
+**对比真实用户ID与有效用户ID**
+
+用 -u 与 -ru 对照，可以看出身份是否被切换过。
+
+```bash
+id -u
+sudo id -u
+```
+
+输出：
+
+```
+1000
+0
+```
+
+第一条是普通会话下的有效用户ID 1000，第二条经过 sudo 后变成 0，说明命令已经以管理员身份运行。再配合 -r 可以查看真实用户ID：id -ru 在普通会话下同样是 1000，当程序通过特殊权限位切换身份时，有效ID与真实ID就会出现差异，前者反映当前权限、后者记录最初登录者。
+
+**查看安全上下文**
+
+用 -Z 只输出进程的安全标签，在启用强制访问控制的系统上排障时有用。
+
+```bash
+id -Z
+```
+
+输出（未启用限制时）：
+
+```
+unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023
+```
+
+这一串依次是用户、角色、类型和范围，描述当前进程受安全策略约束的程度。
+
+**以空字符分隔组ID供脚本处理**
+
+用 -Gz 让输出的组ID以空字符分隔，再交给 xargs -0 逐项处理。
+
+```bash
+id -Gz | xargs -0 -n1 echo "组ID:"
+```
+
+输出：
+
+```
+组ID: 1000
+组ID: 27
+组ID: 6
+```
+
+空字符分隔能安全地处理各种字段内容，不会被空格或换行干扰，是程序化处理时的可靠做法。
+
+**判断用户是否属于某个组**
+
+结合 -nG 和 grep，可以在脚本里检查组成员关系。
+
+```bash
+id -nG | grep -qw sudo && echo "属于 sudo 组" || echo "不属于 sudo 组"
+```
+
+输出：
+
+```
+属于 sudo 组
+```
+
+grep 的 -q 让它只返回成功与否、-w 要求整词匹配，避免把名字里含 sudo 字样的其他组误判进来。
+
+**查看版本信息**
+
+用 --version 确认当前安装的版本。
+
+```bash
+id --version
+```
+
+输出（版本号因系统而异）：
+
+```
+id (GNU coreutils) 9.1
+Copyright (C) 2022 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by Arnold Robbins and David MacKenzie.
+```
+
+第一行给出程序名和 coreutils 版本，末尾是作者信息。''',
+  ),
+  LinuxCommand(
+    name: 'last',
+    category: CategoryId.system,
+    function: '查看最近登录记录',
+    basicUsage: '''```bash
+last [选项] [用户名...] [终端...]
+```
+
+last 用来回看系统的登录历史。它读取记录登录与登出事件的文件，把每一次会话按时间倒序排列，最近发生的排在最前面。每一行描绘一次完整的会话：谁登录、从哪登录、用哪个终端、什么时间开始、什么时间结束、一共持续了多久。这种按时间回溯的视角，使它成为排查"某天谁动过机器""某个账号有没有异常登录"这类问题的首选工具。
+
+输出里除了普通用户会话，还会出现两个特殊名字。reboot 代表系统启动，shutdown 代表系统关机，它们被当作一次"登录"写进记录，因此你能从历史里看出机器在什么时间重启过、每次开机运行了多久。reboot 那一行的括号里通常跟着内核版本号，可以据此确认当时启动的是哪个内核。
+
+会话的结束状态有几种常见写法。行尾如果是 still logged in，表示这次会话还没有结束，用户此刻仍然在线。如果看到类似减号加一个时间再加括号内时长的形式，表示用户在该时间正常登出，括号里是这次会话持续了多久。如果状态是 down，说明这次会话没有留下正常的登出记录就终止了，常见于机器突然断电、系统崩溃或网络会话被强行切断的情况，括号里的时长是系统估计的会话长度。
+
+用户名和终端都可以作为参数用来过滤结果。比如 last alice 只看 alice 的登录记录，last pts/0 只看发生在某个终端上的会话，终端名还允许缩写，写 last 0 等价于 last tty0。多个参数可以同时给出，此时会把符合任意一个条件的结果都列出来。想查某个人的历史时，这个过滤功能非常省事。
+
+选项主要围绕"显示多少"和"显示哪些字段"展开。-n 限制输出的行数，--fulltimes 把时间展开到包含年份和秒的完整格式，-a 把来源主机挪到行尾，-i 让来源保持数字地址而不做名称解析，--fullnames 展开被压缩的宽字段，-x 额外显示运行级别变更和关机等系统事件，-d 把地址解析成主机名。默认情况下为了适应终端宽度，过长的字段会被截断，需要完整信息时用 --fullnames 展开。''',
+    options: '''- `-n`, `--limit`, `-num`：限制输出的行数，只显示最近的若干条。写在减号后面的数字是简写形式，例如 last -5 等价于 last -n 5。历史记录很多时用它取最近一小段，避免刷屏。
+
+- `-a`, `--hostlast`：把来源主机放到每一行的最后一列。默认来源出现在用户名之后，挪到行尾后更方便用 awk 等工具按列提取。
+
+- `-x`, `--system`：除普通会话外，还显示运行级别变更、关机、时间调整等系统记录。想还原一段时间内系统上发生的完整事件序列时打开它。
+
+- `--fulltimes`：显示完整的登录和登出时间，包含年份和秒。默认格式省略年份、只到分钟，需要精确到秒或者跨越年份查看时用这个选项。
+
+- `-i`, `--ip`：来源列直接显示数字IP地址，而不是尝试解析成主机名。在名称解析不可用或者想拿到准确地址时使用。
+
+- `--fullnames`：按字段的完整宽度输出，不压缩到终端宽度。默认为了整齐会把过长的用户名或主机名截断，加上这个选项就能看到完整内容。
+
+- `-d`, `--dns`：把记录中的地址解析成主机名显示。与 -i 的方向相反，一个追求可读的名字，一个保留原始地址。解析需要查询域名系统，可能会带来一些等待。
+
+- `-f`, `--file`：从指定的文件读取记录，而不是系统默认的登录记录文件。分析别人导出的历史记录或者备份文件时很有用。
+
+- `--nohostname`：不显示来源主机这一列。只关心谁在什么时候登录、不需要地址信息时，可以让输出更短。
+
+- `-s`, `--since`：只显示指定时间之后的记录，-t 或 `--until` 则只显示指定时间之前的记录。两者配合可以框定一个时间段，例如只查看某一个工作日内的登录情况。
+
+- `--help`：显示帮助信息并退出，列出所有可用选项和默认文件路径。
+
+- `--version`：显示版本信息并退出。''',
+    examples: '''**查看最近的登录历史**
+
+不带选项时列出最近的会话，下面逐字段解释输出。
+
+```bash
+last
+```
+
+输出：
+
+```
+user     pts/0        192.168.1.100    Mon Jan 15 10:00   still logged in
+reboot   system boot  5.15.0-88-generic Mon Jan 15 09:58 - 10:30  (00:32)
+```
+
+第一行的 user 是用户名，pts/0 是终端，192.168.1.100 是来源地址，Mon Jan 15 10:00 是登录时间，still logged in 表示这次会话还在继续、用户没有登出。第二行的 reboot 是特殊用户名，system boot 表示这是系统启动事件，5.15.0-88-generic 是启动时使用的内核版本，Mon Jan 15 09:58 - 10:30 说明这次开机从九点五十八持续到十点三十，括号里的 (00:32) 是运行时长三十二分钟。
+
+**只显示最近的几条记录**
+
+用 -n 限制行数，快速浏览最近的动态。
+
+```bash
+last -n 3
+```
+
+输出：
+
+```
+user     pts/0        192.168.1.100    Mon Jan 15 10:00   still logged in
+reboot   system boot  5.15.0-88-generic Mon Jan 15 09:58 - 10:30  (00:32)
+alice    pts/1        10.0.0.5         Sun Jan 14 16:20 - 18:05  (01:45)
+```
+
+只显示三条。第三条是 alice 的会话，括号内 (01:45) 表示持续了一小时四十五分钟，行尾没有 still logged in 说明她已经正常登出。
+
+**查看系统重启历史**
+
+把 reboot 作为参数，可以只看每次开机的记录。
+
+```bash
+last reboot
+```
+
+输出：
+
+```
+reboot   system boot  5.15.0-88-generic Mon Jan 15 09:58 - 10:30  (00:32)
+reboot   system boot  5.15.0-87-generic Sun Jan 14 08:55 - 17:20  (08:25)
+reboot   system boot  5.15.0-87-generic Sat Jan 13 09:10 - 22:40  (13:30)
+```
+
+每行对应一次启动，内核版本列在 system boot 之后，末尾括号是该次开机后持续运行的时间。对比不同行的内核版本，还能看出系统是什么时候升级过内核。
+
+**查看关机记录**
+
+把 shutdown 作为参数，专门看关机事件。
+
+```bash
+last shutdown
+```
+
+输出：
+
+```
+shutdown system down  5.15.0-88-generic Mon Jan 15 10:30
+shutdown system down  5.15.0-87-generic Sun Jan 14 17:20
+```
+
+system down 表示这是一条关机记录，后面的时间是关机的时刻。把它和开机记录配对，就能还原机器每次开机关机的节奏。
+
+**显示带秒和年份的完整时间**
+
+用 --fulltimes 展开时间字段，精确到秒。
+
+```bash
+last --fulltimes -n 2
+```
+
+输出：
+
+```
+user     pts/0        192.168.1.100    Mon Jan 15 10:00:32 2024   still logged in
+reboot   system boot  5.15.0-88-generic Mon Jan 15 09:58:10 2024 - 10:30:05 2024  (00:31)
+```
+
+时间从"Mon Jan 15 10:00"变成了"Mon Jan 15 10:00:32 2024"，多了秒数和年份。跨年度查看历史或者需要精确对账时更清楚。
+
+**把来源主机移到行尾**
+
+用 -a 调整列顺序，便于按最后一列提取地址。
+
+```bash
+last -a -n 2
+```
+
+输出：
+
+```
+user     pts/0        Mon Jan 15 10:00   still logged in 192.168.1.100
+reboot   system boot  Mon Jan 15 09:58 - 10:30  (00:32) 5.15.0-88-generic
+```
+
+来源列被移到了每行最后，用户名和时间靠前。这样用 awk 取最后一列就能拿到地址或内核版本。
+
+**来源只显示数字地址**
+
+用 -i 避免把地址解析成主机名。
+
+```bash
+last -i -n 2
+```
+
+输出：
+
+```
+user     pts/0        192.168.1.100    Mon Jan 15 10:00   still logged in
+alice    pts/1        10.0.0.5         Sun Jan 14 16:20 - 18:05  (01:45)
+```
+
+来源列保持为点分十进制的地址形式，不会变成类似 host.example.com 的名字，适合需要原始地址的场景。
+
+**显示系统事件记录**
+
+用 -x 把运行级别变更、关机等事件也纳入输出。
+
+```bash
+last -x -n 5
+```
+
+输出：
+
+```
+user     pts/0        192.168.1.100    Mon Jan 15 10:00   still logged in
+runlevel (to lvl 5)  5.15.0-88-generic Mon Jan 15 09:58 - 10:30  (00:32)
+reboot   system boot  5.15.0-88-generic Mon Jan 15 09:58 - 10:30  (00:32)
+shutdown system down  5.15.0-88-generic Mon Jan 15 09:57 - 09:58  (00:01)
+alice    pts/1        10.0.0.5         Sun Jan 14 16:20 - 18:05  (01:45)
+```
+
+多出来一行 runlevel 记录，显示系统切换到了运行级别 5。这类系统事件和用户的会话混在一起，能拼出更完整的事件时间线。
+
+**展开被截断的宽字段**
+
+用 --fullnames 让过长的字段完整显示。
+
+```bash
+last --fullnames -n 2
+```
+
+输出（示意）：
+
+```
+user-with-a-very-long-name pts/0  server-01.example.com  Mon Jan 15 10:00   still logged in
+reboot   system boot  5.15.0-88-generic Mon Jan 15 09:58 - 10:30  (00:32)
+```
+
+默认输出为了适应宽度会把很长的用户名和主机名截断，加上 --fullnames 后它们完整呈现，虽然可能超过终端宽度，但信息不丢失。
+
+**查看指定用户的登录历史**
+
+把用户名作为参数，只看这个人的记录。
+
+```bash
+last alice
+```
+
+输出：
+
+```
+alice    pts/1        10.0.0.5         Sun Jan 14 16:20 - 18:05  (01:45)
+alice    tty2                          Sat Jan 13 20:10 - 20:12  (00:02)
+wtmp begins Sat Jan 13 08:30:00 2024
+```
+
+只列出 alice 的两次会话。第二行没有来源地址，说明是从本地终端登录的。最后一行 wtmp begins 是记录文件的起点时间，表示更早的历史没有被保存。
+
+**查看指定时间段内的记录**
+
+用 -s 和 -t 框定时间范围，只看某一天里的动态。
+
+```bash
+last -s 2024-01-15 -t 2024-01-16
+```
+
+输出：
+
+```
+user     pts/0        192.168.1.100    Mon Jan 15 10:00   still logged in
+reboot   system boot  5.15.0-88-generic Mon Jan 15 09:58 - 10:30  (00:32)
+wtmp begins Sat Jan 13 08:30:00 2024
+```
+
+只返回一月十五日这一天的两条记录，其他日期的会话被过滤掉。排查特定日期的问题时，这样能把注意力集中在相关记录上。''',
+  ),
+  LinuxCommand(
+    name: 'lastb',
+    category: CategoryId.system,
+    function: '查看失败登录记录',
+    basicUsage: '''```bash
+lastb [选项] [用户名...] [终端...]
+```
+
+lastb 用来回看登录失败的尝试。它读取专门记录认证失败事件的文件，每当有人输入了错误的密码、用一个不存在的账号试探、或者建立连接后没能完成认证就断开，系统都会往这个文件里写一条。lastb 把这些记录按时间倒序列出来，最近的尝试排在最上面，每一行说明谁在尝试、从哪尝试、通过什么方式，以及尝试发生的时间。
+
+它和 last 是一对分工明确的命令。last 查看的是成功建立并结束的登录会话，用来回答"谁登进来过"；lastb 查看的是没能成功的认证尝试，用来回答"谁试过但没进来"。两者读取的文件也不同，lastb 默认读取的失败记录文件通常权限更严格，只有管理员才能查看，普通用户直接运行往往得到权限不足的提示或者空结果，需要提升权限才行。
+
+输出的字段布局和 last 很像，但内容指向的是尝试而非会话。用户名一列是尝试时提交的名字，如果对方提交的名字无法识别，可能显示成问号或减号。终端一列经常出现形如 ssh:notty 的值，其中 ssh 表示远程安全外壳连接，notty 表示没有为这次连接分配交互式终端，这是自动化脚本发起尝试的典型特征。来源列是被拒绝的那一端地址，时间列给出尝试的时刻，末尾括号里的时长几乎总是零，因为一次失败的认证通常转瞬即过。
+
+这些记录在安全排查中很有价值。如果发现某个来源地址在短时间内产生了大量失败尝试，很可能有人在对该账号进行暴力破解，此时就可以考虑封禁该地址、禁用相关账号或者要求用户修改密码。结合统计工具对来源做聚合，能快速找出最活跃的攻击地址。
+
+选项大多和 last 通用，用来控制显示范围和字段格式。-n 限制条数，-a 把来源挪到行尾，-f 指定从别的文件读取，-i 保留数字地址，--fulltimes 展开完整时间。也可以把用户名或终端作为参数来过滤，只看针对某个账号的尝试。lastb 读取的文件会随着时间增长，管理员通常会配置轮转策略定期归档，因此里面往往只保留最近的失败记录。''',
+    options: '''- `-n`, `--limit`, `-num`：限制输出的条数，只显示最近的若干次失败尝试。减号后直接跟数字的写法是简写形式，例如 lastb -10 等价于 lastb -n 10。失败记录可能非常多，限制条数能让结果更聚焦。
+
+- `-a`, `--hostlast`：把来源地址放到每一行的最后一列。默认来源在用户名之后，挪到末尾后更方便按列提取地址做统计。
+
+- `-f`, `--file`：从指定的文件读取失败记录，而不是默认的失败记录文件。分析导出的记录、归档文件或者把其他来源的认证日志按相同格式解析时很有用。
+
+- `-i`, `--ip`：来源列显示数字IP地址而不做名称解析。在需要准确地址或者域名解析不可用时更可靠。
+
+- `--fulltimes`：显示完整的登录与结束时间，包含年份和秒。默认格式只有月份日期和分钟，需要精确到秒时用这个选项。
+
+- `--fullnames`：按完整宽度输出字段，不压缩到终端宽度。过长的用户名或主机名默认会被截断，加上它就能看到完整内容。
+
+- `-d`, `--dns`：把记录中的地址解析成主机名显示，与 -i 的作用方向相反。解析需要查询域名系统，可能带来一些等待。
+
+- `--nohostname`：不显示来源地址这一列。只关心被尝试的用户名和时间时，可以让输出更简洁。
+
+- `-s`, `--since`：只显示指定时间之后的记录，-t 或 `--until` 只显示指定时间之前的记录。两者配合可以锁定某段时间内的失败尝试。
+
+- `--help`：显示帮助信息并退出，列出所有可用选项和默认读取的文件路径。
+
+- `--version`：显示版本信息并退出。''',
+    examples: '''**查看最近的失败登录尝试**
+
+这是核心用法，下面逐字段解释输出。需要管理员权限才能读取失败记录。
+
+```bash
+sudo lastb
+```
+
+输出：
+
+```
+admin    ssh:notty    192.168.1.200   Mon Jan 15 09:00 - 09:00  (00:00)
+root     ssh:notty    10.0.0.5        Sun Jan 14 22:31 - 22:31  (00:00)
+```
+
+第一行的 admin 是尝试提交的用户名，ssh:notty 表示通过远程安全外壳发起、且没有分配交互终端的连接，192.168.1.200 是发起尝试的来源地址，Mon Jan 15 09:00 - 09:00 是尝试的起止时刻，括号里的 (00:00) 表示这次失败尝试几乎没有持续任何时间。第二行是针对 root 账号的另一次尝试，来自另一个地址。
+
+**只查看最近的几条失败记录**
+
+用 -n 限制条数，快速看看最新发生了什么。
+
+```bash
+sudo lastb -n 3
+```
+
+输出：
+
+```
+admin    ssh:notty    192.168.1.200   Mon Jan 15 09:00 - 09:00  (00:00)
+admin    ssh:notty    192.168.1.200   Mon Jan 15 08:59 - 08:59  (00:00)
+root     ssh:notty    10.0.0.5        Sun Jan 14 22:31 - 22:31  (00:00)
+```
+
+前两条时间上只差一分钟，都来自同一个地址、针对同一个用户名，这种密集的重复尝试是暴力破解的常见信号。
+
+**只看针对某个用户的尝试**
+
+把用户名作为参数，过滤出针对该账号的失败记录。
+
+```bash
+sudo lastb admin
+```
+
+输出：
+
+```
+admin    ssh:notty    192.168.1.200   Mon Jan 15 09:00 - 09:00  (00:00)
+admin    ssh:notty    192.168.1.200   Mon Jan 15 08:59 - 08:59  (00:00)
+admin    ssh:notty    192.168.1.200   Mon Jan 15 08:58 - 08:58  (00:00)
+```
+
+只列出用户名为 admin 的尝试。如果某个本不该被使用的账号频繁出现在结果里，就要重点留意它的安全性。
+
+**从指定文件读取失败记录**
+
+用 -f 指定一个归档的失败记录文件进行分析。
+
+```bash
+sudo lastb -f /var/log/btmp.1 -n 2
+```
+
+输出：
+
+```
+guest    ssh:notty    203.0.113.44    Sat Jan  6 03:12 - 03:12  (00:00)
+guest    ssh:notty    203.0.113.44    Sat Jan  6 03:11 - 03:11  (00:00)
+```
+
+btmp.1 通常是轮转后保存的上一份失败记录，加 -f 读取它就能查看更早的时间段。
+
+**把来源地址移到行尾**
+
+用 -a 调整列顺序，方便后续按最后一列提取地址。
+
+```bash
+sudo lastb -a -n 2
+```
+
+输出：
+
+```
+admin    ssh:notty    Mon Jan 15 09:00 - 09:00  (00:00) 192.168.1.200
+admin    ssh:notty    Mon Jan 15 08:59 - 08:59  (00:00) 192.168.1.200
+```
+
+来源地址出现在每行最后，用 awk 取最后一列就能直接拿到它，统计来源分布时更顺手。
+
+**来源只显示数字地址**
+
+用 -i 确保地址不被替换成主机名。
+
+```bash
+sudo lastb -i -n 2
+```
+
+输出：
+
+```
+admin    ssh:notty    192.168.1.200   Mon Jan 15 09:00 - 09:00  (00:00)
+root     ssh:notty    10.0.0.5        Sun Jan 14 22:31 - 22:31  (00:00)
+```
+
+地址保持为点分十进制形式，便于直接拿去做封禁或比对。
+
+**显示带秒和年份的完整时间**
+
+用 --fulltimes 把时间展开到秒并补上年份。
+
+```bash
+sudo lastb --fulltimes -n 2
+```
+
+输出：
+
+```
+admin    ssh:notty    192.168.1.200   Mon Jan 15 09:00:12 2024 - 09:00:12 2024  (00:00)
+root     ssh:notty    10.0.0.5        Sun Jan 14 22:31:47 2024 - 22:31:47 2024  (00:00)
+```
+
+起止时间精确到秒，多条尝试的先后顺序更容易分辨，跨年度查看时也不会混淆。
+
+**统计失败次数最多的来源地址**
+
+把结果按来源地址聚合计数，找出最活跃的来源。
+
+```bash
+sudo lastb -n 100 | awk \u0027{print \$3}\u0027 | sort | uniq -c | sort -rn | head
+```
+
+输出：
+
+```
+     42 192.168.1.200
+     17 10.0.0.5
+      3 203.0.113.44
+```
+
+awk 取第三列也就是来源地址，uniq -c 统计每个地址出现的次数，最后按次数从多到少排序。排在首位的 192.168.1.200 有一百条尝试中的四十二条，明显是重点怀疑对象。
+
+**普通用户直接运行时的权限提示**
+
+失败记录文件通常只允许管理员读取，普通用户会看到权限错误。
+
+```bash
+lastb
+```
+
+输出：
+
+```
+lastb: /var/log/btmp: Permission denied
+```
+
+这不是命令故障，而是权限保护。加 sudo 以管理员身份运行就能正常查看，生产环境中应当限制普通用户接触这些敏感记录。
+
+**没有失败记录时的输出**
+
+如果文件里还没有任何失败尝试，只显示记录文件的起始时间。
+
+```bash
+sudo lastb
+```
+
+输出：
+
+```
+btmp begins Mon Jan 15 08:00:00 2024
+```
+
+btmp begins 后面是失败记录文件开始记录的时间，没有会话行说明在此之前没有捕获到失败尝试，或者记录已经被清空。
+
+**对照成功与失败两种记录**
+
+把成功会话和失败尝试放在一起看，可以印证两者的分工。
+
+```bash
+echo "成功登录："; last -n 2; echo "失败尝试："; sudo lastb -n 2
+```
+
+输出：
+
+```
+成功登录：
+user     pts/0        192.168.1.100    Mon Jan 15 10:00   still logged in
+失败尝试：
+admin    ssh:notty    192.168.1.200   Mon Jan 15 09:00 - 09:00  (00:00)
+```
+
+成功记录里是真实账号 user 通过伪终端登录且仍在在线，失败记录里是 admin 通过远程连接尝试却立刻失败。前者说明谁进来了，后者说明谁没进来，这正是两条命令各自的职责所在。''',
+  ),
+  LinuxCommand(
+    name: 'lsblk',
+    category: CategoryId.system,
+    function: '以树状结构列出系统中所有块设备的名称容量类型和挂载位置等信息',
+    basicUsage: '''```bash
+lsblk [选项] [设备...]
+```
+
+lsblk 读取内核维护的设备信息，把所有块设备按相互之间的依赖关系组织成一棵树展示出来。所谓块设备，就是按数据块为单位读写的存储设备，包括整块磁盘、磁盘上的分区、光盘以及由它们构成的逻辑卷和软件阵列等。默认情况下，命令会把磁盘作为第一层，把它的分区作为下一层，用带横线和箭头的连线把层级关系画出来，这样一眼就能看出哪几个分区属于哪块磁盘。内存盘这类特殊设备默认不显示，想看全部设备需要显式指定相应选项。
+
+输出的每一行代表一个设备，列的内容从左到右依次是设备名、主设备号与次设备号、是否可移动、容量、是否只读、设备类型以及挂载点。设备名一列因为画了树状连线而显得比较宽，连线本身不属于设备名，只是表示上下级关系。主设备号告诉内核该用哪一类驱动，次设备号用来区分同类驱动下的具体设备，两者合起来唯一标识一个设备节点。类型一列中 disk 表示整块磁盘，part 表示分区，rom 表示只读光盘，loop 表示回环设备，lvm 和 raid 等类型则对应逻辑卷和阵列。挂载点为空说明该设备当前没有被挂载，交换分区会显示成方括号括起来的 SWAP。
+
+不带参数时显示所有磁盘设备，如果在命令后面跟上设备节点路径，就只显示这个设备以及它下面的子设备。选项之间经常组合使用，用来调整看问题的角度。例如 -f 把输出切换到文件系统视角，增加文件系统类型、卷标、通用唯一识别码、可用空间和已用百分比等列；-d 只保留磁盘这一层，把分区隐藏掉；-o 允许自己挑列并决定顺序，是在脚本里固定输出格式的关键；-p 让设备名显示成以 /dev 开头的完整路径；-s 把依赖关系倒过来，从挂载点往上回溯到磁盘；-t 展示对齐、最小输入输出单元和调度器等队列拓扑参数；-x 按某一列排序；-i 改用纯 ASCII 字符画树，避免终端不支持制表符时出现乱码。
+
+有几个细节需要留意。默认输出的列集合在不同版本之间可能调整，写脚本时应当用 -o 明确写出需要的列，不要依赖默认格式。同一个设备可能因为被多个文件系统或多路径软件使用而在树里重复出现。挂载点有两个相似列，单数形式只显示一个挂载位置，复数形式则能把一个设备的多个挂载点全部列出，默认输出用的是复数形式。另外，读取文件系统标签和类型等信息依赖设备数据库，刚插入设备时数据库可能尚未更新完毕，必要时等系统完成设备探测再查询。''',
+    options: '''- `-a` / `--all`：关闭内置过滤，把所有设备都列出来，包括空的设备和默认隐藏的内存盘设备。想确认系统里到底有哪些块设备时用它。
+
+- `-A` / `--noempty`：不显示空设备，与 -a 的放开过滤相反，用于只看有实际内容的设备。
+
+- `-b` / `--bytes`：把容量以字节数显示，而不是默认的人类可读形式。默认的 K、 M、 G 是 1024 的幂次缩写，需要精确数值时用这个选项。
+
+- `-d` / `--nodeps`：只显示设备本身，不列出它的子设备和依赖设备。例如查看整块磁盘时加上它，输出里就不会出现各个分区。
+
+- `-f` / `--fs`：显示文件系统相关信息，等价于指定 NAME、FSTYPE、FSVER、LABEL、UUID、FSAVAIL、FSUSE%、MOUNTPOINTS 这些列。这是查看每个分区格式化成什么文件系统、挂载到哪里的快捷方式。
+
+- `-H` / `--list-columns`：列出 -o 可以使用的全部列名，写自定义列清单前可以先查一下有哪些列可用。
+
+- `-i` / `--ascii`：用 ASCII 字符画树状连线。默认使用 Unicode 制表符画连线，某些终端或日志文件里显示为乱码时，改用这个选项输出由加号、减号和反引号组成的连线。
+
+- `-J` / `--json`：以 JSON 格式输出，设备的层级关系体现在嵌套的子节点数组里，适合程序读取。
+
+- `-l` / `--list`：用扁平列表代替树状结构，所有设备各占一行，不画连线。脚本处理时更方便，但设备之间的层级关系就看不出来了。
+
+- `-n` / `--noheadings`：不输出表头那一行，常和 -o 一起用在脚本里，省去跳过标题行的麻烦。
+
+- `-o` / `--output`：指定要显示的列及其顺序，列名之间用逗号分隔。在清单前面加一个加号表示在默认列的基础上追加，例如 -o +UUID。
+
+- `-O` / `--output-all`：输出所有可用的列，信息最全但宽度很大，适合需要逐项排查的场合。
+
+- `-p` / `--paths`：在设备名列显示完整的设备文件路径，例如把 sda1 显示成 /dev/sda1。默认只显示设备名本身。
+
+- `-P` / `--pairs`：以键值对的形式输出，每行形如 NAME="sda" SIZE="20G"，值被引号包住，便于 shell 脚本直接读取。
+
+- `-r` / `--raw`：以原始格式输出，去掉对齐用的空格，对不安全字符做转义，便于机器解析。
+
+- `-s` / `--inverse`：按相反的依赖顺序输出，从使用方回溯到被使用方，也就是把分区排在前面、整块磁盘排在后面。
+
+- `-t` / `--topology`：显示块设备的队列拓扑信息，包括对齐偏移、最小和最优输入输出大小、物理与逻辑扇区大小、是否旋转介质、调度器名称、请求队列大小等。
+
+- `-T` / `--tree`：强制使用树状输出格式，可以在等号后指定按哪一列画树，默认按 NAME 列。当自定义列导致树状结构消失时，用它把树找回来。
+
+- `-x` / `--sort`：按指定列对输出排序，这个选项会默认切换到列表格式。想排序的同时保留树状结构，可以再配合 -T。
+
+- `-z` / `--zoned`：显示设备的分区区域相关信息，主要面向采用分区命名空间模型的新型固态硬盘。
+
+- `-h` / `--help`：显示帮助信息并退出，帮助中会列出可用选项。
+
+- `-V` / `--version`：显示 lsblk 工具自身的版本信息并退出。''',
+    examples: '''**以树状结构列出所有块设备**
+
+不带任何选项直接运行，得到最常用的设备树概览。这里以一块 20G 的磁盘加一台光盘驱动器为例。
+
+```bash
+lsblk
+```
+
+输出：
+
+```
+NAME   MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+sda      8:0    0 20G  0 disk
+├─sda1   8:1    0    1G  0 part /boot/efi
+├─sda2   8:2    0   18G  0 part /
+└─sda3   8:3    0    1G  0 part [SWAP]
+sr0     11:0    1  4.7G  0 rom
+```
+
+逐列解释如下。NAME 是设备名，sda 是系统中的第一块 SCSI 或 SATA 磁盘，sda1、sda2、sda3 是它上面的三个分区，sr0 是光盘设备。名字前面的树状连线不是设备名的一部分，它表示 sda1、sda2 和 sda3 都是 sda 的子设备，其中最后一项用弯折线收尾。MAJ:MIN 是主次设备号，磁盘 sda 的 8:0 表示主设备号 8、次设备号 0，三个分区的次设备号依次是 1、2、3，光盘 sr0 的主设备号是 11。RM 表示是否可移动，0 表示不可移动，光盘 sr0 的 1 表示可移动。SIZE 是容量，磁盘为 20G，三个分区分别是 1G、18G 和 1G，光盘为 4.7G。RO 表示是否只读，全为 0 说明都可写。TYPE 是类型，disk 是整块磁盘，part 是分区，rom 是只读光盘。MOUNTPOINTS 是挂载点，sda1 挂在 /boot/efi，sda2 挂在根目录，sda3 显示为 [SWAP] 说明它被用作交换空间，而磁盘本身和光盘没有挂载所以这一列为空。
+
+**查看文件系统类型与挂载详情**
+
+用 -f 增加文件系统相关列，适合确认每个分区格式化成了什么类型。
+
+```bash
+lsblk -f
+```
+
+输出：
+
+```
+NAME   FSTYPE FSVER LABEL UUID                                 FSAVAIL FSUSE% MOUNTPOINTS
+sda
+├─sda1 vfat   FAT32       A2C1-1E9F                             505M     1% /boot/efi
+├─sda2 ext4   1.0         3f9b6c2a-8d41-4e77-9c10-5a2e6f1b3d90  6.8G    58% /
+└─sda3 swap   1            c41e9d77-0b3a-4f2e-8d61-7a9f0e2b5c13                [SWAP]
+sr0
+```
+
+FSTYPE 是文件系统类型，sda1 是 vfat 通常用于 EFI 启动分区，sda2 是 ext4 作为根分区，sda3 是 swap。FSVER 是文件系统版本。LABEL 是卷标，这里没有设置所以为空。UUID 是文件系统创建时生成的全局唯一标识，挂载和配置启动项时使用它比使用设备名更稳定，因为设备名可能因插拔顺序变化。FSAVAIL 是剩余可用空间，只有已挂载的文件系统才有值。FSUSE% 是已用空间百分比，根分区已用 58%。磁盘和光盘本身没有文件系统，所以这些列为空。
+
+**只列出磁盘不列分区**
+
+用 -d 去掉子设备，快速查看机器上有哪些物理磁盘。
+
+```bash
+lsblk -d
+```
+
+输出：
+
+```
+NAME MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+sda    8:0    0 20G   0 disk
+sr0   11:0    1 4.7G  0 rom
+```
+
+输出里只剩磁盘和光盘，三个分区都不出现了。这个视角适合查看磁盘清单和容量规划。
+
+**以扁平列表形式输出**
+
+用 -l 去掉树状连线，每个设备独占一行，便于其他工具逐行处理。
+
+```bash
+lsblk -l
+```
+
+输出：
+
+```
+NAME  MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+sda     8:0    0 20G   0 disk
+sda1    8:1    0  1G   0 part /boot/efi
+sda2    8:2    0 18G   0 part /
+sda3    8:3    0  1G   0 part [SWAP]
+sr0    11:0    1 4.7G  0 rom
+```
+
+设备名的连线消失了，但父子关系仍然可以从命名规律推断出来。列表格式配合 awk 或 grep 做过滤时比树状格式省事。
+
+**自定义输出列**
+
+用 -o 精确指定需要的列和顺序，这是脚本里固定输出格式的标准做法。
+
+```bash
+lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
+```
+
+输出：
+
+```
+NAME   SIZE TYPE FSTYPE MOUNTPOINTS
+sda     20G disk
+├─sda1   1G part vfat   /boot/efi
+├─sda2  18G part ext4   /
+└─sda3   1G part swap   [SWAP]
+sr0    4.7G rom
+```
+
+因为 NAME 列仍然保留，树状结构也跟着保留下来。把 FSTYPE 和 MOUNTPOINTS 放在一起，就能用一屏同时看到类型、文件系统和挂载位置。
+
+**显示完整的设备路径**
+
+用 -p 让设备名列带上 /dev 前缀，适合把输出直接交给要求绝对路径的命令。
+
+```bash
+lsblk -p
+```
+
+输出：
+
+```
+NAME        MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+/dev/sda      8:0    0 20G   0 disk
+├─/dev/sda1   8:1    0  1G   0 part /boot/efi
+├─/dev/sda2   8:2    0 18G   0 part /
+└─/dev/sda3   8:3    0  1G   0 part [SWAP]
+/dev/sr0     11:0    1 4.7G  0 rom
+```
+
+注意带路径之后名字列变宽了，但后面的各列依然保持对齐。
+
+**只查看指定设备**
+
+在命令后面跟上设备路径，输出就限定在这块磁盘及其分区。
+
+```bash
+lsblk /dev/sda
+```
+
+输出：
+
+```
+NAME   MAJ:MIN RM SIZE RO TYPE MOUNTPOINTS
+sda      8:0    0 20G  0 disk
+├─sda1   8:1    0  1G  0 part /boot/efi
+├─sda2   8:2    0 18G  0 part /
+└─sda3   8:3    0  1G  0 part [SWAP]
+```
+
+光盘 sr0 不再出现。机器上有多块磁盘时，这种写法能把注意力集中在目标设备上。
+
+**反向显示依赖关系**
+
+用 -s 把树倒过来，先看挂载点或使用方，再回溯到底层磁盘。
+
+```bash
+lsblk -s
+```
+
+输出：
+
+```
+NAME  MAJ:MIN RM SIZE RO TYPE MOUNTPOINTS
+sda1    8:1    0  1G  0 part /boot/efi
+`-sda  8:0    0 20G  0 disk
+```
+
+分区 sda1 排在上方，它所属的磁盘 sda 用反引号加连线的形式排在下方。这种顺序在排查某个挂载点背后用到了哪些设备时比较直观。
+
+**查看队列拓扑参数**
+
+用 -t 展示与性能密切相关的队列和扇区参数。
+
+```bash
+lsblk -t
+```
+
+输出（只保留磁盘所在行）：
+
+```
+NAME ALIGNMENT MIN-IO OPT-IO PHY-SEC LOG-SEC ROTA SCHED       RQ-SIZE  RA WSAME
+sda         0    512      0    512     512    1 mq-deadline     256 128    0
+```
+
+ALIGNMENT 是分区对齐偏移，MIN-IO 和 OPT-IO 分别是最小和最优输入输出单元大小，PHY-SEC 与 LOG-SEC 是物理和逻辑扇区大小，ROTA 为 1 表示这是旋转的机械磁盘而不是固态硬盘，SCHED 是当前的调度器名称，RQ-SIZE 是请求队列长度，RA 是预读大小，WSAME 表示是否支持写入相同的扇区。这些参数常用于判断分区是否对齐、调度器是否合适。
+
+**以字节显示精确容量**
+
+用 -b 得到不带四舍五入的字节数，便于脚本做容量计算。
+
+```bash
+lsblk -b
+```
+
+输出：
+
+```
+NAME   MAJ:MIN RM        SIZE RO TYPE MOUNTPOINTS
+sda      8:0    0 21474836480  0 disk
+├─sda1   8:1    0  1073741824  0 part /boot/efi
+├─sda2   8:2    0 19327352832  0 part /
+└─sda3   8:3    0  1073741824  0 part [SWAP]
+sr0     11:0    1  5025392640  0 rom
+```
+
+这里的数字与人类可读形式一一对应，20G 就是 21474836480 字节，按 1024 的三次方换算即可。注意这里使用的是 1024 进制而非 1000 进制。
+
+**用 ASCII 字符画树**
+
+用 -i 把 Unicode 连线换成纯 ASCII 字符，避免某些终端或纯文本环境显示成方框。
+
+```bash
+lsblk -i
+```
+
+输出：
+
+```
+NAME   MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+sda      8:0    0 20G  0 disk
++-sda1   8:1    0  1G  0 part /boot/efi
++-sda2   8:2    0 18G  0 part /
+`-sda3   8:3    0  1G  0 part [SWAP]
+sr0     11:0    1 4.7G  0 rom
+```
+
+加号和反引号组成的连线在语义上与默认的 Unicode 连线完全一样，只是兼容性更好，把输出保存进日志文件或通过邮件发送时更稳妥。''',
+  ),
+  LinuxCommand(
+    name: 'lscpu',
+    category: CategoryId.system,
+    function: '显示处理器的架构型号核心线程缓存和特性标志等相关信息',
+    basicUsage: '''```bash
+lscpu [选项]
+```
+
+lscpu 把系统里分散记录的处理器信息汇总成一份整齐的报告，直接运行就会把所有能获取到的字段一项项列出来，每项一行，左边是字段名称，右边是对应的值。这些信息来自处理器本身向内核报告的数据，包括逻辑处理器的数量、每个核心的线程数、物理插槽数、 NUMA 节点、缓存的大小与共享方式、型号系列与步进号，以及处理器支持的各种指令集特性标志。它只是读取并整理这些已有的数据，不会改动系统的任何设置，普通用户也能随时执行。
+
+不带任何选项时，输出的字段比较多，大致分成几组：最前面是架构与运行模式，接着是处理器与核心的数量关系，然后是型号标识、频率与性能基准，最后是虚拟化信息和一长串特性标志。字段名的缩进略有差别，带两个空格缩进的项通常是对上一项的补充说明或子项，例如 CPU op-mode(s) 和 On-line CPU(s) list 就分别隶属于 Architecture 和 CPU(s)。在终端上直接运行时，输出可能会按终端宽度做排版优化，把相近的字段并排显示；一旦输出被重定向到文件或通过管道交给其他命令，格式就会固定为每行的"字段名: 值"形式，这也让脚本解析变得可靠。
+
+选项大体可以按用途分成几类，实际使用时常常搭配在一起。一类用来改变默认概览的呈现方式，例如 -J 把同样的信息输出成便于程序读取的 JSON， -B 让容量字段以字节为单位显示， -y 改用内核提供的物理编号代替逻辑编号。另一类会生成逐项列出的表格，例如 -e 为每个逻辑处理器输出一行并附带编号、所属核心、插槽和缓存归属， -p 生成用逗号分隔、适合脚本处理的紧凑格式， -C 专门列出各级缓存的容量和关联情况。还有一类用于限定范围或改变细节，例如 -b 只看在线的处理器， -a 把离线的处理器也包含进来， -x 把处理器集合从编号列表改写成十六进制掩码。
+
+这些选项之间的配合很自然。想了解处理器之间的层级关系，可以先看默认输出里的 Thread(s) per core、 Core(s) per socket 和 Socket(s) 三项，再用 -e 输出每个逻辑处理器的归属，就能把"几个插槽、每插槽几核、每核几线程"对应到具体的编号上。想在脚本里自动判断处理器是否支持某项指令，可以用 -J 取出 Flags 字段再解析。需要强调的是，表格类选项都接受一个可选的列清单参数，写在等号后面，用逗号分隔列名，例如 -e=CPU,CORE,SOCKET 就只输出这三列并按这个顺序排列，不提供清单时则使用默认列。
+
+有几个细节值得留意。缓存大小在概览里是所有处理器的汇总值，而不是单个核心的容量，想看每一级缓存各自的实例数和容量要看 -C 的输出。在虚拟机里，这里显示的是虚拟机监控程序呈现给客户系统的处理器配置，通常和宿主机的物理配置不同，Hypervisor vendor 一行会直接点明所处的虚拟化平台。另外，默认输出的排版会随版本调整，写脚本时最好不要依赖它的固定列宽，而是用 -J 或 -p 这类结构稳定的格式。''',
+    options: '''- `-a` / `--all`：把离线状态的处理器也纳入输出，默认只统计在线的处理器。这个选项只能和 -e 或 -p 一起使用，常用于排查某个处理器被离线后的拓扑情况。
+
+- `-B` / `--bytes`：把缓存等容量字段以字节为单位显示，而不是默认的人类可读形式。默认的 K、 M、 G 单位其实是 1024 的幂次缩写，需要精确数值时改用这个选项。
+
+- `-b` / `--online`：把输出限定在在线的处理器范围内，这是 -p 的默认行为。它同样只能和 -e 或 -p 搭配。
+
+- `-c` / `--offline`：与 -b 相反，只筛选处于离线状态的处理器，只能和 -e 或 -p 一起使用。
+
+- `-C` / `--caches[=list]`：显示各级缓存的详细信息，包括缓存级别、实例数量、单个容量以及关联的处理器数。等号后面可以跟列清单来挑选列，例如 -C=NAME,ONE-SIZE；默认会列出所有有数据的列。
+
+- `-e` / `--extended[=list]`：以人类可读的表格形式输出处理器的扩展信息，每个逻辑处理器占一行，默认包含编号、节点、插槽、核心、缓存归属、在线状态和频率等列。等号后面可以指定列清单及顺序，也可以用 +列名 的形式在默认列后面追加。
+
+- `-H` / `--list-columns`：列出 -e、 -p、 -C 这几个选项可以使用的全部列名，方便在写列清单前查阅。配合 -J 或 -r 可以输出成便于程序处理的形式。
+
+- `-J` / `--json`：把默认的概览输出或 -e 的表格输出转换成 JSON 格式，字段名和值成对出现，非常适合脚本解析和接口调用。
+
+- `--output-all`：配合 -e、 -p 或 -C 使用，把所有可用列一次性全部输出，用于需要完整数据的场合。
+
+- `-p` / `--parse[=list]`：生成适合程序解析的紧凑输出，默认用逗号分隔各列，并在开头附上几行以井号开头的列说明。指定列清单时，缓存相关的列之间改用冒号分隔。
+
+- `-r` / `--raw`：以原始格式输出，只作用于 -e、 -p 和 -C 的结果，去掉对齐用的空白，便于机器读取。
+
+- `-s` / `--sysroot`：指定另一个 Linux 系统的根目录，从那里收集处理器信息，而不是读取当前正在运行的系统。这在检查离线系统或容器镜像时很有用。
+
+- `-x` / `--hex`：用十六进制掩码表示处理器集合。默认用编号列表表示，例如 0,1，加上这个选项后会显示成 ff 这样的掩码形式。
+
+- `-y` / `--physical`：把拓扑信息里的核心、插槽等编号改用内核提供的物理编号。物理编号来自平台本身，可能不连续也不一定唯一；无法获取时显示为短横线。逻辑处理器编号不受影响。
+
+- `--hierarchic[=when]`：在概览输出中使用分组小节，让相关字段归类显示。可选参数是 never、always 或 auto，不写参数时等价于 always。
+
+- `-h` / `--help`：显示命令的帮助信息并退出，帮助中会列出所有可用选项和列名。
+
+- `-V` / `--version`：显示 lscpu 工具自身的版本信息并退出。''',
+    examples: '''**查看完整的处理器概览信息**
+
+不带任何选项直接运行，得到默认输出。下面是一台运行虚拟机监控程序的双路四核八线程环境的完整结果。
+
+```bash
+lscpu
+```
+
+输出：
+
+```
+Architecture:            x86_64
+  CPU op-mode(s):        32-bit, 64-bit
+  Byte Order:            Little Endian
+CPU(s):                  8
+  On-line CPU(s) list:   0-7
+Vendor ID:               GenuineIntel
+Model name:              Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz
+CPU family:              6
+Model:                   85
+Thread(s) per core:      2
+Core(s) per socket:      4
+Socket(s):               1
+CPU max MHz:             3900.0000
+CPU min MHz:             2500.0000
+BogoMIPS:                5000.05
+Virtualization:          VT-x
+Hypervisor vendor:       KVM
+Flags:                   fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ss ht syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology cpuid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx avx2 f16c rdrand hypervisor lahf_lm abm 3dnowprefetch invpcid_single ssbd ibrs ibpb stibp fsgsbase tsc_adjust bmi1 avx512f avx512dq avx512cd avx512bw avx512vl
+```
+
+这份输出的每个字段含义如下。Architecture 为 x86_64，说明这是 64 位的 x86 架构。CPU op-mode(s) 列出 32-bit 和 64-bit，表示既能运行 32 位程序也能运行 64 位程序。Byte Order 为 Little Endian，意思是多字节数据把低位字节存放在低地址，这是 x86 平台的典型字节序。CPU(s) 为 8，是逻辑处理器的总数，也就是操作系统能调度的最小处理单元数量。On-line CPU(s) list 为 0-7，表示编号从 0 到 7 的八个逻辑处理器全部在线可用。
+
+Vendor ID 为 GenuineIntel，标明处理器厂商是英特尔。Model name 给出完整型号字符串，这里是 Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz，其中末尾的 2.50GHz 是标称主频。CPU family 为 6 是处理器系列号，Model 为 85 是该系列内的型号号，两者合起来能精确定位处理器属于哪一代产品。Thread(s) per core 为 2，说明每个核心提供两个硬件线程，也就是开启了超线程技术。Core(s) per socket 为 4 表示每个物理插槽有四个核心，Socket(s) 为 1 表示机器里只有一个物理插槽；这三个数字相乘正好是八个逻辑处理器，与 CPU(s) 对得上。
+
+CPU max MHz 为 3900.0000，是处理器在睿频状态下能达到的最高频率，CPU min MHz 为 2500.0000，是正常工作时的最低频率。BogoMIPS 是一个粗略的性能基准数值，由内核启动时测算得出，只适合用来粗略比较同一架构的机器，不能当作真实性能指标。Virtualization 为 VT-x，说明处理器支持英特尔的硬件虚拟化技术。Hypervisor vendor 为 KVM，表明当前系统运行在一个基于 KVM 的虚拟机里，因此上面看到的处理器配置是虚拟机分配到的配置，并非宿主机的物理规格。
+
+最后的 Flags 一行列出处理器支持的所有特性标志，含义分别如下。fpu 表示有浮点运算单元。sse、sse2、ssse3、sse4_1 和 sse4_2 是一代代的 SIMD 单指令多数据指令集，其中 sse4_2 增加了字符串和文本处理指令，编译器常用它们来加速循环计算。avx 和 avx2 是更高级的向量扩展，把向量寄存器加宽到 256 位，avx2 还支持整数向量运算，对多媒体编解码和科学计算提速明显。avx512f、avx512dq、avx512cd、avx512bw 和 avx512vl 属于 AVX-512 家族，把向量宽度进一步扩展到 512 位，后缀代表不同的子功能集。aes 表示支持 AES 加密指令加速，pclmulqdq 支持无进位乘法，常用于校验和与加密计算，rdrand 提供硬件随机数生成。
+
+其余常见标志中，nx 表示支持禁止执行位，可把数据内存标记为不可执行以提升安全性；ht 就是超线程能力；lm 表示支持长模式也就是 64 位运行；constant_tsc 表示时间戳计数器以恒定速率递增，适合做高精度计时；tsc_known_freq 说明内核了解时间戳计数器的频率；pae 支持物理地址扩展以访问超过 4GB 的内存；pni、fma、cx16、movbe、popcnt、xsave、f16c 等都是各类专用指令，分别用于 SSE 优化、融合乘加、16 位比较交换、大端数据移动、位统计、扩展状态保存和浮点转换。hypervisor 这个标志出现时说明系统正运行在虚拟化环境中，与前文的 Hypervisor vendor 相互印证。ssbd、ibrs、ibpb 和 stibp 则是针对推测执行侧信道漏洞的缓解机制相关标志。
+
+**查看每个逻辑处理器的扩展表格**
+
+用 -e 把拓扑关系展开成逐行的表格，每行对应一个逻辑处理器。
+
+```bash
+lscpu -e
+```
+
+输出：
+
+```
+CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE MAXMHZ    MINMHZ
+0   0    0      0    0:0:0:0          yes    3900.0000 2500.0000
+1   0    0      0    0:0:0:0          yes    3900.0000 2500.0000
+2   0    0      1    1:1:1:0          yes    3900.0000 2500.0000
+3   0    0      1    1:1:1:0          yes    3900.0000 2500.0000
+4   0    0      2    2:2:2:0          yes    3900.0000 2500.0000
+5   0    0      2    2:2:2:0          yes    3900.0000 2500.0000
+6   0    0      3    3:3:3:0          yes    3900.0000 2500.0000
+7   0    0      3    3:3:3:0          yes    3900.0000 2500.0000
+```
+
+各列含义如下。CPU 是逻辑处理器编号。NODE 是所属的 NUMA 节点编号，这台机器只有一个节点所以都是 0。SOCKET 是物理插槽编号。CORE 是核心编号，可以看到编号 0 和 1 共享核心 0，编号 2 和 3 共享核心 1，依此类推，这正是每个核心两个线程的体现。L1d:L1i:L2:L3 用四段数字分别表示该逻辑处理器的一级数据缓存、一级指令缓存、二级缓存和三级缓存的编号，同一核心的两个线程这四项完全相同，而三级缓存编号都是 0，说明八个逻辑处理器共享同一个三级缓存。ONLINE 为 yes 表示在线。MAXMHZ 和 MINMHZ 是频率上下限。
+
+**只输出需要的列**
+
+在 -e 后面用等号给出列清单，就能按指定顺序只显示关心的列。
+
+```bash
+lscpu -e=CPU,CORE,SOCKET,NODE,ONLINE
+```
+
+输出：
+
+```
+CPU CORE SOCKET NODE ONLINE
+0   0    0      0    yes
+1   0    0      0    yes
+2   1    0      0    yes
+3   1    0      0    yes
+4   2    0      0    yes
+5   2    0      0    yes
+6   3    0      0    yes
+7   3    0      0    yes
+```
+
+这里把核心、插槽和节点三列放在一起，逻辑处理器与核心的对应关系一眼就能看清：每两个相邻的逻辑处理器落在同一个核心上。
+
+**以 JSON 格式输出便于程序解析**
+
+用 -J 把概览信息转换成 JSON，字段名与值成对出现，程序可以直接解析。
+
+```bash
+lscpu -J
+```
+
+输出（篇幅所限省略了 Flags 的完整内容）：
+
+```
+{
+   "lscpu": [
+      {"field": "Architecture:", "data": "x86_64"},
+      {"field": "CPU op-mode(s):", "data": "32-bit, 64-bit"},
+      {"field": "Byte Order:", "data": "Little Endian"},
+      {"field": "CPU(s):", "data": "8"},
+      {"field": "On-line CPU(s) list:", "data": "0-7"},
+      {"field": "Vendor ID:", "data": "GenuineIntel"},
+      {"field": "Model name:", "data": "Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz"},
+      {"field": "CPU family:", "data": "6"},
+      {"field": "Model:", "data": "85"},
+      {"field": "Thread(s) per core:", "data": "2"},
+      {"field": "Core(s) per socket:", "data": "4"},
+      {"field": "Socket(s):", "data": "1"},
+      {"field": "CPU max MHz:", "data": "3900.0000"},
+      {"field": "CPU min MHz:", "data": "2500.0000"},
+      {"field": "BogoMIPS:", "data": "5000.05"},
+      {"field": "Virtualization:", "data": "VT-x"},
+      {"field": "Hypervisor vendor:", "data": "KVM"},
+      {"field": "Flags:", "data": "fpu vme de ... avx512vl"}
+   ]
+}
+```
+
+每个对象都有一个 field 字段保存原来的字段名，一个 data 字段保存对应的值。注意字段名里保留了原来的冒号，写解析代码时要按这个实际内容匹配。
+
+**生成适合脚本处理的紧凑格式**
+
+用 -p 输出逗号分隔的表格，开头的井号行是列说明，真正的数据每行一个逻辑处理器。
+
+```bash
+lscpu -p
+```
+
+输出（开头几行以井号开头的说明文字此处省略）：
+
+```
+0,0,0,0,,0,0,0,0
+1,0,0,0,,0,0,0,0
+2,1,0,0,,1,1,1,0
+3,1,0,0,,1,1,1,0
+4,2,0,0,,2,2,2,0
+5,2,0,0,,2,2,2,0
+6,3,0,0,,3,3,3,0
+7,3,0,0,,3,3,3,0
+```
+
+真实输出的最前面有三行以井号开头的英文说明，提示这份格式可以交给其他程序处理、每一列中不同的项目都有从零开始的唯一编号，最后一行井号注释列出列名 CPU,Core,Socket,Node 加一个空位再接 L1d,L1i,L2,L3。数据行的列依次是逻辑处理器编号、核心编号、插槽编号、节点编号、一个留空的保留列，以及四级缓存的编号。这个格式可以直接交给 awk 或 cut 处理，例如用 cut -d, -f2 取出核心编号。
+
+**用十六进制掩码表示处理器集合**
+
+用 -x 把在线处理器列表从编号范围改写成十六进制掩码。
+
+```bash
+lscpu -x | grep -E "CPU\\(s\\)|mask"
+```
+
+输出：
+
+```
+CPU(s):                  8
+  On-line CPU(s) mask:   ff
+```
+
+掩码 ff 的二进制是 11111111，从低位到高位每一位对应一个逻辑处理器，八位全为一表示编号 0 到 7 的处理器都在线。如果只有编号 0 和 3 在线，掩码就会显示成 9。
+
+**查看各级缓存的容量与关联情况**
+
+用 -C 列出缓存层次的细节，这是默认输出里看不到的信息。
+
+```bash
+lscpu -C
+```
+
+输出：
+
+```
+NAME ONE SIZE   ASSOCIATED
+L1d  8   32K    2
+L1i  8   32K    2
+L2   8   1M     2
+L3   1   16.5M  8
+```
+
+NAME 是缓存级别，L1d 为一级数据缓存，L1i 为一级指令缓存。ONE 是该级别的缓存实例数量，这里一级和二级缓存各有八个实例。SIZE 是单个实例的容量，一级缓存为 32K，二级缓存为 1M，三级缓存为 16.5M。ASSOCIATED 是每个缓存实例关联的处理器数量，一级和二级缓存各关联两个逻辑处理器，也就是同一核心的两个线程，而唯一的三级缓存关联全部八个逻辑处理器。
+
+**查看内核提供的物理编号**
+
+用 -y 配合 -e 时，核心和插槽等列改用平台提供的物理编号。
+
+```bash
+lscpu -y -e=CPU,CORE,SOCKET,NODE
+```
+
+输出：
+
+```
+CPU CORE SOCKET NODE
+0   0    0      0
+1   0    0      0
+2   1    0      0
+3   1    0      0
+4   2    0      0
+5   2    0      0
+6   3    0      0
+7   3    0      0
+```
+
+逻辑编号由工具按顺序分配，而物理编号来自内核和硬件平台，可能不连续、也可能不唯一，内核取不到时会显示短横线。在这台机器上两者恰好一致，但在一些复杂拓扑的系统上会看到明显差别。
+
+**结合 grep 快速提取关键字段**
+
+默认输出适合人阅读，配合 grep 过滤就能只留下脚本或报告需要的几行。
+
+```bash
+lscpu | grep -E "Model name|CPU\\(s\\)|CPU max MHz|CPU min MHz"
+```
+
+输出：
+
+```
+CPU(s):                  8
+Model name:              Intel(R) Xeon(R) Platinum 8259CL CPU @ 2.50GHz
+CPU max MHz:             3900.0000
+CPU min MHz:             2500.0000
+```
+
+输出顺序与默认输出中的先后一致，所以 CPU(s) 排在 Model name 前面。如果只是想确认处理器型号，单独查 Model name 一行即可。''',
+  ),
+  LinuxCommand(
+    name: 'lsmod',
+    category: CategoryId.system,
+    function: '列出当前内核中已经加载的所有模块及其大小和依赖关系',
+    basicUsage: '''```bash
+lsmod
+```
+
+lsmod 把内核当前已经加载的模块逐行打印出来。内核模块是一段可以在系统运行时加载和卸载的代码，用来提供驱动程序、文件系统支持或网络协议等功能，并不是编译进内核的固定部分。lsmod 读取内核维护的模块列表，整理成三列：第一列是模块名称，第二列是模块占用的内存大小，第三列是被引用情况。这三列合起来就能回答三个问题——系统里装了哪些模块、每个模块占多少内存、谁正在用它。
+
+第三列的内容最值得琢磨。它的开头是一个数字，表示这个模块当前被引用了多少次，后面跟着的模块名是引用者的列表。引用可以理解为依赖关系：如果模块甲的功能依赖模块乙，那么加载甲的时候乙也会被加载，乙的被引用数就会增加，并且乙的这一列会出现甲的名字。因此，顺着第三列的模块名反查，就能还原出模块之间的依赖链。反过来，一个模块的被引用数为零，说明眼下没有别的模块或进程在依赖它，满足一定条件时才有机会被卸载。
+
+输出的第一行是表头，真正的模块数据从第二行开始，这在用 awk 或 tail 处理输出时要记得跳过。模块列表是按内核记录的顺序排列的，并不是按名称或大小排序，需要排序时可以把输出交给 sort 处理。lsmod 只显示已经加载的模块，不列出内核里存在但尚未加载的模块，也不会显示直接编译进内核而没有作为独立模块存在的功能。
+
+这个命令本身非常简单，几乎没有改变行为的开关，日常使用中更常见的做法是把它和文本处理命令配合起来：用 grep 搜索某个模块是否加载、用 awk 提取模块名列、用 sort 按大小排序、用 wc 统计模块数量。需要查看单个模块的详细参数、版本和依赖关系描述时，则要改用专门用于查询模块信息的工具，lsmod 只负责呈现这份简洁的清单。另外，内核记录在模块列表里的信息比 lsmod 显示的更丰富，包括模块的状态和加载地址，这些内容需要直接查看内核提供的原始模块文件才能看到。''',
+    options: '''- `-s` / `--syslog`：把错误信息发送到系统日志，而不是打印到标准错误输出。lsmod 平时很少产生错误信息，这个选项主要用于日志集中管理的环境。
+
+- `-v` / `--verbose`：打印程序执行过程的详细信息。lsmod 通常只在出错时才输出消息，加上这个选项后能看到它的工作步骤，用于排查命令本身的问题。
+
+- `-V` / `--version`：显示 lsmod 工具自身的版本信息并退出，注意这不是内核版本。
+
+- `-h` / `--help`：显示帮助信息并退出，帮助里会列出这个命令真正支持的全部选项。
+
+lsmod 的选项很少，因为它做的事情本身就只是读取并打印一份内核维护的清单，能改变行为的开关仅有上面这几个。所以在实际使用中，需要更灵活的输出形式时，习惯上都是把它的输出交给别的工具处理：只想看到模块名时用 awk 取第一列，按占用大小排序时交给 sort，想确认某个模块是否加载时交给 grep，按模块名首字母过滤时用 grep 配合正则。lsmod 自身不会提供按名称过滤或按树形展示依赖关系的开关，因为那些能力要靠内核提供更详细的数据才能实现，超出了这个命令的职责范围。''',
+    examples: '''**列出所有已加载的模块**
+
+不带任何选项直接运行，得到完整的模块清单。下面是一台普通桌面系统的输出节选。
+
+```bash
+lsmod
+```
+
+输出：
+
+```
+Module                  Size  Used by
+nft_compat             20480  0
+nf_tables             200704  1 nft_compat
+nfnetlink              20480  2 nf_tables
+xt_conntrack           16384  1
+nf_conntrack          172032  3 xt_conntrack,nf_nat,nf_tables
+nf_defrag_ipv6         20480  1 nf_conntrack
+nf_defrag_ipv4         16384  1 nf_conntrack
+nf_nat                 53248  1
+xfrm_user              40960  1
+tunnel4                16384  1 xfrm4_tunnel
+i915                 2818048  1
+drm_kms_helper        278528  1 i915
+cec                    65536  1 i915
+drm                   622592  3 drm_kms_helper,i915
+snd_hda_intel          65536  0
+snd_hda_codec         172032  2 snd_hda_intel,snd_hda_core
+snd_hda_core          110592  1 snd_hda_codec
+snd_hwdep              20480  1 snd_hda_codec
+snd_pcm               151552  2 snd_hda_codec,snd_hda_core
+snd_timer              40960  1 snd_pcm
+snd                   118784  5 snd_hwdep,snd_timer,snd_pcm
+```
+
+三列含义如下。Module 是模块名称，例如 nf_tables 是防火墙规则集模块，i915 是英特尔核显驱动，snd_hda_intel 是声卡驱动。Size 是模块在内核空间中占用的内存字节数，i915 为 2818048 字节，是清单里占用最大的一个。Used by 的开头数字是被引用数，后面的名字是引用者列表，以 nf_tables 这一行为例，数字 1 表示它被引用一次，nft_compat 就是那个引用者，说明 nft_compat 依赖 nf_tables 提供的功能。再看 nf_conntrack 这一行，被引用数是 3，引用者有 xt_conntrack、nf_nat 和 nf_tables 三个，彼此用逗号分隔。引用数为 0 的模块如 nft_compat 和 snd_hda_intel，表示当前没有其他模块依赖它们，但它们本身可能仍被用户空间的程序使用。
+
+**查看模块的状态与加载地址**
+
+内核维护的原始模块文件比 lsmod 的输出多出几个字段，直接查看它可以看到完整内容。
+
+```bash
+grep \u0027^nf_tables\u0027 /proc/modules
+```
+
+输出：
+
+```
+nf_tables 200704 1 - Live 0xffffffffc05a0000
+```
+
+这一行共有六个字段，从左到右依次解释。第一个 nf_tables 是模块名。第二个 200704 是模块大小，单位是字节，与 lsmod 输出里的 Size 列一致。第三个 1 是被引用数。第四个短横线表示依赖这个模块的模块列表为空，在某些字段排列里这个位置是依赖关系，这里用短横线占位。第五个 Live 是模块状态，表示模块已经完成加载并处于正常运行状态，模块正在卸载时这个位置会出现 Unloading 等其他状态。第六个 0xffffffffc05a0000 是模块代码被加载到的内核虚拟地址，这是一个内核空间的地址，普通程序不能直接访问。lsmod 在整理输出时省略了状态和地址这两个字段，只保留前三列和引用者信息。
+
+**只显示模块名称**
+
+用 awk 跳过表头并取第一列，就能得到纯粹的模块名清单。
+
+```bash
+lsmod | awk \u0027NR>1 {print \$1}\u0027
+```
+
+输出（节选）：
+
+```
+nft_compat
+nf_tables
+nfnetlink
+xt_conntrack
+nf_conntrack
+nf_defrag_ipv6
+nf_defrag_ipv4
+nf_nat
+xfrm_user
+tunnel4
+i915
+drm_kms_helper
+```
+
+NR 是 awk 的当前行号，NR>1 跳过第一行的表头，print \$1 打印以空白分隔的第一列。这种输出可以直接作为循环的输入，逐个处理每个模块名。
+
+**判断某个模块是否已经加载**
+
+用 grep 搜索模块名，找到就说明已经加载，找不到说明没有加载或名字写错。
+
+```bash
+lsmod | grep vfat
+```
+
+输出：
+
+```
+vfat                   20480  1
+```
+
+这一行说明 vfat 模块已经加载，大小为 20480 字节，被引用一次。如果对应的模块没有加载，grep 不会产生任何输出，只会以非零状态退出，因此脚本里可以用它来做条件判断。搜索时使用完整模块名能避免误匹配，例如 grep \u0027^vfat\u0027 只匹配行首的 vfat。
+
+**查看某个模块的依赖关系**
+
+第三列同时给出了被引用数和引用者，用 grep 找到目标行就能看到谁依赖它。
+
+```bash
+lsmod | grep \u0027^nf_conntrack\u0027
+```
+
+输出：
+
+```
+nf_conntrack          172032  3 xt_conntrack,nf_nat,nf_tables
+```
+
+被引用数为 3，引用者是 xt_conntrack、nf_nat 和 nf_tables。这说明只要这三个模块中任何一个还在使用，nf_conntrack 就必须保持加载状态。顺着引用者继续查下去，例如 grep \u0027^nf_nat\u0027，就能一层层理清整个依赖链条。
+
+**统计已加载模块的数量**
+
+跳过表头后统计行数，就能知道当前加载了多少个模块。
+
+```bash
+lsmod | tail -n +2 | wc -l
+```
+
+输出：
+
+```
+21
+```
+
+tail -n +2 表示从第二行开始输出，正好跳过表头，wc -l 统计剩下的行数。这里得到 21，表明系统当前加载了 21 个模块。真实系统上的数字从几十到上百不等，取决于硬件和启用的功能。
+
+**按占用内存大小排序**
+
+用 sort 对第二列做数值降序排序，找出占用内存最多的模块。
+
+```bash
+lsmod | sort -k2 -nr | head -5
+```
+
+输出：
+
+```
+Module                  Size  Used by
+i915                 2818048  1
+drm                   622592  3 drm_kms_helper,i915
+drm_kms_helper        278528  1 i915
+nf_tables             200704  1 nft_compat
+nf_conntrack          172032  3 xt_conntrack,nf_nat,nf_tables
+```
+
+-k2 表示按第二列排序，-n 表示按数值比较，-r 表示降序。表头因为不是数字，在数值比较中被排到了最前面。从结果看，显示驱动 i915 占用的内存远超其他模块，这是图形驱动模块体积普遍较大的正常现象。
+
+**找出当前无人依赖的模块**
+
+用 awk 筛选被引用数为零的模块。
+
+```bash
+lsmod | awk \u0027NR>1 && \$3==0 {print \$1}\u0027
+```
+
+输出：
+
+```
+nft_compat
+xt_conntrack
+nf_nat
+snd_hda_intel
+```
+
+第三列等于零表示没有其他模块依赖它们。这类模块是可以被卸载的候选对象，但是否真的能卸载，还要看有没有用户空间的进程正在使用对应的设备或功能。清理模块前应当先确认它确实不再需要。
+
+**查看命令帮助**
+
+用 -h 获取这个命令支持的选项列表。
+
+```bash
+lsmod -h
+```
+
+输出（节选）：
+
+```
+Usage: lsmod [options]
+
+Display the status of modules in the Linux Kernel
+
+Options:
+ -s, --syslog         Use syslog for errors.
+ -v, --verbose        Show details about what\u0027s going on.
+ -V, --version        Show version of program and exit.
+ -h, --help           Show this help message and exit.
+```
+
+帮助确认了 lsmod 只有四个真正的选项，日常使用几乎不需要它们。那些流传的 -n、-l、-t 之类的字母并不属于这个命令，需要相应功能时应改用管道配合文本处理工具。
+
+**查看工具版本**
+
+用 -V 显示 lsmod 自身的版本号。
+
+```bash
+lsmod -V
+```
+
+输出：
+
+```
+lsmod from kmod v30
+```
+
+这里显示的是 kmod 工具集的版本，而不是内核版本。想知道内核版本应当使用查看系统内核信息的命令，两者不要混淆。''',
+  ),
+  LinuxCommand(
+    name: 'lspci',
+    category: CategoryId.system,
+    function: '列出系统PCI总线上所有设备以及桥接器的详细信息',
+    basicUsage: '''```bash
+lspci [选项]
+```
+
+lspci 扫描系统里的 PCI 总线，把挂在总线上的每一个设备逐一列出来。它读取的是每个设备配置空间里的寄存器，再把其中的厂商编号和设备编号拿去本地的标识数据库里查询，换成人类可读的名称。因此输出里既能看到显卡、网卡、声卡、硬盘控制器这样的终端设备，也能看到主桥、PCI 桥和 USB 控制器这类起连接作用的设备。不带选项时，每个设备占一行，内容依次是设备的总线地址、设备类别、厂商名称、产品型号以及修订版本。
+
+开头的总线地址是定位设备的关键，格式为"总线号:设备号.功能号"，三部分都用十六进制表示。总线号是设备所在总线的编号，设备号是设备在这条总线上的槽位序号，功能号则用于区分一个多功能芯片里的不同功能。例如 00:1f.2 表示 0 号总线上的 31 号设备的第 2 个功能。冒号后面的类别说明设备属于哪一类，常见的有 Host bridge 主桥、PCI bridge 桥接器、Ethernet controller 以太网控制器、VGA compatible controller 显示控制器、USB controller 以及 SATA controller 等。再往后是厂商和产品名称，末尾括号里的 rev 是设备硬件的修订版本号。
+
+选项主要围绕三个方向展开。想让信息更详细，可以用 -v 或 -vv，它们会追加子系统信息、控制与状态寄存器、能力结构以及中断和内存映射等细节；想改变显示形式，可以用 -t 画出总线与桥接器的树形拓扑，或者用 -m、-mm、-vmm 生成便于脚本解析的机器可读格式；想缩小范围，可以用 -s 按总线地址筛选、用 -d 按厂商和设备编号筛选。-nn 会在名称后面同时附上十六进制的数字编号，在标识数据库不完整或设备较新时特别有用，-k 能看出每个设备由哪个内核驱动接管，-D 则强制把通常省略的 PCI 域编号显示出来。
+
+使用时要注意，配置空间的某些部分需要较高权限才能读取，普通用户运行时个别字段可能显示成 access denied，这并不影响设备清单本身。高度详细的 -vvv 输出包含大量只有驱动开发者才关心的寄存器信息，日常排查用 -v 通常就足够了。机器可读格式有几种，其中 -mm 输出按字段加引号的紧凑行， -vmm 输出以制表符分隔的标签和值，新脚本应优先选用这两种之一，因为普通输出的排版可能随版本变化。''',
+    options: '''- `-n`：把厂商编号和设备编号以十六进制数字显示，而不是去数据库里查名字。数据库缺失或想拿到精确编号时用这个选项。
+
+- `-nn`：同时显示名称和数字编号，名字在前、编号用方括号括起在后。这是排查新设备或核对驱动匹配信息时最常用的形式。
+
+- `-v`：显示详细信息，追加子系统厂商与设备、控制与状态寄存器、能力结构、中断线路和内存映射范围等内容。
+
+- `-vv`：比 -v 更详细，把认为有用的信息尽量都列出来，包括更完整的能力结构和错误报告设置。
+
+- `-vvv`：最高详细级别，把能解析出的所有内容都打印出来，即使某些字段看起来无关紧要，通常用于驱动开发调试。
+
+- `-t`：以树形图展示所有总线、桥接器、设备以及它们之间的连接关系，能直观看出设备挂在哪个桥后面。
+
+- `-s` `[[域:]总线:]设备[.功能]`：只显示指定地址的设备。地址的每一段都可以省略或写成星号表示任意值，数字用十六进制。例如 -s 03: 表示 3 号总线上的所有设备，-s 00:1f.2 精确到第 2 个功能。
+
+- `-d` `[厂商]:[设备][:类别[:编程接口]]`：只显示符合指定编号的设备，编号用十六进制，可以省略或写星号表示任意值。例如 -d 8086: 表示英特尔的所有设备。
+
+- `-k`：显示当前接管每个设备的内核驱动名称，以及能够处理该设备的内核模块列表。在 -v 模式下默认开启。
+
+- `-D`：强制显示 PCI 域编号。只有单个域的机器上默认省略域号，加上后地址会从 00:00.0 变成 0000:00:00.0。
+
+- `-b`：以设备从 PCI 总线上看到的视角显示中断号和地址，而不是内核看到的视角，主要用于排查地址转换问题。
+
+- `-m`：输出向后兼容的机器可读格式，每个设备一行，字段之间用空格分隔并按需加引号，适合 shell 脚本读取。
+
+- `-mm`：输出结构化的机器可读格式，每个字段都加引号并按固定顺序列出，便于脚本稳定解析。
+
+- `-vm`：旧版兼容的详细机器可读格式，设备名和槽位都使用 Device 标签，新代码应避免使用。
+
+- `-vmm`：详细的机器可读格式，每个设备由若干行"标签 值"组成，标签与值之间用制表符分隔，设备之间用空行隔开。常见标签有 Slot、Class、Vendor、Device、SVendor、SDevice、Rev、ProgIf、Driver 和 Module 等。
+
+- `-x`：以十六进制转储配置空间的前 64 个字节，用于查看寄存器原始数值。
+
+- `-xxx`：以十六进制转储整个配置空间，只有特权用户才能完整读取，因为读取某些设备的特定区域可能导致异常。
+
+- `-i` `文件`：用指定的文件代替系统默认的标识数据库，适合使用自定义的编号名称对照表。
+
+- `-M`：启动总线映射模式，对包括配置错误的桥在内的所有设备做彻底扫描，通常需要特权才能得到有效结果。
+
+- `--version`：显示 lspci 工具自身的版本信息并退出。''',
+    examples: '''**列出所有 PCI 设备**
+
+不带选项直接运行，得到设备清单。下面是一台基于英特尔 X58 芯片组的工作站的输出。
+
+```bash
+lspci
+```
+
+输出：
+
+```
+00:00.0 Host bridge: Intel Corporation Xeon E7-8800/4800/2800/1400/1200/1100/5100/5200/7300/5400/5500/5600/6500/7500/3400/3600 Family Processor DMI2 (rev 11)
+00:01.0 PCI bridge: Intel Corporation 7500/5520/5500/X58 I/O Hub PCI Express Root Port 1 (rev 13)
+00:02.0 PCI bridge: Intel Corporation 7500/5520/5500/X58 I/O Hub PCI Express Root Port 2 (rev 13)
+00:03.0 PCI bridge: Intel Corporation 7500/5520/5500/X58 I/O Hub PCI Express Root Port 3 (rev 13)
+00:1a.0 USB controller: Intel Corporation 82801JI (ICH10 Family) USB2 EHCI Controller #2
+00:1b.0 Audio device: Intel Corporation 82801JI (ICH10 Family) HD Audio Controller
+00:1d.0 USB controller: Intel Corporation 82801JI (ICH10 Family) USB UHCI Controller #1
+00:1d.7 USB controller: Intel Corporation 82801JI (ICH10 Family) USB2 EHCI Controller #1
+00:1e.0 PCI bridge: Intel Corporation 82801 PCI Bridge (rev 90)
+00:1f.0 ISA bridge: Intel Corporation 82801JIR (ICH10R) LPC Interface Controller
+00:1f.2 SATA controller: Intel Corporation 82801JI (ICH10 Family) SATA AHCI Controller
+00:1f.3 SMBus: Intel Corporation 82801JI (ICH10 Family) SMBus Controller
+03:00.0 Ethernet controller: Intel Corporation 82576 Gigabit Network Connection (rev 01)
+04:00.0 VGA compatible controller: NVIDIA Corporation GK104 [GeForce GTX 770] (rev a1)
+```
+
+每一行的结构都相同。以 00:1f.2 这一行为例，开头的 00:1f.2 是地址，表示 0 号总线、16 进制的 1f 号设备、第 2 个功能。冒号后的 SATA controller 是设备类别。再往后的 Intel Corporation 82801JI 是厂商和产品名称，括号中的 ICH10 Family 是产品系列，SATA AHCI Controller 说明这是遵循高级主机控制器接口规范的磁盘控制器。最后一行地址是 04:00.0，说明显卡挂在第 4 号总线上，设备型号为 GeForce GTX 770，修订号 a1 中的字母是十六进制表示。桥接器行如 00:01.0 表示 PCIe 根端口，它们把下游总线接驳到系统上。
+
+**同时显示名称与数字编号**
+
+用 -nn 在设备名称后面附上厂商和设备的十六进制编号，便于核对驱动和标识数据库。
+
+```bash
+lspci -nn | grep -E "Ethernet|VGA|SATA"
+```
+
+输出：
+
+```
+00:1f.2 SATA controller [0106]: Intel Corporation 82801JI (ICH10 Family) SATA AHCI Controller [8086:3a22]
+03:00.0 Ethernet controller [0200]: Intel Corporation 82576 Gigabit Network Connection [8086:10c9]
+04:00.0 VGA compatible controller [0300]: NVIDIA Corporation GK104 [GeForce GTX 770] [10de:1184]
+```
+
+方括号里的第一组数字是类别码，例如 0106 表示 SATA 控制器、0200 表示以太网控制器、0300 表示显示控制器。第二组数字是厂商编号和设备编号，8086 是英特尔的厂商编号，10de 是英伟达的厂商编号，3a22、10c9 和 1184 分别是具体产品的编号。设备较新、本地标识数据库还没收录时，名称位置会直接显示这些编号，-nn 的输出因此更可靠。
+
+**查看单个设备的详细信息**
+
+用 -v 加上 -s 限定地址，展开某个设备的详细寄存器与能力信息。
+
+```bash
+lspci -v -s 00:00.0
+```
+
+输出：
+
+```
+00:00.0 Host bridge: Intel Corporation Xeon E7-8800/4800/2800/1400/1200/1100/5100/5200/7300/5400/5500/5600/6500/7500/3400/3600 Family Processor DMI2 (rev 11)
+	Subsystem: Intel Corporation Xeon E7-8800/4800/2800/1400/1200/1100/5100/5200/7300/5400/5500/5600/6500/7500/3400/3600 Family Processor DMI2
+	Flags: bus master, fast devsel, latency 0
+	Capabilities: [90] Express Root Port (Slot+), MSI 00
+	Capabilities: [e0] Vendor Specific Information: Len=14 <?>
+	Kernel modules: intel_idle
+```
+
+Subsystem 一行给出子系统厂商和设备，通常就是主板厂商对该设备的再标识。Flags 列出设备支持的总线主控、设备选择延迟等特性。Capabilities 部分按配置空间中的偏移地址列出各项能力结构，例如 Express Root Port 表明这是一个 PCIe 根端口，Vendor Specific Information 是厂商自定义信息。Kernel modules 一行列出可能处理该设备的内核模块。
+
+**查看更完整的详细信息**
+
+用 -vv 得到更丰富的输出，这里以网卡为例。
+
+```bash
+lspci -vv -s 03:00.0
+```
+
+输出（节选）：
+
+```
+03:00.0 Ethernet controller: Intel Corporation 82576 Gigabit Network Connection (rev 01)
+	Subsystem: Intel Corporation Gigabit ET Dual Port Server Adapter
+	Control: I/O+ Mem+ BusMaster+ SpecCycle- MemWINV- VGASnoop- ParErr- Stepping- SERR+ FastB2B- DisINTx+
+	Status: Cap+ 66MHz+ UDF- FastB2B- ParErr- DEVSEL=fast >TAbort- <TAbort- <MAbort- >SERR- <PERR- INTx-
+	Latency: 0, Cache Line Size: 64 bytes
+	Interrupt: pin A routed to IRQ 30
+	Region 0: Memory at f7c00000 (64-bit, non-prefetchable) [size=128K]
+	Region 2: I/O ports at d000 [size=32]
+	Region 3: Memory at f7c20000 (64-bit, non-prefetchable) [size=16K]
+	Capabilities: [40] Power Management version 3
+	Capabilities: [50] MSI: Enable+ Count=1/1 Maskable- 64bit+
+	Capabilities: [70] Express Endpoint, MSI 00
+	Capabilities: [100] Advanced Error Reporting
+	Kernel driver in use: igb
+	Kernel modules: igb
+```
+
+Control 和 Status 两行逐项展示控制寄存器与状态寄存器中的特性开关，加号表示开启、减号表示关闭。Region 开头的几行是设备的内存和输入输出映射范围，说明网卡把寄存器映射到了哪些物理地址。Interrupt 一行说明中断引脚被路由到哪个中断号。Capabilities 列出了电源管理、消息信号中断、Express 端点和高级错误报告等能力。最后的 Kernel driver in use 是正在使用的驱动，这里是 igb。
+
+**以树形拓扑展示总线结构**
+
+用 -t 画出总线与桥接器的树，直观呈现设备的挂载层次。
+
+```bash
+lspci -t
+```
+
+输出：
+
+```
+-+-[0000:00]-+-00.0  Intel Corporation Xeon E7-8800/4800/2800/1400/1200/1100/5100/5200/7300/5400/5500/5600/6500/7500/3400/3600 Family Processor DMI2
+           +-01.0-[01]--
+           +-02.0-[02]--
+           +-03.0-[03]----00.0  Intel Corporation 82576 Gigabit Network Connection
+           +-1a.0  Intel Corporation 82801JI (ICH10 Family) USB2 EHCI Controller #2
+           +-1b.0  Intel Corporation 82801JI (ICH10 Family) HD Audio Controller
+           +-1d.0  Intel Corporation 82801JI (ICH10 Family) USB UHCI Controller #1
+           +-1f.0  Intel Corporation 82801JIR (ICH10R) LPC Interface Controller
+           +-1f.2  Intel Corporation 82801JI (ICH10 Family) SATA AHCI Controller
+           \\-1f.3  Intel Corporation 82801JI (ICH10 Family) SMBus Controller
+```
+
+最左边的 `-+-` 表示根节点，中括号里的 0000:00 是域号和总线号。每一行末尾的短横线加数字是设备号和功能号，例如 03.0 后面跟着的 `[03]----00.0` 表示这个桥后面挂着 3 号总线，总线上有 00.0 这个设备，也就是那块网卡。带连线的层级清楚地说明了网卡和声卡等设备分别经过哪个桥接入系统，这在排查设备为什么没有被识别时很有帮助。
+
+**只看指定地址的设备**
+
+用 -s 加上地址前缀，把范围缩小到某个总线或某个设备。
+
+```bash
+lspci -s 00:1f
+```
+
+输出：
+
+```
+00:1f.0 ISA bridge: Intel Corporation 82801JIR (ICH10R) LPC Interface Controller
+00:1f.2 SATA controller: Intel Corporation 82801JI (ICH10 Family) SATA AHCI Controller
+00:1f.3 SMBus: Intel Corporation 82801JI (ICH10 Family) SMBus Controller
+```
+
+地址中省略了功能号，因此 1f 号设备上的三个功能全部列了出来。如果写成 -s 00:1f.2，就只剩 SATA 控制器那一行。地址的各段都可以用星号通配，例如 -s 3: 表示 3 号总线上的所有设备。
+
+**按厂商和设备编号筛选**
+
+用 -d 加十六进制编号查找特定厂商的设备。
+
+```bash
+lspci -d 8086:
+```
+
+输出：
+
+```
+00:00.0 Host bridge: Intel Corporation Xeon E7-8800/4800/2800/1400/1200/1100/5100/5200/7300/5400/5500/5600/6500/7500/3400/3600 Family Processor DMI2 (rev 11)
+00:1a.0 USB controller: Intel Corporation 82801JI (ICH10 Family) USB2 EHCI Controller #2
+00:1b.0 Audio device: Intel Corporation 82801JI (ICH10 Family) HD Audio Controller
+00:1f.2 SATA controller: Intel Corporation 82801JI (ICH10 Family) SATA AHCI Controller
+03:00.0 Ethernet controller: Intel Corporation 82576 Gigabit Network Connection (rev 01)
+```
+
+8086 是英特尔的厂商编号，冒号后面留空表示不限定具体设备，于是所有英特尔的设备都被找出来。若写成 -d 8086:3a22，则只匹配编号为 3a22 的 SATA 控制器。
+
+**查看设备由哪个驱动接管**
+
+用 -k 直接查看每个设备对应的内核驱动。
+
+```bash
+lspci -k -s 03:00.0
+```
+
+输出：
+
+```
+03:00.0 Ethernet controller: Intel Corporation 82576 Gigabit Network Connection (rev 01)
+	Subsystem: Intel Corporation Gigabit ET Dual Port Server Adapter
+	Kernel driver in use: igb
+	Kernel modules: igb
+```
+
+Kernel driver in use 表明这块网卡当前由 igb 驱动管理，Kernel modules 列出系统里能够驱动它的模块。如果设备没有绑定驱动，前一行会缺失，这通常意味着需要安装或加载相应模块。
+
+**始终显示 PCI 域编号**
+
+用 -D 把默认省略的域号补上。
+
+```bash
+lspci -D | head -3
+```
+
+输出：
+
+```
+0000:00:00.0 Host bridge: Intel Corporation Xeon E7-8800/4800/2800/1400/1200/1100/5100/5200/7300/5400/5500/5600/6500/7500/3400/3600 Family Processor DMI2 (rev 11)
+0000:00:01.0 PCI bridge: Intel Corporation 7500/5520/5500/X58 I/O Hub PCI Express Root Port 1 (rev 13)
+0000:00:02.0 PCI bridge: Intel Corporation 7500/5520/5500/X58 I/O Hub PCI Express Root Port 2 (rev 13)
+```
+
+地址从 00:00.0 变成 0000:00:00.0，最前面的四位是 PCI 域编号。只有单个域的机器上域号恒为 0000 所以平时被省略，多域系统上显式显示域号才能唯一确定设备位置。
+
+**输出便于脚本解析的机器可读格式**
+
+用 -vmm 输出以标签和值组成的详细记录，适合程序按字段提取。
+
+```bash
+lspci -vmm -s 00:1f.2
+```
+
+输出：
+
+```
+Slot:	00:1f.2
+Class:	SATA controller
+Vendor:	Intel Corporation
+Device:	82801JI (ICH10 Family) SATA AHCI Controller
+SVendor:	Intel Corporation
+SDevice:	82801JI (ICH10 Family) SATA AHCI Controller
+Rev:	02
+ProgIf:	01
+Driver:	ahci
+Module:	ahci
+```
+
+每个设备是一段记录，标签与值之间用制表符分隔，段与段之间用空行隔开。Slot 总是第一条标签，Class、Vendor、Device 分别给出类别、厂商和设备名称，SVendor 与 SDevice 是子系统信息，Rev 是修订号，ProgIf 是编程接口，Driver 和 Module 与 -k 的输出对应。新版本的工具可能增加新的标签，写解析代码时应当忽略不认识的标签。''',
+  ),
+  LinuxCommand(
+    name: 'lsusb',
+    category: CategoryId.system,
+    function: '列出系统USB总线上所有设备及其控制器的详细信息',
+    basicUsage: '''```bash
+lsusb [选项]
+```
+
+lsusb 把系统里所有 USB 总线以及挂在这些总线上的设备列出来。它通过读取保存设备描述的内核接口来获取信息，再借助硬件数据库把十六进制的厂商编号和产品编号翻译成容易读懂的名称。不带选项时，每个设备显示为一行，依次给出总线编号、设备编号、厂商与产品的十六进制编号，以及对应的名称文字。这里的总线编号是主机控制器在系统中的序号，设备编号则是设备插入后在该总线上分配到的序号，两者合起来可以在这一刻唯一确定一个设备。
+
+输出里那些名为 root hub 的项是根集线器，它们并不是外接的硬件，而是主机控制器本身呈现出来的逻辑设备。每条 USB 总线都有一个根集线器，作为这条总线的最上层节点，其他设备都通过它或它下面的外部集线器接入。厂商编号和产品编号非常重要，前者由标准组织分配给厂商，后者由厂商自己定义，两者成对出现就能精确标识一款设备。名称一栏来自硬件数据库，新设备或没有收录的设备可能只显示编号，或者显示为未知设备。
+
+选项可以分成几类。-t 把设备按物理连接关系组织成树，能看出哪个设备插在哪个集线器的哪个端口上；-v 展开设备的各种描述符，包括 USB 版本、设备类别、厂商与产品编号、制造商与产品字符串、配置与接口以及端点信息。-s 按总线号和设备号筛选，号数用十进制，可以只给其中一个；-d 按厂商与产品编号筛选，编号用十六进制。-D 允许直接从指定的设备文件读取信息而不是扫描所有设备，需要特权。-t 和 -v 可以叠加使用，叠加后 -v 出现两次还能得到更详细的树形内容。
+
+使用时要清楚，总线编号和设备编号会在系统启动或设备重新插拔后发生变化，写脚本时不应当把它们当作设备的固定标识。相比之下，厂商与产品编号以及设备在树中的接口类别更稳定，适合用来做匹配判断。另外，详细的描述符信息里会出现很多 bLength、bDescriptorType 这样的字段，它们是 USB 规范定义的描述符结构成员，开头的小写字母 b 表示一个字节、w 表示两个字节，日常排查只需关注 USB 版本、设备类别、厂商产品编号和驱动名称等少数几项即可。''',
+    options: '''- `-v` / `--verbose`：显示设备的详细信息，把设备描述符、配置描述符、接口描述符和端点描述符逐项打印出来，包括 USB 版本、设备类别、制造商与产品字符串等。这个选项可以和 -t 一起使用。
+
+- `-t` / `--tree`：按物理层级把 USB 设备画成一棵树，展示总线、端口、集线器和连接在后面的设备。连续使用两次 -v 能进一步提高树的详细程度。
+
+- `-s` `[[总线]:][设备号]`：只显示指定总线或设备号的设备。总线号和设备号都用十进制表示，可以只写其中一个，例如 -s 002:4 表示 2 号总线上编号为 4 的设备，-s 002: 表示整条 2 号总线。
+
+- `-d` `[厂商]:[产品]`：只显示指定厂商编号和产品编号的设备，两个编号都用十六进制表示，可以省略其中一部分。例如 -d 046d: 表示罗技公司的所有设备。
+
+- `-D` `设备文件`：不扫描标准设备目录，而是只读取指定设备文件的信息，例如 /dev/bus/usb/001/004。这个选项会输出类似 -v 的详细信息，通常需要特权才能读取。
+
+- `-V` / `--version`：显示 lsusb 工具自身的版本信息并退出。
+
+需要说明的是，有些字母在其他总线查看工具里表示"按总线编号缩小范围"或"按设备文件路径读取"，但它们并不是 lsusb 的选项。lsusb 中达到同样目的的做法是使用 -s 并在冒号前写上总线号，例如 -s 001: 表示只看 1 号总线；按设备文件读取信息则用 -D 选项，后面跟 /dev/bus/usb 目录下对应的设备文件。''',
+    examples: '''**列出所有 USB 设备**
+
+不带选项直接运行，得到所有总线上设备的清单。
+
+```bash
+lsusb
+```
+
+输出：
+
+```
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 001 Device 002: ID 1d6b:0003 Linux Foundation 3.0 root hub
+Bus 001 Device 003: ID 8087:0026 Intel Corp. AX201 Bluetooth
+Bus 001 Device 004: ID 0bda:b009 Realtek Semiconductor Corp. 802.11ac NIC
+Bus 002 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 002 Device 002: ID 0781:5581 SanDisk Corp. Ultra
+Bus 003 Device 001: ID 1d6b:0001 Linux Foundation 1.1 root hub
+Bus 003 Device 002: ID 046d:c52b Logitech, Inc. Unifying Receiver
+```
+
+逐字段解释如下。Bus 001 是总线编号，Device 002 是设备在这条总线上的编号。ID 1d6b:0003 是厂商编号与产品编号，中间用冒号分隔，都是十六进制数；1d6b 是 Linux 基金会的编号，0003 对应 USB 3.0 根集线器。后面的 Linux Foundation 3.0 root hub 是从硬件数据库查到的名称。可以看到三条总线各自都有编号为 1 的根集线器，分别对应 2.0、3.0 和 1.1 规范，它们是主机控制器的逻辑表示。总线 001 上还有蓝牙适配器和无线网卡，总线 002 上插着一个闪存盘，总线 003 上是一个罗技无线接收器。设备编号会随插拔顺序变化，重新插一次可能变成另一个数字。
+
+**以树形结构展示连接层级**
+
+用 -t 把设备按端口和集线器的实际连接关系画成树。
+
+```bash
+lsusb -t
+```
+
+输出：
+
+```
+/:  Bus 01.Port 1: Dev 1, Class=root_hub, Driver=xhci_hcd/16p, 480M
+    |__ Port 3: Dev 2, If 0, Class=Wireless, Driver=btusb, 12M
+    |__ Port 5: Dev 4, If 0, Class=Vendor Specific Class, Driver=r8152, 480M
+/:  Bus 02.Port 1: Dev 1, Class=root_hub, Driver=xhci_hcd/10p, 5000M
+    |__ Port 4: Dev 2, If 0, Class=Mass Storage, Driver=usb-storage, 5000M
+/:  Bus 03.Port 1: Dev 1, Class=root_hub, Driver=ehci-pci/2p, 480M
+    |__ Port 2: Dev 2, If 0, Class=Human Interface Device, Driver=usbhid, 12M
+        |__ Port 1: Dev 3, If 0, Class=Human Interface Device, Driver=usbhid, 12M
+```
+
+每行开头的斜杠表示 USB 总线的根。Bus 01 后面的 Port 1 和 Dev 1 是根集线器所在的端口和设备编号，Class=root_hub 说明这是根集线器，Driver=xhci_hcd/16p 表示由可扩展主机控制器驱动管理且有 16 个端口，末尾的 480M 是这条总线的速率。带竖线和下划线的行是接在下一层的设备，Port 3 说明它插在根集线器的第 3 个端口上，Class=Wireless 是设备类别，Driver=btusb 是内核驱动，12M 是设备实际协商到的速率。最后一条总线上出现了再下一层的缩进，说明那里接了一个外部集线器，集线器后面又连着另一个设备。这棵树在排查设备到底接在哪个端口、速率是否达标时非常直观。
+
+**查看设备的详细描述符**
+
+用 -v 加上 -s 限定设备，展开完整的描述符信息。
+
+```bash
+lsusb -v -s 001:002
+```
+
+输出（节选）：
+
+```
+Bus 001 Device 002: ID 1d6b:0003 Linux Foundation 3.0 root hub
+Device Descriptor:
+  bLength                18
+  bDescriptorType         1
+  bcdUSB               3.00
+  bDeviceClass            9 Hub
+  bDeviceSubClass         0
+  bDeviceProtocol         3
+  bMaxPacketSize0         9
+  idVendor           0x1d6b Linux Foundation
+  idProduct          0x0003 3.0 root hub
+  bcdDevice            5.15
+  iManufacturer           3 Linux 5.15.0-88-generic xhci-hcd
+  iProduct                2 xHCI Host Controller
+  iSerial                 1 0000:00:14.0
+  bNumConfigurations      1
+  Configuration Descriptor:
+    bLength                 9
+    bDescriptorType         2
+    wTotalLength       0x0019
+    bNumInterfaces          1
+    bConfigurationValue     1
+    bmAttributes         0xe0
+      Self Powered
+      Remote Wakeup
+    MaxPower                0mA
+    Interface Descriptor:
+      bLength                 9
+      bDescriptorType         4
+      bInterfaceNumber        0
+      bInterfaceClass         9 Hub
+      bInterfaceProtocol      1 Full speed (or root) hub
+      bNumEndpoints           1
+      Endpoint Descriptor:
+        bLength                 7
+        bDescriptorType         5
+        bEndpointAddress     0x81  EP 1 IN
+        bmAttributes            3
+          Transfer Type            Interrupt
+        wMaxPacketSize     0x0004  1x 4 bytes
+        bInterval              12
+```
+
+重点看几项。bcdUSB 为 3.00，说明这个设备遵循 USB 3.0 规范。bDeviceClass 为 9 表示设备类别是集线器。idVendor 和 idProduct 与默认输出里的 ID 一致，分别是 1d6b 和 0003。iManufacturer、iProduct 和 iSerial 是从设备读取的字符串，这里显示内核版本、主机控制器名称和它的 PCI 地址。bNumConfigurations 说明设备提供一种配置。配置描述符里列出接口数量和供电属性，Self Powered 表示设备自供电。接口描述符的 bInterfaceClass 仍为 9，端点描述符中的 bEndpointAddress 为 0x81 表示这是编号为 1 的输入端点，传输类型是中断传输，主机靠它感知集线器端口上的插拔变化。
+
+**按总线和设备编号筛选**
+
+用 -s 只看某条总线上的某个设备。
+
+```bash
+lsusb -s 002:002
+```
+
+输出：
+
+```
+Bus 002 Device 002: ID 0781:5581 SanDisk Corp. Ultra
+```
+
+这里给的总线号 002 和设备号 2 都是十进制，与输出中显示的数字直接对应。若写成 -s 002:，就会列出 2 号总线上的全部设备，包括那条总线的根集线器。若省略总线号只写 -s :2，则列出各条总线上编号为 2 的设备。
+
+**按厂商与产品编号筛选**
+
+用 -d 加十六进制编号查找指定的设备型号。
+
+```bash
+lsusb -d 046d:c52b
+```
+
+输出：
+
+```
+Bus 003 Device 002: ID 046d:c52b Logitech, Inc. Unifying Receiver
+```
+
+046d 是罗技的厂商编号，c52b 是这款无线接收器的产品编号。这两个编号来自设备本身，不会因为换插到别的 USB 端口而改变，所以适合写进脚本做精确匹配。只用厂商编号时写 -d 046d: 即可列出该厂商的全部设备。
+
+**查看某条总线上的全部设备**
+
+只给出总线号，观察一条特定总线的设备构成。
+
+```bash
+lsusb -s 001:
+```
+
+输出：
+
+```
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 001 Device 002: ID 1d6b:0003 Linux Foundation 3.0 root hub
+Bus 001 Device 003: ID 8087:0026 Intel Corp. AX201 Bluetooth
+Bus 001 Device 004: ID 0bda:b009 Realtek Semiconductor Corp. 802.11ac NIC
+```
+
+同一条总线上既有 2.0 也有 3.0 的根集线器，这是因为现代主机控制器会为不同速率规范分别呈现一条逻辑总线。蓝牙适配器和无线网卡虽然是两个独立设备，却可能共用同一个无线芯片组，这在笔记本电脑上很常见。
+
+**查看树形结构的详细信息**
+
+把 -t 和 -v 叠加，让树里带上更详细的设备描述。
+
+```bash
+lsusb -tv
+```
+
+输出（节选）：
+
+```
+/:  Bus 01.Port 1: Dev 1, Class=root_hub, Driver=xhci_hcd/16p, 480M
+    ID 1d6b:0002 Linux Foundation 2.0 root hub
+    |__ Port 3: Dev 2, If 0, Class=Wireless, Driver=btusb, 12M
+        ID 8087:0026 Intel Corp. AX201 Bluetooth
+    |__ Port 5: Dev 4, If 0, Class=Vendor Specific Class, Driver=r8152, 480M
+        ID 0bda:b009 Realtek Semiconductor Corp. 802.11ac NIC
+```
+
+相比只用 -t，每个设备下面多了一行 ID 与名称，这样既保留了连接层级，又能直接看到设备的具体型号。再多加一个 -v 会展开每个设备的完整描述符，输出量很大，一般只在深入分析设备问题时使用。
+
+**从指定设备文件读取信息**
+
+用 -D 直接读取某个设备的节点文件而不扫描全部总线。
+
+```bash
+lsusb -D /dev/bus/usb/002/002
+```
+
+输出（节选）：
+
+```
+Device: ID 0781:5581 SanDisk Corp. Ultra
+Device Descriptor:
+  bLength                18
+  bDescriptorType         1
+  bcdUSB               2.10
+  bDeviceClass            0
+  bDeviceSubClass         0
+  bDeviceProtocol         0
+  bMaxPacketSize0        64
+  idVendor           0x0781 SanDisk Corp.
+  idProduct          0x5581 Ultra
+  bcdDevice            1.00
+  iManufacturer           1 SanDisk
+  iProduct                2 Ultra
+  iSerial                 3 4C530001120714115271
+  bNumConfigurations      1
+```
+
+路径中间的 002 是总线号，末尾的 002 是设备号，与默认输出中的 Bus 002 Device 002 对应。这种方式绕过了目录扫描，直接针对一个设备节点工作，在设备节点因权限受限而无法被常规扫描读取时很有用，不过读取完整描述符通常需要特权。bcdUSB 为 2.10 说明这个闪存盘遵循 USB 2.0 规范，iSerial 是它的序列号。
+
+**结合 grep 快速定位设备**
+
+把默认输出交给 grep 过滤，用厂商或类别关键字找到关心的设备。
+
+```bash
+lsusb | grep -i "storage\\|SanDisk"
+```
+
+输出：
+
+```
+Bus 002 Device 002: ID 0781:5581 SanDisk Corp. Ultra
+```
+
+输出里只有闪存盘这一行。也可以用 grep 匹配厂商编号或产品编号来做更精确的过滤，例如 grep 0781: 同样能找到它。这种写法适合在脚本里快速判断某个设备是否已经接入。''',
   ),
   LinuxCommand(
     name: 'printenv',
     category: CategoryId.system,
-    function: '打印环境变量的值',
-    basicUsage:
-        'printenv 打印环境变量。不带参数时和 env 类似地列出所有变量；带上变量名则只打印该变量的值，例如 printenv HOME 输出 /home/user。它和 env 的区别在于功能更聚焦：只读不写，纯粹用于查看。在脚本里取变量值、调试环境配置时，printenv PATH 是最清晰的表达。注意它只显示环境变量，不含 shell 自定义变量（那些要用 echo \$VAR 或 set 查看）。',
-    options: [
-      CommandOption('（无常用选项）', 'printenv 变量名 打印指定变量值'),
-    ],
-    examples: [
-      CommandExample('printenv', '列出所有环境变量'),
-      CommandExample('printenv HOME', '查看 HOME 变量'),
-      CommandExample('printenv PATH', '查看 PATH 变量'),
-    ],
+    function: '打印指定的环境变量值',
+    basicUsage: '''```bash
+printenv [选项] [变量名...]
+```
+
+printenv 专门用来读取环境变量的值。它最典型的用法是后面跟一个变量名，此时只打印那个变量的值，不带变量名、不带等号，也没有任何多余文字。比如 printenv HOME 的输出就是一行家目录路径，可以直接交给变量替换或者管道，不必再费事从完整的环境列表里筛选出想要的那一列。
+
+不带任何参数直接运行时，它把全部环境变量打印出来，格式为每行 NAME=value。这时它和直接列出环境的效果相近，同样适合用来查看一个程序将继承到哪些配置。但如果你的目的只是取某一个值，明确写出变量名显然更直接，输出也更干净。
+
+一次给出多个变量名时，它按参数出现的顺序逐行打印对应的值。某个名字在环境里不存在时，printenv 对这个名字不输出任何内容，并且把退出状态设为非零。利用退出状态可以在脚本里判断一个变量到底有没有被设置，例如用 printenv NAME 后紧跟条件判断，就能区分"已设置但为空"和"根本没设置"这类细微差别。
+
+它和 env 有明显的分工。env 既能列出环境，也擅长在临时调整过的环境里运行程序，可以设置、移除变量或切换目录；printenv 则专注于"取值"这件事，不支持在运行命令时改环境。所以想启动一条带自定义配置的命令时用 env，想安静地拿到某个变量的值时用 printenv，两者搭配起来各司其职。
+
+输出默认用换行结束每一行。如果变量的值可能包含换行或其他特殊字符，可以用 -0 让输出以空字符分隔，这样后续工具就能安全地区分每一项的边界。脚本里经常把 printenv 的结果用命令替换保存进变量，因为输出纯粹，不含干扰信息，用起来格外省心。''',
+    options: '''- `-0`, `--null`：用空字符而不是换行来结束每一条输出。环境变量的值有可能包含换行、制表符等字符，使用空字符分隔能保证每项之间界限分明，便于交给 xargs -0 这类工具安全处理。
+
+- `--help`：显示帮助信息并退出，列出用法格式和可用选项。
+
+- `--version`：显示版本信息并退出，包括程序名称和所属 coreutils 的版本号。''',
+    examples: '''**打印全部环境变量**
+
+不带参数时列出完整的环境列表，下面解释几行典型输出。
+
+```bash
+printenv
+```
+
+输出（节选，因环境而异）：
+
+```
+SHELL=/bin/bash
+PWD=/home/user
+LOGNAME=user
+HOME=/home/user
+LANG=en_US.UTF-8
+PATH=/usr/local/bin:/usr/bin:/bin
+USER=user
+```
+
+每行都是 NAME=value 形式，等号左边是变量名，右边是值。HOME 指向家目录，PATH 是程序搜索路径，LANG 决定语言和排序规则，USER 是当前用户名。
+
+**只打印一个变量的值**
+
+写出变量名时，只输出它的值，这是最常用的形式。
+
+```bash
+printenv HOME
+```
+
+输出：
+
+```
+/home/user
+```
+
+只有一行路径，没有 HOME= 这样的前缀。正因为输出如此纯粹，它特别适合直接嵌入命令替换。
+
+**按顺序打印多个变量的值**
+
+一次给出多个变量名，输出顺序和参数顺序一致。
+
+```bash
+printenv USER LOGNAME HOME
+```
+
+输出：
+
+```
+user
+user
+/home/user
+```
+
+第一行对应 USER，第二行对应 LOGNAME，第三行对应 HOME。每个变量各占一行，顺序与命令行上写出的顺序严格对应。
+
+**打印内容较长的路径变量**
+
+像 PATH 这样由多段组成的变量也能完整取到。
+
+```bash
+printenv PATH
+```
+
+输出：
+
+```
+/usr/local/bin:/usr/bin:/bin:/usr/local/sbin:/usr/sbin:/sbin
+```
+
+各段之间用冒号分隔，按顺序决定了系统查找可执行程序时的搜索次序。
+
+**变量不存在时没有输出**
+
+指定的变量不存在时，屏幕上看不到任何内容，但退出状态会变成非零。
+
+```bash
+printenv NO_SUCH_VARIABLE
+echo "退出码=\$?"
+```
+
+输出：
+
+```
+退出码=1
+```
+
+printenv 那一行没有产生任何输出，随后打印的退出码 1 说明变量没有被找到。脚本里据此可以判断某个配置项是否缺失。
+
+**在脚本中读取变量的值**
+
+用命令替换把值保存下来，是脚本里最常见的搭配。
+
+```bash
+export DB_HOST=192.168.1.50
+db_host=\$(printenv DB_HOST)
+echo "数据库主机：\$db_host"
+```
+
+输出：
+
+```
+数据库主机：192.168.1.50
+```
+
+\$(printenv DB_HOST) 先执行并得到值，再替换进 echo 的参数。由于 printenv 只输出值本身，变量 db_host 拿到的就是干净的地址。
+
+**判断变量是否已经设置**
+
+借助退出状态和逻辑运算，可以在一行里完成判断。
+
+```bash
+printenv HOME >/dev/null && echo "HOME 已设置" || echo "HOME 未设置"
+```
+
+输出：
+
+```
+HOME 已设置
+```
+
+>/dev/null 把正常输出丢弃，只关心退出状态。找到变量时状态为零，执行前一个分支；找不到时状态非零，执行后一个分支。
+
+**用空字符分隔输出供脚本处理**
+
+用 -0 让每项以空字符结尾，再交给其他工具处理。
+
+```bash
+printenv -0 USER HOME | xargs -0 -n1 echo "取到："
+```
+
+输出：
+
+```
+取到：user
+取到：/home/user
+```
+
+xargs -0 按空字符切分输入，-n1 让每次只取一项交给 echo。即使用户名或路径里含有空格也不会被拆错。
+
+**把取到的值作为其他命令的参数**
+
+printenv 的输出可以直接参与命令替换，串起两步操作。
+
+```bash
+echo "当前家目录下的文件："
+ls "\$(printenv HOME)" | head -n 3
+```
+
+输出：
+
+```
+当前家目录下的文件：
+Desktop
+Documents
+Downloads
+```
+
+先取到 HOME 的值，再作为 ls 的参数列出其中的内容。用双引号包住命令替换可以正确处理路径中的空格。
+
+**对照 env 与 printenv 的分工**
+
+两条命令一个擅长运行程序、一个擅长取值，放在一起看差别很清楚。
+
+```bash
+echo "printenv 取值：\$(printenv HOME)"
+echo "env 列表首行：\$(env | head -n 1)"
+```
+
+输出：
+
+```
+printenv 取值：/home/user
+env 列表首行：SHELL=/bin/bash
+```
+
+printenv 给出的是单独的值，env 给出的是带变量名的完整条目。想启动带自定义环境的命令时找 env，想安静地拿到某个值时找 printenv。
+
+**检查变量是否为空值**
+
+已设置但内容为空与根本没设置是两回事，可以结合起来区分。
+
+```bash
+export EMPTY_VAR=""
+if printenv EMPTY_VAR >/dev/null; then
+  echo "EMPTY_VAR 已设置，值为空"
+else
+  echo "EMPTY_VAR 未设置"
+fi
+```
+
+输出：
+
+```
+EMPTY_VAR 已设置，值为空
+```
+
+变量虽然取到的是空字符串，但 printenv 仍能找到这个名字并返回成功，因此走进第一个分支。这种区分在判断配置是否被显式清空时很有用。''',
+  ),
+  LinuxCommand(
+    name: 'timedatectl',
+    category: CategoryId.system,
+    function: '查看和配置系统的时间日期与时区相关设置',
+    basicUsage: '''```bash
+timedatectl [子命令] [选项]
+```
+
+timedatectl 用来查看和控制系统的时间相关设置。不带任何参数直接执行，相当于 status 子命令，它把当前的时间状态以键值对列表的形式打印出来，包括本地时间、协调世界时、硬件时钟时间、所处时区、系统时钟是否已同步、时间同步服务是否开启以及硬件时钟是否按本地时间保存。每一项独占一行，字段名对齐在左侧，值在右侧，读起来非常直观。
+
+要理解输出，先要分清几个时间概念。系统时钟是内核维护的软件时钟，系统运行时所有的时间读取都来自它。硬件时钟是主板上由电池供电的那块时钟，机器关机后仍继续走时，开机时系统通常读取它来初始化系统时钟。本地时间是把协调世界时按时区偏移换算后得到的时间，而协调世界时不带时区偏移。输出中的 RTC time 就是硬件时钟里保存的时间值，它按什么口径保存取决于最后一项设置。
+
+配置操作通过以 set 开头的子命令完成。set-time 设定系统日期时间，set-timezone 设定时区，set-ntp 开启或关闭自动同步，set-local-rtc 决定硬件时钟保存的是协调世界时还是本地时间。这些操作都会改变系统状态，因此需要 root 权限，普通用户只能查看。设定时区之后，本地时间会立即按新时区的偏移重新换算，而协调世界时不受影响。开启自动同步后，系统会定期向网络时间源校准，手动设定的时间可能被随后的一次同步覆盖。
+
+list-timezones 列出系统时区数据库中所有可用的时区名，数量很多，通常配合文本筛选工具查找需要的那一个。时区名采用区域加城市的形式，例如 Asia/Shanghai、America/New_York，选择时要选城市而不是笼统的区域。修改设置后再次执行 status 就能确认结果。整个命令面向的是操作系统层面的时间配置，读取时不需要额外权限，修改时才需要管理员身份。
+
+在脚本中取值时，status 的对齐文本并不便于解析，命令提供了以结构化方式输出单个属性的能力，可以按属性名取出纯粹的值，例如只取时区名或只取同步服务的状态，省去文本处理的麻烦。''',
+    options: '''- `status`：显示当前时间和日期的全部状态信息。这是默认子命令，输出包括本地时间、协调世界时、硬件时钟时间、时区、系统时钟同步状态、网络时间同步服务状态以及硬件时钟时制设置。
+
+- `set-time`：设置系统日期和时间，后面跟一个用引号包住的字符串，可以是完整的日期加时间，也可以只有日期或只有时间。此操作需要 root 权限，执行成功时不打印任何内容。
+
+- `set-timezone`：设置系统时区，后面跟时区数据库中的名字，例如 Asia/Shanghai。设置后本地时间会立即按新时区换算，需要 root 权限，执行成功时无输出。
+
+- `list-timezones`：列出所有可用的时区名称，每行一个。输出很长，实际使用时通常接文本筛选工具来查找目标时区。
+
+- `set-local-rtc`：设置硬件时钟的保存口径，参数用 0 或 1 表示。0 表示按协调世界时保存，这是推荐值；1 表示按本地时间保存，主要用于与某些不支持协调世界时硬件时钟的操作系统共处。需要 root 权限。
+
+- `set-ntp`：开启或关闭网络时间同步服务，参数为 true 或 false。开启后系统会自动向时间源校准，需要 root 权限，执行成功时无输出。
+
+- `--adjust-system-clock`：修改硬件时钟时制时，同时据此调整系统时钟。它是对相关设置行为的补充控制，一般不单独使用。
+
+- `show`：以属性列表的形式输出内部状态，每个属性一行，适合程序读取。配合属性名参数可以只取某一项的值，避免解析对齐文本。
+
+- `-p`：与 show 配合使用，指定要显示的属性名，例如 Timezone 或 NTP。
+
+- `--value`：与 show 和 -p 配合使用，只输出属性值本身而不带属性名，便于直接赋给脚本变量。
+
+- `-H`：操作指定的远程主机，后面跟用户名和主机名，需要目标机器支持远程调用。
+
+- `--no-pager`：把结果直接输出到终端，不经过分页器，便于在脚本中捕获。
+
+- `-h`：显示简短帮助信息并退出。''',
+    examples: '''**查看当前时间与时区状态**
+
+不带参数执行，得到完整的键值对列表，这是最常用的查看方式。
+
+```bash
+timedatectl
+```
+
+输出：
+
+```
+               Local time: Mon 2024-01-15 10:30:05 CST
+           Universal time: Mon 2024-01-15 02:30:05 UTC
+                 RTC time: Mon 2024-01-15 02:30:05
+                Time zone: Asia/Shanghai (CST, +0800)
+System clock synchronized: yes
+              NTP service: active
+          RTC in local TZ: no
+```
+
+逐行说明如下。Local time 是本地时间 Mon 2024-01-15 10:30:05 CST，由协调世界时按时区偏移换算而来。Universal time 是协调世界时 Mon 2024-01-15 02:30:05 UTC，不带时区偏移。RTC time 是硬件时钟里的时间 Mon 2024-01-15 02:30:05，这里与协调世界时一致，因为硬件时钟按协调世界时保存。Time zone 是所处时区 Asia/Shanghai，括号里的 CST 是时区缩写，+0800 表示比协调世界时快八小时。System clock synchronized 为 yes，说明系统时钟已与可靠时间源同步。NTP service 为 active，说明网络时间同步服务正在运行。RTC in local TZ 为 no，说明硬件时钟按协调世界时而非本地时间保存，这是推荐设置。
+
+**查找可用时区**
+
+list-timezones 输出全部时区，配合筛选工具找出需要的名字。
+
+```bash
+timedatectl list-timezones | grep "^Asia/" | head -5
+```
+
+输出：
+
+```
+Asia/Almaty
+Asia/Amman
+Asia/Anadyr
+Asia/Aqtau
+Asia/Aqtobe
+```
+
+每一行是一个时区名，采用区域和城市组合的命名方式。这里先列出所有以 Asia/ 开头的时区，再取前五个，按字母顺序排列。查找具体城市时可以用更精确的筛选，例如 grep Shanghai 会找到 Asia/Shanghai。设置时区时要使用完整名字，不能只写区域部分。
+
+**设置系统时区**
+
+set-timezone 后面跟完整时区名，设置后本地时间立即按新时区换算。
+
+```bash
+sudo timedatectl set-timezone Asia/Shanghai
+timedatectl | grep "Time zone"
+```
+
+输出：
+
+```
+                Time zone: Asia/Shanghai (CST, +0800)
+```
+
+第一条命令把时区设为 Asia/Shanghai，执行成功时没有任何输出。第二条命令筛出时区那一行，确认已经设置为亚洲上海时区，缩写 CST，偏移 +0800。若把时区改成 America/New_York，这一行会变成相应的 EST 或 EDT 以及负的偏移量，而协调世界时那一行不会变化，变的只是本地时间的换算结果。
+
+**设置系统日期和时间**
+
+set-time 接受完整的日期时间字符串，需要 root 权限。
+
+```bash
+sudo timedatectl set-time "2024-01-15 10:30:05"
+timedatectl | grep "Local time"
+```
+
+输出：
+
+```
+               Local time: Mon 2024-01-15 10:30:05 CST
+```
+
+第一条命令执行成功时没有输出，这是正常的，说明系统时间已写入。第二条命令筛出本地时间一行，显示 Mon 2024-01-15 10:30:05 CST，与设定值一致。需要注意，如果网络时间同步服务处于开启状态，系统随后会自动校准，手动设定的时间可能被覆盖，因此手动设定前通常先关闭同步服务。普通用户执行第一条命令会收到需要认证或权限不足的提示。
+
+**只设置日期或只设置时间**
+
+set-time 也接受只含日期或只含时间的参数，未给出的部分保持不变。
+
+```bash
+sudo timedatectl set-time 2024-01-15
+sudo timedatectl set-time 10:30:05
+timedatectl | grep "Local time"
+```
+
+输出：
+
+```
+               Local time: Mon 2024-01-15 10:30:05 CST
+```
+
+第一条命令只改日期为 2024-01-15，第二条命令只改时间为 10:30:05，最后一行显示两者都已是设定值。两条命令执行成功时同样没有输出。这种方式适合只修正其中一个部分而不想动另一个的场景，例如发现日期错了但时间准确时，只传日期即可。
+
+**开启或关闭时间自动同步**
+
+set-ntp 用 true 和 false 控制网络时间同步服务的开关。
+
+```bash
+sudo timedatectl set-ntp false
+timedatectl | grep "NTP service"
+sudo timedatectl set-ntp true
+timedatectl | grep "NTP service"
+```
+
+输出：
+
+```
+              NTP service: inactive
+              NTP service: active
+```
+
+第一条命令关闭自动同步后，状态显示 inactive，表示服务已停止，此时手动设定的时间不会被覆盖。第三条命令重新开启后，状态变为 active，服务恢复运行，系统会周期性地向时间源校准。两处 set-ntp 命令本身执行成功时都没有输出。这个开关在做时间相关实验或需要冻结时间时非常有用。
+
+**设置硬件时钟的时制**
+
+set-local-rtc 决定硬件时钟按协调世界时还是本地时间保存。
+
+```bash
+sudo timedatectl set-local-rtc 1
+timedatectl | grep "RTC in local TZ"
+sudo timedatectl set-local-rtc 0
+timedatectl | grep "RTC in local TZ"
+```
+
+输出：
+
+```
+          RTC in local TZ: yes
+          RTC in local TZ: no
+```
+
+第一条命令用参数 1 把硬件时钟设为按本地时间保存，状态行显示 yes。第三条命令用参数 0 改回按协调世界时保存，状态行显示 no，这也是推荐值，因为协调世界时不受夏令时切换影响，能避免时间跳变。两条设置命令执行成功时都没有输出。只有在需要与不支持协调世界时硬件时钟的其他系统共处时，才考虑把它设成 yes。
+
+**在脚本中读取单个属性**
+
+show 配合属性名和值参数，可以只取出纯值供脚本使用。
+
+```bash
+timedatectl show -p Timezone --value
+timedatectl show -p NTP --value
+```
+
+输出：
+
+```
+Asia/Shanghai
+yes
+```
+
+第一行是 Timezone 属性的值，即 Asia/Shanghai，不带属性名和括号说明。第二行是 NTP 属性的值 yes，表示自动同步处于开启状态。与解析 status 的对齐文本相比，这种方式返回的结果干净，直接赋值给变量即可，例如 TZ_NAME=\$(timedatectl show -p Timezone --value)，适合写在自动化脚本里做条件判断。''',
+  ),
+  LinuxCommand(
+    name: 'uname',
+    category: CategoryId.system,
+    function: '显示系统内核名称主机名发行版本构建版本机器硬件平台和操作系统等标识信息',
+    basicUsage: '''```bash
+uname [选项]
+```
+
+uname 用来回答一个最简单的问题：我现在运行的是什么系统。它把内核和硬件层面的若干标识一项项打印出来，包括内核的名称、所在主机的名称、内核的发行版本号、内核的构建版本号、机器硬件架构、处理器类型、硬件平台以及操作系统名称。这些信息都来自内核提供的一组固定数据，因此读取速度很快，也不需要特殊权限，任何用户都能随时执行。
+
+如果不带任何选项直接输入 uname，它只打印一项内容，也就是内核名称，在 Linux 系统上结果就是 Linux。这相当于隐式地使用了 -s 选项。大多数时候我们关心的是更具体的信息，于是通过选项来指定要看哪些字段。每个选项对应一个字段，输出顺序由命令内部固定，和你在命令行上书写选项的先后无关。例如写 uname -mr 和写 uname -rm 得到的都是先发行版本后硬件架构，因为命令会按既定顺序排列各项。
+
+-a 选项是最常用的一个，它一次性把所有能拿到的信息按固定顺序排成一行输出，字段之间用空格分隔。这个顺序依次是内核名称、主机名、内核发行版本、内核构建版本、机器硬件架构、处理器类型、硬件平台、操作系统名称。需要注意的是，处理器类型和硬件平台这两项在很多平台上无法探测，此时 -a 会把它们整个省略掉，而不是显示一个占位词，这就是为什么常见的 -a 输出往往只有六项而不是八项。
+
+各项信息在排查问题时各有用途。内核发行版本用来确认当前跑的是哪个版本的内核，判断某个驱动或补丁是否已经生效；内核构建版本包含编译时间和编译者信息，可以进一步确认内核的具体构建；机器硬件架构用来区分是 64 位还是 32 位、是 x86 还是 ARM，从而决定该安装哪个架构的软件包；主机名则和网络中的节点标识一致。把所需字段单独取出来，非常适合用在脚本里做条件判断，例如根据架构选择不同的安装分支。
+
+使用时要留意几个细节。主机名一项来自内核记录的网络节点名，改动主机名后是否需要重启才能在这里同步，取决于改动的方式。处理器类型与硬件平台属于不可移植的字段，不同系统实现差异较大，有的返回具体型号，有的返回 unknown，还有的直接省略，因此写跨平台脚本时不宜依赖它们。另外 uname 只描述内核和硬件本身，并不告诉你发行版是 Ubuntu 还是 CentOS，想知道发行版信息需要查看系统里的发行版描述文件。''',
+    options: '''- `-a`：显示全部信息，相当于同时使用 -s -n -r -v -m -p -i -o。输出按内核名称、主机名、内核发行版本、内核构建版本、机器硬件架构、处理器类型、硬件平台、操作系统名称的固定顺序排成一行，其中探测不到的处理器类型和硬件平台会被省略。
+
+- `-s`：显示内核名称，也就是内核本身的名字。不带选项时 uname 默认等价于这个选项，在 Linux 上输出 Linux。
+
+- `-n`：显示网络节点主机名，即这台机器在网络中的标识名称，通常与 hostname 命令不加参数时的输出相同。
+
+- `-r`：显示内核发行版本，包含主版本号、次版本号、修订号以及发行方附加的标签，例如 5.15.0-88-generic，是判断内核版本最直接的字段。
+
+- `-v`：显示内核构建版本，包含编译时的编号、编译者、编译时间以及 SMP 等特性标记，用于区分同一个发行版本下的不同构建。
+
+- `-m`：显示机器硬件架构名称，例如 x86_64、aarch64、i686，用来判断系统的指令集架构和位数。
+
+- `-p`：显示处理器类型，例如 x86_64。这一项属于不可移植信息，部分系统无法探测时会输出 unknown 或在组合输出中被省略。
+
+- `-i`：显示硬件平台名称，例如 x86_64。和 -p 一样属于不可移植字段，实际返回值取决于系统实现，未知时常被省略。
+
+- `-o`：显示操作系统名称，在 Linux 系统上通常是 GNU/Linux，表示用户空间与内核组合而成的系统。
+
+- `-A` / `--all-labeled`：与 -a 一样显示全部信息，但改成纵向排列的键值对格式，每个字段前面标注名称，便于脚本解析或人工阅读。
+
+- `--help`：显示命令的帮助信息并退出，帮助里会列出所有可用选项及其含义。
+
+- `--version`：显示命令自身的版本信息并退出，注意这里显示的是 uname 工具的版本，而不是系统内核版本。''',
+    examples: '''**一次性显示全部系统信息**
+
+用 -a 得到最完整的一行概览，适合快速了解机器的内核与架构情况。
+
+```bash
+uname -a
+```
+
+输出：
+
+```
+Linux server01 5.15.0-88-generic #88-Ubuntu SMP x86_64 GNU/Linux
+```
+
+这一行从左到右依次是六个字段，逐项说明如下。Linux 是内核名称，来自 -s。server01 是主机名，来自 -n。5.15.0-88-generic 是内核发行版本，来自 -r，其中 5.15.0 是内核主版本，88 是发行方修订号，generic 表示通用内核变体。#88-Ubuntu SMP 是内核构建版本，来自 -v，例子中做了缩写，实际会跟更长的编译时间信息，SMP 表示内核支持对称多处理。x86_64 是机器硬件架构，来自 -m，说明这是 64 位 x86 系统。GNU/Linux 是操作系统名称，来自 -o。这里没有出现处理器类型和硬件平台，是因为该架构下探测结果为未知，被 -a 自动省略了。
+
+**把全部信息纵向展开成带标签的列表**
+
+用 -A 得到同样内容的纵向版本，每个字段前面标出名称，一眼就能对上号，脚本处理时也更容易提取。
+
+```bash
+uname -A
+```
+
+输出：
+
+```
+Kernel name:            Linux
+Node name:              server01
+Kernel release:         5.15.0-88-generic
+Kernel version:         #88-Ubuntu SMP Thu Oct 12 08:03:55 UTC 2023
+Machine type:           x86_64
+Processor type:         x86_64
+Hardware platform:      x86_64
+Operating system:       GNU/Linux
+```
+
+Kernel name 对应 -s，Node name 对应 -n，Kernel release 对应 -r，Kernel version 对应 -v，Machine type 对应 -m，Processor type 对应 -p，Hardware platform 对应 -i，Operating system 对应 -o。与 -a 的一行式不同，这里的字段顺序固定且带有标签，字段内容中含空格也不会导致后续字段错位。
+
+**只显示内核名称**
+
+直接执行 uname 或显式加 -s，结果相同，都是打印内核名称。
+
+```bash
+uname
+uname -s
+```
+
+输出：
+
+```
+Linux
+Linux
+```
+
+两行分别对应两条命令，内容都是 Linux。这个字段常用于脚本开头的系统类型判断。
+
+**显示主机名**
+
+用 -n 取出网络节点名，方便在脚本里把主机名写进日志或报告。
+
+```bash
+uname -n
+```
+
+输出：
+
+```
+server01
+```
+
+结果与 hostname 命令不加参数时一致，都是 server01。
+
+**只查看内核发行版本**
+
+-r 单独给出版本号，这是确认内核是否升级成功最常用的字段。
+
+```bash
+uname -r
+```
+
+输出：
+
+```
+5.15.0-88-generic
+```
+
+版本号中的 5.15.0 是上游内核版本，88 是 Ubuntu 发行方的修订编号，generic 表明这是面向通用硬件的内核构建。
+
+**查看内核构建版本**
+
+-v 显示的是编译层面的信息，比 -r 更细节。
+
+```bash
+uname -v
+```
+
+输出：
+
+```
+#88-Ubuntu SMP Tue Feb 14 13:59:45 UTC 2023
+```
+
+开头的 #88 是本次内核的构建序号，Ubuntu 是发行方标识，SMP 表示支持对称多处理，后面的日期时间是内核被编译的时刻，UTC 表明采用协调世界时。同一发行版本的内核如果重新构建，这个字段会变化。
+
+**查看机器硬件架构**
+
+-m 告诉你系统是 32 位还是 64 位、属于哪种指令集。
+
+```bash
+uname -m
+```
+
+输出：
+
+```
+x86_64
+```
+
+x86_64 表示 64 位 x86 架构。若看到 aarch64 则是 64 位 ARM 架构，i686 则是 32 位 x86 架构。这个字段常用来决定下载哪个架构的安装包。
+
+**查看处理器类型与硬件平台**
+
+-p 和 -i 分别给出处理器类型和硬件平台，在 x86_64 机器上通常都显示 x86_64。
+
+```bash
+uname -p
+uname -i
+```
+
+输出：
+
+```
+x86_64
+x86_64
+```
+
+第一行来自 -p，表示处理器类型，第二行来自 -i，表示硬件平台。这两个字段属于不可移植信息，在某些机器上可能显示为 unknown，因此不要把它们当作判断架构的唯一依据，判断架构优先用 -m。
+
+**查看操作系统名称**
+
+-o 给出的是用户空间与内核组合后的系统名称。
+
+```bash
+uname -o
+```
+
+输出：
+
+```
+GNU/Linux
+```
+
+这里显示 GNU/Linux 而不是 Linux，是因为系统除了 Linux 内核还包含 GNU 项目提供的用户空间工具。这与 -s 输出的内核名称是两个不同概念。
+
+**按需组合多个字段**
+
+多个选项可以写在一起，命令会按固定顺序输出，而不是按你书写的顺序。
+
+```bash
+uname -sr
+uname -rm
+```
+
+输出：
+
+```
+Linux 5.15.0-88-generic
+5.15.0-88-generic x86_64
+```
+
+第一条命令要的是内核名称和发行版本，输出为 Linux 后跟版本号。第二条命令虽然把 -m 写在 -r 前面，输出依然是版本号在前、架构在后，说明字段顺序由命令决定，不受选项书写顺序影响。
+
+**在脚本中根据架构做判断**
+
+把 -m 的结果存进变量，就能让脚本针对不同架构走不同分支。
+
+```bash
+arch=\$(uname -m)
+if [ "\$arch" = "x86_64" ]; then
+  echo "当前是 64 位 x86 系统"
+else
+  echo "当前架构是 \$arch"
+fi
+```
+
+输出：
+
+```
+当前是 64 位 x86 系统
+```
+
+脚本先用 uname -m 取得架构并赋值给变量 arch，再用条件判断比较其值。因为本机架构是 x86_64，条件成立，于是打印 64 位 x86 系统的提示。这种写法在自动化安装和部署脚本中很常见。
+
+**查看命令帮助与版本**
+
+--help 列出所有选项，--version 显示工具自身的版本，二者都和内核无关。
+
+```bash
+uname --version
+```
+
+输出：
+
+```
+uname (GNU coreutils) 8.32
+Copyright (C) 2020 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by David MacKenzie.
+```
+
+第一行说明这是 GNU coreutils 工具集中的 uname，版本为 8.32。中间是版权与许可证声明，说明它是遵循 GPLv3 及更高版本的自由软件且没有任何担保。最后一行注明作者。这里显示的是工具版本，若想看内核版本应使用 -r。''',
+  ),
+  LinuxCommand(
+    name: 'uptime',
+    category: CategoryId.system,
+    function: '显示系统已经运行的时长当前登录用户数和系统的平均负载',
+    basicUsage: '''```bash
+uptime [-p | -s | -r | -c] [-V]
+```
+
+uptime 用一行文字把几件事一次说完：现在是什么时间、系统已经连续跑了多久、当前有几个用户登录，以及过去一段时间的平均负载。它的输出短小精悍，瞄一眼就能对机器的状态有个大概了解，也常被脚本拿去取运行时长。因为只打印一行，它特别适合放在登录脚本、监控页面或者命令行提示符里，让人随时看到机器已经稳定工作了多久。
+
+行首给出的是当前时间，也就是系统本地时钟显示的时刻。紧跟在 up 后面的是运行时长，它的格式会随时长变化：刚开机不久时用分和秒表示，写成 分:秒；跑得久一点变成 小时:分:秒；再久一些就会在前面带上天数。接着是登录用户数，同一个人如果开了多个终端窗口或多个会话，会被算成多个用户。最后 load average 后面跟着三个数字，依次对应过去 1 分钟、5 分钟和 15 分钟的平均负载，这是整行里信息量最大、也最需要解释的部分。
+
+平均负载统计的是处于可运行或不可中断状态的进程数。可运行指的是进程要么正在占用 CPU，要么已经准备好、正排队等着用 CPU；不可中断通常是指进程在等磁盘这类 I/O 操作完成，比如读写文件卡住了。这个数值没有按 CPU 核心数做过归一化，因此 1.00 在单核机器上意味着 CPU 一直满载，而在四核机器上只相当于用了大约四分之一的能力。判断负载高不高之前，得先弄清机器到底有几个核心。三个数字按时间从近到远排列，放在一起还能看出趋势：第一个明显高于第三个，说明负载正在上升；反过来则说明负载正在回落。还要留意负载并不等于 CPU 使用率，等待磁盘 I/O 的进程同样会把它抬高，所以磁盘变慢也会让负载数字变大。
+
+选项可以改变显示的侧重点。想让运行时长读起来更自然，用 -p，它会说成几小时几分这样的话，而不是冷冰冰的 时:分:秒。想知道系统究竟是哪一天、哪一刻启动的，用 -s，它直接给出年月日时分秒。想把当前时间和运行时长都写成以秒为单位的纯数字、方便脚本拿去做算术，可以用 -r。在容器环境里，加上 -c 让命令报告容器自身的运行时长，而不是宿主机的运行时长。''',
+    options: '''- `-p, --pretty`：用更接近口语的格式显示运行时长，例如把 1:32 显示为 1 hour, 32 minutes
+
+- `-s, --since`：只输出系统的启动时刻，格式为 年-月-日 时:分:秒，例如 2024-01-15 08:58:00
+
+- `-r, --raw`：以原始格式输出各项数值，当前时间和运行时长都以秒表示，便于程序解析和计算
+
+- `-c, --container`：显示当前容器的运行时长，而不是宿主机的运行时长，需要在容器环境中使用
+
+- `-V, --version`：显示版本信息后退出
+
+- `-h, --help`：显示帮助信息后退出''',
+    examples: '''**查看系统运行时间和平均负载**
+
+不带任何选项执行，这是最典型的用法，一行就能看清系统的基本状态。
+
+```bash
+uptime
+```
+
+输出：
+
+```
+ 10:30:05 up  1:32,  1 user,  load average: 0.52, 0.58, 0.59
+```
+
+逐个字段来看。行首的 10:30:05 是当前系统时间，也就是此刻本地时钟显示的时刻。up 后面的 1:32 是系统已经连续运行的时长，这里采用的是 小时:分钟 的格式，表示已经跑了 1 小时 32 分钟。接着的 1 user 表示当前有 1 个用户登录在系统上。最后的 load average 后面有三个数：0.52 是过去 1 分钟的平均负载，0.58 是过去 5 分钟的平均负载，0.59 是过去 15 分钟的平均负载。
+
+这三个负载值都远小于 1，即使机器只有一颗核心，也说明 CPU 在大部分时间里是空闲的，系统相当轻松。三个数字非常接近，说明最近一段时间负载很平稳，没有突然变忙或变闲。如果这是一台双核或四核机器，那 0.52 的负载更是只占了一小部分处理能力，运行起来会很流畅。
+
+**以易读格式显示运行时长**
+
+-p 把运行时长改写成带单位的自然语言，更适合直接展示给普通用户看。
+
+```bash
+uptime -p
+```
+
+输出：
+
+```
+up 1 hour, 32 minutes
+```
+
+这一行只保留运行时长，不再显示当前时间、用户数和负载。up 后面依次说清楚小时数和分钟数，1 hour, 32 minutes 表示系统已经运行了 1 小时 32 分钟，和默认输出里的 1:32 是同一件事。如果运行时间更长，这个格式还会把天也带上，例如 up 5 days, 2 hours, 17 minutes。
+
+**查看系统的启动时间**
+
+-s 让命令只回答一个问题：系统是什么时候启动的。
+
+```bash
+uptime -s
+```
+
+输出：
+
+```
+2024-01-15 08:58:00
+```
+
+输出按 年-月-日 时:分:秒 的格式给出启动时刻，表示系统在 2024 年 1 月 15 日上午 8 点 58 分 0 秒启动。拿这个时间和当前时间相减，就能算出系统一共运行了多久。和 -p 相比，-s 给的是一个确切的起点时间戳，更适合记录和比对。
+
+**有多个用户登录时的输出**
+
+当不止一个人登录时，用户数那一段会如实反映出来。
+
+```bash
+uptime
+```
+
+输出：
+
+```
+ 10:30:05 up  1:32,  3 users,  load average: 0.52, 0.58, 0.59
+```
+
+这里的 3 users 表示当前有 3 个登录会话。要注意它统计的是会话数而不是人头数，同一个用户开了两个终端窗口就会被算成两个。只要多于一个，单位就会从 user 变成 users，这也是输出里唯一会随数量变化的词。其余字段的含义和前面完全一致。
+
+**系统长期运行后的输出**
+
+机器连续运行很多天之后，运行时长前面会多出天数，格式也随之变化。
+
+```bash
+uptime
+```
+
+输出：
+
+```
+ 10:30:05 up 45 days,  2:17,  1 user,  load average: 0.52, 0.58, 0.59
+```
+
+up 后面的 45 days, 2:17 表示系统已经连续运行了 45 天 2 小时 17 分钟。运行时长的格式是渐进变化的：不足一天时只显示 小时:分钟，超过一天后就把天数写在最前面，再跟上 小时:分钟。长时间不关机的服务器经常能看到这种带天数的输出，它也是判断机器是否需要重启维护的一个参考。
+
+**负载偏高时的输出**
+
+当负载数字明显变大时，同样一行输出也能传达出系统繁忙的信号。
+
+```bash
+uptime
+```
+
+输出：
+
+```
+ 10:30:05 up  1:32,  1 user,  load average: 8.52, 7.58, 6.59
+```
+
+三个负载值变成 8.52、7.58 和 6.59，都远大于 1。以过去 1 分钟的 8.52 为例，它表示平均有 8.52 个进程处于可运行或不可中断状态。三个数字从 15 分钟的 6.59 一路升到 1 分钟的 8.52，说明负载还在持续上升，系统正变得越来越忙。这种时候就要结合核心数来判断严重程度了。
+
+**结合核心数判断负载是否过高**
+
+负载数字本身是绝对值，必须除以核心数才有意义，这里先看核心数再看负载。
+
+```bash
+nproc
+uptime
+```
+
+输出：
+
+```
+4
+ 10:30:05 up  1:32,  1 user,  load average: 8.52, 7.58, 6.59
+```
+
+第一行 4 是 nproc 报告的逻辑核心数，第二行是 uptime 的输出。把 1 分钟负载 8.52 除以 4 个核心，得到大约 2.1，意味着平均每个核心承担了超过两个任务，多出来的部分只能排队等待，系统已经明显超载。如果核心数是 16，那么 8.52 连一半都没到，反而是很轻松的状态。可见同一个负载数字在不同机器上含义完全不同，先确认核心数是正确解读负载的前提。
+
+**持续观察负载变化**
+
+配合 watch 可以每隔几秒自动刷新一次，像看实时监控一样观察负载走势。
+
+```bash
+watch -n 5 uptime
+```
+
+输出：
+
+```
+Every 5s: uptime                                  Mon Nov 23 10:30:05 2026
+
+ 10:30:05 up  1:32,  1 user,  load average: 0.52, 0.58, 0.59
+```
+
+第一行是 watch 自己加的状态栏，说明它每 5 秒刷新一次，右侧显示刷新时的日期和时间。下面是 uptime 每次刷新后的输出。盯着三个负载值的变化，就能看出系统是在变忙还是变闲：如果第一个数字持续走高而第三个还很低，说明压力是刚刚出现的。这种观察会一直持续，看完后按 Ctrl+C 退出即可。
+
+**提取运行时长供脚本使用**
+
+-p 的输出比较规整，可以用文本工具去掉开头，得到干净的时间描述。
+
+```bash
+uptime -p | cut -d\u0027 \u0027 -f2-
+```
+
+输出：
+
+```
+1 hour, 32 minutes
+```
+
+uptime -p 原本输出 up 1 hour, 32 minutes，通过管道交给 cut，以空格为分隔符丢掉第一个字段 up，剩下的就是 1 hour, 32 minutes。这样得到的字符串可以直接写进日志或提示信息里，而不需要再自己对 时:分:秒 做拆分。
+
+**查看命令版本**
+
+-V 只输出版本信息，用于确认当前环境里的 uptime 来自哪个版本。
+
+```bash
+uptime -V
+```
+
+输出：
+
+```
+uptime from procps-ng 4.0.2
+```
+
+这一行说明当前的 uptime 属于 procps-ng 工具集，版本号是 4.0.2。不同版本的选项可能略有差别，排查问题时先确认版本是个好习惯。''',
+  ),
+  LinuxCommand(
+    name: 'w',
+    category: CategoryId.system,
+    function: '显示当前登录用户及其正在执行的任务与负载',
+    basicUsage: '''```bash
+w [选项] [用户名]
+```
+
+w 在列出当前登录用户的同时，还告诉你每个人此刻正在做什么，以及整台机器忙不忙。它的输出分为上下两部分：上面一行是系统概要，下面是一张表，每一行对应一个登录会话。这种"谁在、在干什么、系统累不累"三合一的信息，使它成为登录一台陌生机器后最先敲的命令之一。
+
+概要行从左到右依次是当前时刻、系统已经连续运行的时间、当前登录的用户数量，以及三个平均负载数值。三个负载数值分别统计最近一分钟、五分钟和十五分钟的平均负载，越小表示系统越空闲。这里的负载指的是单位时间内处于可运行状态或不可中断等待状态的进程平均数，数值为 1 大致相当于一个处理器核心被占满，多核机器上要乘以核心数来解读。这一整行与单独查看系统运行时间时显示的那行内容来自同一处，所以两者看到的时间、用户数和负载完全一致，可以理解为同一份数据的两种查看入口。
+
+表格部分每一行代表一个会话，列很多但含义清晰。USER 是登录名，TTY 是终端，FROM 是来源地址，远程会话会显示主机或IP、本地会话通常留空，LOGIN 是登录的时刻，IDLE 是用户多久没有键盘操作，JCPU 是该终端上所有进程累计消耗的处理器时间，PCPU 是当前这个进程消耗的时间，WHAT 则是该进程对应的命令行。JCPU 和 PCPU 的区别值得记住：前者统计的是整个终端上所有任务花掉的处理器时间，后者只统计 WHAT 列里那一条命令本身花掉的时间。
+
+如果用户在终端上跑了后台任务，只要任务还在运行，它的时间也会计入 JCPU，而已经结束的旧后台任务不再计入。IDLE 一列如果用户正在敲命令会显示一个很短的时间，长时间没有任何操作就会累积成分钟甚至小时，据此可以判断某个会话是不是已经被人遗忘在那里。WHAT 列显示的是当前进程，因此你敲下 w 的那一刻，自己的这一行往往就显示 w 本身。
+
+它的选项不多但都很实用：-h 去掉标题行便于脚本解析，-s 切到短格式隐藏登录时间和两项处理器时间，-f 用来切换是否显示来源列，-o 采用旧式的空闲时间显示，-u 在计算处理器时间时忽略用户名以观察切换身份前后的差异。不带用户名时显示所有人的会话，在命令末尾写一个用户名则只看这个人的活动。''',
+    options: '''- `-h`, `--no-header`：不打印第一行概要和表头，只保留各个用户的数据行。把结果交给脚本处理时非常有用，免得去掉标题的额外步骤。
+
+- `-s`, `--short`：使用短格式，不再显示登录时间、JCPU 和 PCPU 三列。只想快速看看有谁在线、各自在跑什么时用，输出更窄更清爽。
+
+- `-f`, `--from`：切换是否打印来源主机列。不同发行版的默认设置可能不同，加上这个选项可以在"显示"与"不显示"之间翻转，按需取用。
+
+- `-o`, `--old-style`：采用旧式输出格式，空闲时间不足一分钟的位置留成空白，而不是显示具体的秒数。需要兼容老脚本的解析习惯时会用到。
+
+- `-u`, `--no-current`：在判断当前进程和计算处理器时间时忽略用户名。它常用来观察身份切换带来的差别：先执行一次 su，再分别运行 w 和 w -u，对比结果就能看出当前进程归属的变化。
+
+- `-i`, `--ip-addr`：来源列显示数字IP而不是主机名。在不依赖名称解析、需要直接拿到地址的场景里更准确，不过在部分平台上这个选项会被忽略。
+
+- `-p`, `--pids`：在 WHAT 列里附带显示进程编号。看到某个任务占用资源异常时，可以据此拿到编号去做进一步处理。
+
+- `-t`, `--terminal`：改用扫描终端设备文件的方式来定位用户会话，而不是读取会话记录。这种方式对图形终端里的多个窗口会分别计数，因此表头里的人数可能和常规方式不同。
+
+- `-c`, `--container`：概要行显示容器的运行时间而不是宿主机的运行时间。在容器环境里排查时更有意义。
+
+- `--help`：显示帮助信息并退出，列出所有可用选项的简要说明。
+
+- `--version`：显示版本信息并退出，包括程序名称与版本号。''',
+    examples: '''**查看登录用户与系统负载的完整信息**
+
+这是最常见的用法，输出包含概要行和详细表格，下面逐项解释。
+
+```bash
+w
+```
+
+输出：
+
+```
+ 10:30:05 up  1:32,  1 user,  load average: 0.52, 0.58, 0.59
+USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT
+user     pts/0    192.168.1.100   10:00    5.00s  0.15s  0.10s w
+```
+
+概要行里，10:30:05 是当前时刻，up 1:32 表示已运行一小时三十二分钟，1 user 表示当前一位用户登录，三个负载数值依次是最近一分钟、五分钟、十五分钟的平均负载。表格各列为：USER 是用户名 user，TTY 是伪终端 pts/0，FROM 是来源地址 192.168.1.100，LOGIN@ 是登录时间 10:00，IDLE 是空闲了约五秒，JCPU 是该终端所有进程累计占用处理器 0.15 秒，PCPU 是当前进程占用 0.10 秒，WHAT 显示正在执行的命令 w。
+
+**只查看数据行不带标题**
+
+用 -h 去掉概要行和表头，方便脚本读取。
+
+```bash
+w -h
+```
+
+输出：
+
+```
+user     pts/0    192.168.1.100   10:00    5.00s  0.15s  0.10s w
+```
+
+只剩用户的会话数据，每一行都是一条完整记录，可以直接交给其他工具按列切分。
+
+**使用短格式快速浏览**
+
+用 -s 隐藏登录时间和两项处理器时间，输出更简洁。
+
+```bash
+w -s
+```
+
+输出：
+
+```
+ 10:30:07 up  1:32,  1 user,  load average: 0.49, 0.57, 0.59
+USER     TTY      FROM             IDLE WHAT
+user     pts/0    192.168.1.100    5.00s w
+```
+
+表头只剩下 USER、TTY、FROM、IDLE、WHAT 五列，适合只关心"谁在、在干什么"的场合。
+
+**只查看指定用户的活动**
+
+在命令末尾写上用户名，就只显示这个人的会话。
+
+```bash
+w user
+```
+
+输出：
+
+```
+ 10:30:12 up  1:32,  1 user,  load average: 0.55, 0.58, 0.59
+USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT
+user     pts/0    192.168.1.100   10:00    1.00s  0.16s  0.11s w
+```
+
+概要行依然反映整台机器的状态，但表格里只保留 user 的这一行。
+
+**切换来源列的显示**
+
+用 -f 在显示与隐藏来源主机之间切换。
+
+```bash
+w -f
+```
+
+输出（原本不显示来源时）：
+
+```
+ 10:30:15 up  1:32,  1 user,  load average: 0.48, 0.56, 0.58
+USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT
+user     pts/0    192.168.1.100   10:00    8.00s  0.15s  0.10s w
+```
+
+再次执行 w -f 则会把 FROM 列隐藏，这个选项是个开关，按当前状态翻转。
+
+**来源列只显示IP地址**
+
+用 -i 让来源以数字地址出现，不做名称解析。
+
+```bash
+w -i
+```
+
+输出：
+
+```
+ 10:30:20 up  1:32,  1 user,  load average: 0.50, 0.57, 0.58
+USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT
+user     pts/0    192.168.1.100   10:00    3.00s  0.15s  0.10s w
+```
+
+这里的 192.168.1.100 本身就是地址，若原本记录的是主机名，加 -i 后就会换成对应的IP。
+
+**旧式空闲时间显示**
+
+用 -o 让不足一分钟的空闲时间显示为空白。
+
+```bash
+w -o
+```
+
+输出：
+
+```
+ 10:30:25 up  1:32,  1 user,  load average: 0.47, 0.55, 0.57
+USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT
+user     pts/0    192.168.1.100   10:00            0.15s  0.10s w
+```
+
+IDLE 这一列变成了空白，这是旧格式对短于一分钟空闲时间的表示方式，超过一分钟则仍会显示具体时长。
+
+**在做什么列的旁边显示进程号**
+
+用 -p 把进程编号带上，便于进一步追踪任务。
+
+```bash
+w -p
+```
+
+输出：
+
+```
+ 10:30:30 up  1:32,  1 user,  load average: 0.52, 0.57, 0.58
+USER     TTY      FROM             LOGIN@   IDLE   JCPU   PCPU WHAT
+user     pts/0    192.168.1.100   10:00    2.00s  0.15s  0.10s 1854 w
+```
+
+WHAT 列里数字 1854 是正在运行的 w 进程的编号，后面才是命令名。
+
+**对比概要行与系统运行时间命令**
+
+w 的第一行与查看运行时间的命令输出来自同一处，可以对照确认。
+
+```bash
+w | head -n 1
+uptime
+```
+
+输出：
+
+```
+ 10:30:35 up  1:32,  1 user,  load average: 0.53, 0.58, 0.59
+ 10:30:35 up  1:32,  1 user,  load average: 0.53, 0.58, 0.59
+```
+
+两行内容完全相同，说明概要行提供的正是当前时刻、运行时长、登录人数和三项平均负载这一组信息。
+
+**找出空闲很久的会话**
+
+直接观察 IDLE 列，配合排序可以快速定位长时间无操作的会话。
+
+```bash
+w -h | sort -k5 -r
+```
+
+输出（示例中只有一个会话）：
+
+```
+user     pts/0    192.168.1.100   10:00    5.00s  0.15s  0.10s w
+```
+
+按第五列也就是 IDLE 逆序排列后，空闲时间最长的会话排在最前面。若有多个会话，排在首行的就是最久没人操作的那个，便于决定是否提醒或清理。''',
+  ),
+  LinuxCommand(
+    name: 'who',
+    category: CategoryId.system,
+    function: '显示当前登录到系统上的用户与终端信息',
+    basicUsage: '''```bash
+who [选项] [文件 | 参数1 参数2]
+```
+
+who 回答的问题是"此刻有谁登录在这台机器上"。它读取系统维护的登录记录，把每一个当前有效的登录会话整理成一行，默认给出三列：用户名、所使用的终端、登录的时间。如果某个会话是从网络上连进来的，行尾还会用括号附上来源地址，这样你一眼就能看出谁在本地键盘前、谁是从远处通过网络安全外壳连上来的。
+
+终端这一列有几种常见形态。形如 tty1 的名字代表直接接在机器上的本地字符终端，通常需要人在物理控制台前登录；形如 pts/0 的名字代表伪终端，多半是远程连接或者图形界面里的终端模拟器创建的会话。来源地址只在远程会话里出现，本地终端登录的那一行不会有括号内容，这正是判断会话来自本地还是远程的线索。登录时间精确到分钟，格式为月日加时刻，年份在上下文清楚时通常省略。
+
+默认情况下 who 只显示最核心的三列，输出简洁明了。当你需要更多信息时，可以用选项逐项打开：-H 加上一行列标题，-u 补充每个会话的空闲时长和进程编号，-T 或 -w 标明该终端是否允许接收其他用户发来的消息，-a 则一次性把所有能拿到的字段都展开。这些选项可以叠加使用，例如 who -aH 会显示带标题的完整信息。
+
+-a 是其中最"重量级"的一个选项，它会把平时隐藏起来的记录也一并打印出来。除了普通的用户会话，你还能看到系统最近一次启动的时间、当前的运行级别、系统登录进程以及由初始化进程派生的活动进程。每一行里原本留空的位置会被相应的字段填上：启动记录的时间、运行级别的编号、会话对应的进程编号、远程会话的来源地址。需要注意的是 -a 等价于同时打开了好几个其他选项，所以输出会比默认格式长不少，通常配合翻页工具查看更从容。
+
+如果不想看当前会话而是想回看历史记录，可以在命令后面跟一个登录记录文件，例如 who /var/log/wtmp 会把曾经登录过的人也列出来。如果你只想知道自己所在的这个终端是哪一行，可以用 who am i 这种固定的两参数写法，它会筛选出与当前标准输入关联的那条记录。''',
+    options: '''- `-a`, `--all`：显示全部字段，相当于一次性启用 -b、-d、-l、-p、-r、-t、-T、-u。输出除了用户会话，还包括系统启动时间、运行级别、登录进程和初始化进程派生的记录，适合需要完整信息的场合。
+
+- `-b`, `--boot`：显示系统上一次启动的时间。输出里带有一行 system boot，后面跟着具体的日期和时刻，用它可以直接查出机器已经运行了多久、是什么时候重启的。
+
+- `-q`, `--count`：只列出所有已登录用户的名字，并在最后给出一行以井号开头的用户总数统计。它不显示终端和时间，适合快速知道"现在在线的有谁、一共几个人"。
+
+- `-H`, `--heading`：在输出的第一行打印列标题，依次为 NAME、LINE、TIME 和可选的 COMMENT。输出列较多或者要把结果交给别人看时，加上标题更容易理解每一列的含义。
+
+- `-u`, `--users`：在每个会话后面补充空闲时间和进程编号。空闲时间用一个点表示当前正在活动，用 older 或具体时长表示已经多久没有操作，随后的数字是该会话对应进程的编号。
+
+- `-T`, `-w`, `--mesg`：在用户名和终端之间插入一个消息状态字符。加号表示允许其他用户向该终端发送消息，减号表示拒绝，问号表示状态无法确定。两个选项写法效果相同。
+
+- `-s`, `--short`：只打印用户名、终端和登录时间三列，这是不带选项时的默认行为。在 GNU 的实现里这个选项只是为了兼容其他版本的 who 而保留，写不写它效果都一样。
+
+- `-d`, `--dead`：打印已经终止的进程记录。这些是会话结束后残留在记录里的条目，平时被隐藏，排查登录异常时可能用得上。
+
+- `-l`, `--login`：打印系统登录进程的记录，也就是负责在终端上提示用户登录的那些进程，输出里会出现 LOGIN 字样。
+
+- `-p`, `--process`：打印由初始化进程派生的活动进程记录，用于了解系统启动后哪些进程在后台维持着会话。
+
+- `-r`, `--runlevel`：显示当前运行级别及其生效时间，输出里带有一行 run-level 加数字，传统上数字 5 表示带图形界面的多用户模式。
+
+- `-t`, `--time`：显示系统时钟最后一次被调整的时间。当怀疑时间被手动改动或者时间同步服务做过校准时可以查看这一项。
+
+- `-m`：只显示与当前标准输入关联的那台终端上的用户和主机信息，等价于 who am i 这种调用方式。
+
+- `--lookup`：尝试通过域名解析把来源地址转换规范的主机名。默认 who 直接显示记录里保存的地址，开启后可能得到更易读的名字，但会引入一次网络查询的延迟。
+
+- `--help`：显示帮助信息并退出，列出所有可用选项的简要说明。
+
+- `--version`：显示版本信息并退出，包括程序名称和所属 coreutils 的版本号。''',
+    examples: '''**查看当前登录的用户**
+
+这是最基本的用法，列出所有当前会话，下面逐字段解释输出。
+
+```bash
+who
+```
+
+输出：
+
+```
+user     pts/0        2024-01-15 10:00 (192.168.1.100)
+root     tty1         2024-01-15 09:58
+```
+
+第一行各字段依次为：user 是用户名，pts/0 是伪终端编号，2024-01-15 10:00 是登录时间，括号里的 192.168.1.100 是来源地址，说明这是从网络连入的会话。第二行的 root 是用户名，tty1 是本地字符终端，没有括号来源，表示这是直接在机器控制台上登录的会话。
+
+**显示带列标题的输出**
+
+用 -H 加上标题行，列的含义一目了然。
+
+```bash
+who -H
+```
+
+输出：
+
+```
+NAME     LINE         TIME             COMMENT
+user     pts/0        2024-01-15 10:00 (192.168.1.100)
+root     tty1         2024-01-15 09:58
+```
+
+标题依次是 NAME 用户名、LINE 终端、TIME 登录时间、COMMENT 附注，远程会话的来源地址就落在 COMMENT 列里。
+
+**查看每个会话的空闲时间和进程编号**
+
+用 -u 可以看到用户多久没有操作以及对应的进程。
+
+```bash
+who -u
+```
+
+输出：
+
+```
+user     pts/0        2024-01-15 10:00   .          1800 (192.168.1.100)
+root     tty1         2024-01-15 09:58  01:32      1464
+```
+
+新增的两列里，点号表示 user 此刻正在活动，01:32 表示 root 已经空闲约一分半钟；末尾的 1800 和 1464 是两个会话对应进程的编号。
+
+**显示终端的消息接收状态**
+
+用 -T 在用户名后插入一个状态字符。
+
+```bash
+who -T
+```
+
+输出：
+
+```
+user     + pts/0        2024-01-15 10:00 (192.168.1.100)
+root     - tty1         2024-01-15 09:58
+```
+
+加号表示 user 的终端允许别人用消息命令发信息过来，减号表示 root 的终端拒绝了这类消息。
+
+**查看系统上次启动时间**
+
+用 -b 只取启动记录，快速确认系统是什么时候启动的。
+
+```bash
+who -b
+```
+
+输出：
+
+```
+         system boot  2024-01-15 09:58
+```
+
+system boot 说明这是一条系统启动记录，2024-01-15 09:58 就是本次启动的时刻。
+
+**只统计当前登录人数**
+
+用 -q 得到简洁的名单和总数。它原本用井号开头标示总人数，这里把井号换成中文说明，读起来更直观。
+
+```bash
+who -q | sed \u0027s/^#/在线人数:/\u0027
+```
+
+输出：
+
+```
+user root
+在线人数: users=2
+```
+
+第一行列出所有登录者的用户名，第二行是在线总人数统计，这里显示为 2。
+
+**显示全部字段**
+
+用 -a 展开所有可用的记录，下面逐行解释。
+
+```bash
+who -a
+```
+
+输出：
+
+```
+                           2024-01-15 09:58        system boot  5.15.0-88-generic
+                           2024-01-15 09:58        run-level 5
+LOGIN      tty1         2024-01-15 09:58               1464 id=1
+user     + pts/0        2024-01-15 10:00   .          1800 (192.168.1.100)
+```
+
+第一行是系统启动记录，附带内核版本 5.15.0-88-generic；第二行是当前运行级别 5 及其生效时间；第三行是本地终端的登录进程，进程编号 1464；第四行是用户会话，用户名后的加号表示允许消息，点号表示正在活动，1800 是会话进程编号，括号里是来源地址。那些留白的位置就是标题中提到的"空"字段，在不同类型的记录里会填入对应的时间、进程或地址。
+
+**查看自己所在的终端**
+
+用固定的两参数写法 who am i，只显示当前这条会话。
+
+```bash
+who am i
+```
+
+输出：
+
+```
+user     pts/0        2024-01-15 10:00 (192.168.1.100)
+```
+
+输出的正是自己当前使用的这个伪终端及其登录时间和来源，而不是机器上所有人的会话。
+
+**查看当前运行级别**
+
+用 -r 确认系统运行在哪个级别。
+
+```bash
+who -r
+```
+
+输出：
+
+```
+         run-level 5  2024-01-15 09:58
+```
+
+run-level 5 表示图形界面的多用户模式，后面的时间是进入该级别的时间。
+
+**回看历史登录记录**
+
+在命令后指定登录记录文件，可以看到曾经登录过的会话。
+
+```bash
+who /var/log/wtmp | head -n 5
+```
+
+输出：
+
+```
+user     pts/0        2024-01-15 10:00 (192.168.1.100)
+root     tty1         2024-01-15 09:58
+alice    pts/1        2024-01-14 16:20 (10.0.0.5)
+user     pts/0        2024-01-14 09:12 (192.168.1.100)
+reboot   system boot  2024-01-14 08:55
+```
+
+前几行是不同用户的历史会话，最后一行是某次系统启动记录。这里用管道把结果交给 head 只取前五行，便于快速浏览。''',
+  ),
+  LinuxCommand(
+    name: 'whoami',
+    category: CategoryId.system,
+    function: '显示当前执行命令的用户名',
+    basicUsage: '''```bash
+whoami [选项]
+```
+
+whoami 回答一个非常直接的问题：我现在是以谁的身份在操作。它查看当前进程的有效用户身份，把对应的用户名打印到标准输出，然后换行。当你在终端里连续切换过几次身份，或者在别人的机器上帮忙排查问题，一时不确定自己现在是普通用户还是管理员时，敲一下 whoami 就能立刻得到答案。它的输出只有一个单词，没有任何多余的修饰，非常适合直接嵌入脚本使用。
+
+它不接受用户名作为参数，永远只报告当前进程自身的身份。无论你输入 whoami root 还是 whoami alice，它都只会打印当前用户是谁，后面的参数会被忽略或者报错。这一点和那些可以查询任意用户的命令不同，whoami 专注于"我是谁"这一件事。
+
+它的典型价值体现在脚本里。通过命令替换把结果保存到变量，例如 current_user=\$(whoami)，脚本就能知道当前运行者是谁，进而决定是否有权限执行某些操作、该把日志写到哪里、该读取哪个用户的配置。常见的写法还有用 [ "\$(whoami)" = "root" ] 判断当前是否拥有管理员权限，或者在拼接路径时写成 /home/\$(whoami) 来指向当前用户的主目录。
+
+需要注意它报告的是有效用户身份，而不是最初登录时的身份。当你通过 sudo 临时提升权限执行 whoami 时，看到的结果是 root，因为此刻进程的有效身份已经变成了管理员。如果用户ID 因为某些原因无法对应到一个用户名，它也不会报错，而是直接打印出那个数字编号。
+
+whoami 本身可用的选项极少，只有 --help 和 --version 两个，分别用来查看帮助信息和版本信息。日常使用中绝大多数时候都是不带任何选项直接调用。''',
+    options: '''- `--help`：显示命令的帮助信息并退出。它会打印一行简短的用法说明，告诉用户这条命令打印的是与当前有效用户ID关联的用户名，并列出可用的选项。当忘记某个选项怎么写时，用它快速查阅最方便。
+
+- `--version`：显示命令的版本信息并退出。输出包括程序名称、所属的 coreutils 版本、版权与许可证声明，以及作者信息。在排查某个行为是否与特定版本相关，或者确认系统环境时，可以用它查看当前安装的是哪个版本。''',
+    examples: '''**查看当前用户名**
+
+最直接的用法，不带任何选项，打印当前正在操作的用户名。
+
+```bash
+whoami
+```
+
+输出（以普通用户 user 为例）：
+
+```
+user
+```
+
+只有一行，就是当前用户的登录名，末尾自动换行。
+
+**在提升权限后确认身份**
+
+通过 sudo 执行命令时，进程的身份会临时切换。用 whoami 可以直观看到这个变化。
+
+```bash
+whoami
+sudo whoami
+```
+
+输出：
+
+```
+user
+root
+```
+
+第一行是普通用户下的结果，第二行是 sudo 提升权限后的结果，变成了 root。这说明 sudo 让当前命令以管理员身份运行。
+
+**把用户名保存到变量**
+
+在脚本中常用命令替换把 whoami 的结果存进变量，方便后续判断和拼接。
+
+```bash
+current_user=\$(whoami)
+echo "当前登录用户是 \$current_user"
+```
+
+输出：
+
+```
+当前登录用户是 user
+```
+
+\$(whoami) 会先执行 whoami 并把输出替换进来，再交给 echo 打印，所以变量里存的是干净的用户名字符串。
+
+**判断当前是否拥有管理员权限**
+
+脚本里可以用它检查运行者身份，再决定是否继续。
+
+```bash
+if [ "\$(whoami)" = "root" ]; then
+  echo "拥有管理员权限，可以安装软件"
+else
+  echo "普通用户，部分操作会失败"
+fi
+```
+
+输出（普通用户执行时）：
+
+```
+普通用户，部分操作会失败
+```
+
+把 whoami 的结果用双引号括起来再和 root 比较，可以避免用户名中含有特殊字符时出错。
+
+**拼接当前用户的主目录路径**
+
+用 whoami 的结果动态构造路径，比写死用户名更通用。
+
+```bash
+echo "/home/\$(whoami)/Documents"
+```
+
+输出：
+
+```
+/home/user/Documents
+```
+
+这样无论脚本被谁运行，拼出来的都是对应自己的目录，而不用担心写错名字。
+
+**切换到另一个用户后确认身份**
+
+su 切换到其他用户后，可以用 whoami 验证切换是否成功。
+
+```bash
+su - alice -c "whoami"
+```
+
+输出：
+
+```
+alice
+```
+
+su 的 -c 参数让 whoami 在以 alice 身份启动的 shell 里执行，输出 alice 说明身份切换成功。
+
+**验证与 id 命令的结果一致**
+
+whoami 打印的内容与 id 的 -un 选项相同，可以对照确认。
+
+```bash
+whoami
+id -un
+```
+
+输出：
+
+```
+user
+user
+```
+
+两条命令输出一致，因为 whoami 本质上就是取当前有效用户ID对应的用户名。
+
+**查看帮助信息**
+
+用 --help 快速查看命令支持的选项和简要说明。
+
+```bash
+whoami --help
+```
+
+输出：
+
+```
+Usage: whoami [OPTION]...
+Print the user name associated with the current effective user ID.
+Same as id -un.
+
+      --help     display this help and exit
+      --version  output version information and exit
+
+GNU coreutils online help: <https://www.gnu.org/software/coreutils/>
+Report any translation bugs to <https://translationproject.org/team/>
+```
+
+其中 Usage 一行是用法格式，Same as id -un 说明它等价于 id -un，下面两行列出了可用的选项。
+
+**查看版本信息**
+
+用 --version 查看当前安装的版本和版权声明。
+
+```bash
+whoami --version
+```
+
+输出（版本号因系统而异）：
+
+```
+whoami (GNU coreutils) 9.1
+Copyright (C) 2022 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by Marc Richard.
+```
+
+第一行是程序名和 coreutils 版本，中间是许可证与免责声明，最后一行是作者信息。
+
+**在脚本中记录运行者身份**
+
+把 whoami 的结果连同时间写进日志，便于事后追溯是谁执行了脚本。
+
+```bash
+echo "[\$(date \u0027+%F %T\u0027)] 脚本由 \$(whoami) 执行" >> app.log
+tail -n 1 app.log
+```
+
+输出：
+
+```
+[2024-01-15 10:30:00] 脚本由 user 执行
+```
+
+两个命令替换分别填入当前时间和用户名，追加写入日志文件后再用 tail 查看最后一行，就得到了一条带身份信息的执行记录。''',
   ),
 ];

@@ -1,389 +1,6195 @@
 import '../models/command.dart';
 
-/// Shell 内建命令与通用工具
-const List<LinuxCommand> shellCommands = [
-  LinuxCommand(
-    name: 'echo',
-    category: CategoryId.shell,
-    function: '输出文本到标准输出',
-    basicUsage:
-        'echo 把后面的参数打印到标准输出，是最简单也最常用的命令之一。echo hello 输出 hello，echo "hello world" 输出带空格的内容（空格分隔的多个参数默认也会被 echo 连成一个输出）。-n 选项不输出末尾换行，-e 启用转义字符（\\n 换行、\\t 制表符等）。echo 在脚本里无处不在：打印提示信息、把内容追加到文件（echo "text" >> file）、调试变量（echo \$VAR）。注意 echo 的行为在不同 shell 间略有差异（比如对 -e 和转义的处理），追求可移植性时 printf 是更规范的选择。',
-    options: [
-      CommandOption('-n', '不输出末尾换行'),
-      CommandOption('-e', '解析转义字符'),
-      CommandOption('-E', '不解析转义字符（默认）'),
-    ],
-    examples: [
-      CommandExample('echo hello', '输出文本'),
-      CommandExample('echo -n "no newline"', '输出但不换行'),
-      CommandExample('echo -e "line1\\nline2"', '输出多行'),
-      CommandExample('echo "\$HOME"', '输出环境变量的值'),
-      CommandExample('echo "\$((1+2))"', '输出算术运算结果'),
-      CommandExample('echo "text" >> file.txt', '追加内容到文件'),
-      CommandExample('echo {a,b,c}', '大括号展开输出多个值'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'printf',
-    category: CategoryId.shell,
-    function: '格式化输出文本',
-    basicUsage:
-        'printf 按指定格式输出文本，功能比 echo 强大且更规范，格式串支持 C 语言的 printf 风格：%s 字符串、%d 整数、%f 浮点数、%x 十六进制、\\n 换行、\\t 制表符等。printf "%s is %d years old\\n" "Alice" 30 会输出 Alice is 30 years old。它的优势在于行为在各 shell 间完全一致、格式控制精确，写脚本生成表格、对齐输出、格式化数字时比 echo 可靠得多。',
-    options: [
-      CommandOption('%s / %d / %f / %x', '字符串/整数/浮点/十六进制占位符'),
-      CommandOption('\\n / \\t', '换行/制表符转义'),
-    ],
-    examples: [
-      CommandExample('printf "Hello\\n"', '输出并换行'),
-      CommandExample('printf "%s: %d\\n" "count" 42', '格式化输出'),
-      CommandExample('printf "%05d\\n" 7', '补零输出 00007'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'read',
-    category: CategoryId.shell,
-    function: '从输入读取内容到变量',
-    basicUsage:
-        'read 是 shell 内建命令，从标准输入（或文件、管道）读取一行内容，赋值给变量。read name 会等待用户输入并存入 name 变量。它常配合 -p 显示提示符（read -p "请输入：" name）、-t 设置超时、-s 隐藏输入（读密码）、-a 读入数组、-n 限制字符数。read 是脚本实现交互的核心：读取用户输入、逐行处理文件（while read line; do ... done < file）都离不开它。',
-    options: [
-      CommandOption('-p <提示>', '显示提示信息'),
-      CommandOption('-t <秒>', '超时时间'),
-      CommandOption('-s', '静默模式（读密码）'),
-      CommandOption('-a <数组>', '读入数组'),
-      CommandOption('-n <数量>', '读取 N 个字符'),
-    ],
-    examples: [
-      CommandExample('read name', '读取输入存入变量'),
-      CommandExample('read -p "Name: " name', '带提示读取'),
-      CommandExample('read -s -p "Password: " pass', '静默读密码'),
-      CommandExample('while read line; do echo \$line; done < f', '逐行读文件'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'export',
-    category: CategoryId.shell,
-    function: '设置环境变量',
-    basicUsage:
-        'export 把 shell 变量导出为环境变量，使其对之后启动的所有子进程可见。用法 export VAR=value 或先 VAR=value 再 export VAR。普通变量只在当前 shell 内有效，export 之后才会传给子进程，这是理解环境变量传递的关键。export PATH=\$PATH:/new/dir 追加 PATH 是最常见的用法。不带参数 export 列出所有已导出的变量。它是配置开发环境、设置编译参数、传递配置给程序的基石。',
-    options: [
-      CommandOption('VAR=value', '设置并导出变量'),
-      CommandOption('-p', '列出所有导出变量'),
-    ],
-    examples: [
-      CommandExample('export PATH=\$PATH:/usr/local/bin', '追加 PATH'),
-      CommandExample('export JAVA_HOME=/usr/lib/jvm/java', '设置环境变量'),
-      CommandExample('export LANG=en_US.UTF-8', '设置语言环境'),
-      CommandExample('export', '查看所有环境变量'),
-    ],
-  ),
+final List<LinuxCommand> shellCommands = [
   LinuxCommand(
     name: 'alias',
     category: CategoryId.shell,
-    function: '给命令起别名',
-    basicUsage:
-        'alias 给命令（或命令组合）起一个短名字，减少重复输入。alias ll="ls -la" 之后敲 ll 就等于 ls -la，alias rm="rm -i" 让 rm 更安全，alias gs="git status" 简化常用 git 命令。不带参数执行 alias 列出当前所有别名，unalias 删除别名。别名通常写在 ~/.bashrc 或 ~/.bash_aliases 里持久化。注意别名只在交互式 shell 里默认生效，脚本里要用别名需要显式开启。它是提升命令行效率的第一利器。',
-    options: [
-      CommandOption('alias 名="命令"', '定义别名'),
-      CommandOption('（无参数）', '列出所有别名'),
-    ],
-    examples: [
-      CommandExample('alias ll="ls -la"', '定义 ll 别名'),
-      CommandExample('alias', '查看所有别名'),
-      CommandExample('alias gs="git status"', '简化 git 命令'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'unalias',
-    category: CategoryId.shell,
-    function: '删除命令别名',
-    basicUsage:
-        'unalias 删除之前定义的别名。unalias ll 删除 ll 别名，unalias -a 删除所有别名。当某个别名影响了你的操作、或者你想临时用回命令的原始行为时，就用它解除。临时忽略别名的另一个办法是在命令前加反斜杠（\\ls 执行原始的 ls）。',
-    options: [
-      CommandOption('-a', '删除所有别名'),
-    ],
-    examples: [
-      CommandExample('unalias ll', '删除 ll 别名'),
-      CommandExample('unalias -a', '删除所有别名'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'source',
-    category: CategoryId.shell,
-    function: '在当前 shell 执行脚本',
-    basicUsage:
-        'source 在当前 shell 进程里执行一个脚本文件，而不是开一个子进程。source ~/.bashrc 让改动立即生效（不必重新登录），source env.sh 加载环境变量配置。它和直接执行脚本的关键区别：直接 ./script.sh 会在子 shell 里跑，脚本里改的变量、cd 的目录都不会影响当前 shell；而 source 则在当前 shell 里执行，所有修改都保留下来。source 的别名是点号（.），. ~/.bashrc 和 source ~/.bashrc 完全等价。它用于加载配置、导入函数和变量定义。',
-    options: [
-      CommandOption('（脚本文件）', '在当前 shell 执行'),
-      CommandOption('.', 'source 的别名'),
-    ],
-    examples: [
-      CommandExample('source ~/.bashrc', '重新加载 bash 配置'),
-      CommandExample('source env.sh', '加载环境变量脚本'),
-      CommandExample('. ./funcs.sh', '用点号加载函数定义'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'history',
-    category: CategoryId.shell,
-    function: '查看命令历史',
-    basicUsage:
-        'history 显示当前 shell 执行过的命令历史记录，每条带编号。history 直接列出全部历史，history 10 看最近 10 条。配合感叹号可以快速复用历史命令：!! 重复上一条、!n 执行编号 n 的命令、!grep 执行最近一条以 grep 开头的命令。Ctrl+R 反向搜索历史是最实用的快捷键。历史记录默认保存在 ~/.bash_history 文件里。history -c 清空历史。它是提高命令行效率的另一个核心工具。',
-    options: [
-      CommandOption('-c', '清空历史'),
-      CommandOption('（数字）', '显示最近 N 条'),
-      CommandOption('!!', '执行上一条命令'),
-      CommandOption('!n', '执行编号为 n 的命令'),
-    ],
-    examples: [
-      CommandExample('history', '查看全部历史'),
-      CommandExample('history 20', '查看最近 20 条'),
-      CommandExample('!!', '重复上一条命令'),
-      CommandExample('history -c', '清空历史'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'exit',
-    category: CategoryId.shell,
-    function: '退出 shell',
-    basicUsage:
-        'exit 退出当前 shell（或脚本）。在终端里 exit 会关闭终端窗口（或返回上一级 shell），在脚本里 exit 结束脚本执行。exit 可以带一个退出状态码参数（exit 0 表示成功，exit 1 表示失败），这个状态码会被父进程或调用者读取，用于判断脚本是否成功执行，是脚本错误处理的基础。退出码约定：0 成功，非 0 表示各种错误。',
-    options: [
-      CommandOption('exit [状态码]', '退出并返回状态码'),
-    ],
-    examples: [
-      CommandExample('exit', '退出当前 shell'),
-      CommandExample('exit 0', '以成功状态退出'),
-      CommandExample('exit 1', '以失败状态退出'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'set',
-    category: CategoryId.shell,
-    function: '查看和设置 shell 选项与参数',
-    basicUsage:
-        'set 是 shell 内建命令，功能多样。不带参数执行会列出当前 shell 的所有变量（比 env 更全，包含函数和未导出变量）。它还能设置 shell 行为选项：set -e 让脚本在任何命令失败时立即退出（脚本健壮性的关键）、set -u 使用未定义变量时报错、set -x 打印每条执行的命令（调试脚本利器）、set -o 查看/设置选项。写严谨的脚本常以 set -euo pipefail 开头。此外 set -- 还能重新设定位置参数。',
-    options: [
-      CommandOption('-e', '命令失败立即退出'),
-      CommandOption('-u', '未定义变量报错'),
-      CommandOption('-x', '打印执行过程（调试）'),
-      CommandOption('-o', '查看/设置选项'),
-    ],
-    examples: [
-      CommandExample('set', '查看所有变量'),
-      CommandExample('set -euo pipefail', '脚本开头启用严格模式'),
-      CommandExample('set -x', '开启执行过程打印'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'unset',
-    category: CategoryId.shell,
-    function: '删除变量或函数',
-    basicUsage:
-        'unset 删除 shell 变量或函数。unset VAR 删除变量，unset -f func 删除函数。它和 export 相对——export 是设置并导出，unset 是彻底移除。脚本里清理临时变量、避免变量污染时使用。',
-    options: [
-      CommandOption('-f', '删除函数'),
-      CommandOption('-v', '删除变量（默认）'),
-    ],
-    examples: [
-      CommandExample('unset VAR', '删除变量'),
-      CommandExample('unset -f myfunc', '删除函数'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'eval',
-    category: CategoryId.shell,
-    function: '把参数当作命令执行',
-    basicUsage:
-        'eval 把后面的参数拼接成一条命令并执行，相当于"二次解析"。它常用来间接执行命令或变量里存着的命令，例如 cmd="ls -l"; eval \$cmd 会执行 ls -l。eval 也用于构建动态变量名、动态构造命令行。但 eval 是把双刃剑：如果拼接的内容来自不可信输入，可能造成命令注入漏洞，所以使用时要格外小心，能不用就不用。',
-    options: [
-      CommandOption('（命令串）', '将参数作为命令执行'),
-    ],
-    examples: [
-      CommandExample('eval "\$cmd"', '执行变量中的命令'),
-      CommandExample('eval "echo \$((1+2))"', '执行动态构造的命令'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'exec',
-    category: CategoryId.shell,
-    function: '替换当前进程执行命令',
-    basicUsage:
-        'exec 用指定命令替换当前的 shell 进程（而非开子进程）。exec command 执行后 shell 被 command 取代，不再返回；exec 3<file 则用于重定向文件描述符。它最常用于脚本最后 exec /usr/bin/app 来"变身"成另一个程序、或 exec >log 2>&1 把整个脚本的输出重定向到日志文件。',
-    options: [
-      CommandOption('exec <命令>', '替换当前进程执行命令'),
-      CommandOption('exec <n>文件', '重定向文件描述符'),
-    ],
-    examples: [
-      CommandExample('exec bash', '用新的 bash 替换当前 shell'),
-      CommandExample('exec > output.log 2>&1', '把后续输出重定向到文件'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'shift',
-    category: CategoryId.shell,
-    function: '移动位置参数',
-    basicUsage:
-        'shift 把位置参数（\$1、\$2、\$3...）向左移动一位：原来的 \$2 变成 \$1，\$3 变成 \$2，依此类推，\$1 被丢弃。shift 2 一次移动两位。它常用于脚本里循环处理命令行参数，逐一把参数取出来处理。配合 while 循环可以遍历所有位置参数。',
-    options: [
-      CommandOption('shift [数量]', '移动指定数量的位置参数'),
-    ],
-    examples: [
-      CommandExample('shift', '位置参数左移一位'),
-      CommandExample('while [ \$# -gt 0 ]; do echo \$1; shift; done', '遍历所有参数'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'seq',
-    category: CategoryId.shell,
-    function: '生成数字序列',
-    basicUsage:
-        'seq 生成一串数字序列，用于循环和批量操作。seq 5 输出 1 到 5，seq 2 10 输出 2 到 10，seq 1 2 10 输出 1、3、5、7、9（步长为 2）。-s 指定分隔符（默认换行），-w 补零对齐宽度，-f 指定格式。它常配合 for 循环（for i in \$(seq 1 10)）或批量生成文件名使用。',
-    options: [
-      CommandOption('-s <分隔符>', '指定分隔符'),
-      CommandOption('-w', '补零对齐'),
-      CommandOption('-f <格式>', '指定输出格式'),
-    ],
-    examples: [
-      CommandExample('seq 5', '输出 1 到 5'),
-      CommandExample('seq 1 2 10', '输出 1 到 10 的奇数'),
-      CommandExample('seq -w 1 10', '补零输出 01 到 10'),
-    ],
+    function: '为命令定义别名或查看已定义的别名',
+    basicUsage: '''```bash
+alias [-p] [name[=value] ...]
+```
+
+alias 给命令起一个简短好记的名字，让你少敲很多字。比如把 `ls -alF` 定义成 `ll`，以后输入 ll 就等于输入了那一长串内容。定义的方式是 `alias 名字=\u0027命令\u0027`，等号左边是别名，右边是它代表的命令；查看时用 `alias 名字` 只看某一个，直接输入 `alias` 或加上 -p 则列出当前已经定义的全部别名。
+
+别名本质上是命令文本的简单替换，bash 在读取并解析一行命令时就把别名换成它代表的内容，然后才去执行。这一点带来两个重要结果：一是别名定义好之后只对后续输入的命令生效，已经在解析中的那一行不会被追溯修改；二是别名不适合表达复杂逻辑，它不能像函数那样接收和处理参数，传入的参数只能原样接在展开后的命令末尾。想根据参数做判断、循环或者返回不同结果，应该改用 shell 函数。
+
+定义别名时通常用单引号把等号右边包起来，这样里面的空格、引号和其他特殊字符都能作为一个整体被保存，其中的变量也会等到别名真正被使用时才展开；如果希望变量在定义的那一刻就固定下来，则改用双引号。还有一个实用技巧：让别名的值以空格结尾，bash 就会继续检查紧跟着它的下一个词是不是也是别名，从而实现别名的连锁展开，常见的 `alias sudo=\u0027sudo \u0027` 就是为了让 sudo 后面的别名也能被展开。
+
+别名只在当前 shell 会话中有效，关掉终端就没了；想让常用的别名每次登录都可用，可以把定义写进家目录的 .bashrc 文件。在命令查找时别名最先被展开，优先级高于同名的函数和外部命令，所以想临时绕开某个别名、执行真正的原始命令，可以在命令前加一个反斜杠，或者用 command 前缀。要取消已经定义的别名，使用 unalias 命令。''',
+    options: '''- `-p`：以可以被重新用作输入的标准格式列出所有别名，每一行形如 `alias 名字=\u0027命令\u0027`。这种格式可以直接保存下来，之后用 source 重新加载就能恢复全部别名，因此常用来备份别名配置。不带任何参数时，alias 的行为与 -p 相同，同样列出全部别名，只是不强调"可重用"这一点。
+
+- `name`：只查看名为 name 的这一个别名，显示它的定义内容，例如 `alias ll` 会显示 `alias ll=\u0027ls -alF\u0027`。如果这个名字并没有被定义，alias 会返回非零状态。
+
+- `name=value`：定义一个别名，把 name 指向 value。value 通常要用引号包裹，单引号会保留其中的特殊字符并把变量展开推迟到使用时，双引号则在定义时就展开变量。value 末尾如果带有空格，bash 会继续对紧跟其后的单词检查别名替换，这是让别名连锁生效的关键写法。
+
+关于使用别名时的几个要点：别名在解析阶段展开，所以定义之后只对后面的命令起作用；别名不能递归展开自身，bash 会避免这种无限循环；别名不支持像函数那样的 `\$1`、`\$2` 参数处理，调用时多余的参数只是接在展开结果的末尾；执行时别名优先于同名的函数与外部命令，用 `\\命令名` 或 `command 命令名` 可以临时绕过别名；要删除别名用 `unalias 名字`，`unalias -a` 可以一次删除全部别名。''',
+    examples: '''**查看所有已定义的别名**
+
+不带参数时列出当前会话里全部的别名定义。
+
+```bash
+alias
+```
+
+输出（因环境而异）：
+
+```
+alias ll=\u0027ls -alF\u0027
+alias la=\u0027ls -A\u0027
+alias l=\u0027ls -CF\u0027
+alias ..=\u0027cd ..\u0027
+```
+
+**用 -p 以可重用格式列出别名**
+
+-p 输出的每一行都是 `alias 名字=\u0027命令\u0027` 的形式，可以直接重定向保存。
+
+```bash
+alias -p
+```
+
+输出：
+
+```
+alias ll=\u0027ls -alF\u0027
+alias grep=\u0027grep --color=auto\u0027
+```
+
+**定义一个简单别名**
+
+把常用命令缩短，定义后用新名字调用即可。
+
+```bash
+alias ll=\u0027ls -alF\u0027
+ll
+```
+
+输出（列出当前目录的详细内容）：
+
+```
+total 8
+drwxr-xr-x 2 user user 4096 11月 22 10:00 .
+drwxr-xr-x 5 user user 4096 11月 22 09:58 ..
+-rw-r--r-- 1 user user  120 11月 22 09:59 note.txt
+```
+
+**查看单个别名的定义**
+
+在 alias 后加别名名称，只显示这一条。
+
+```bash
+alias ll
+```
+
+输出：
+
+```
+alias ll=\u0027ls -alF\u0027
+```
+
+**定义带默认参数的别名**
+
+把常用选项写进别名，调用时还能继续追加参数。
+
+```bash
+alias grep=\u0027grep --color=auto\u0027
+grep "error" log.txt
+```
+
+输出中匹配到的 "error" 会以颜色高亮显示，等价于执行了 `grep --color=auto "error" log.txt`。
+
+**把长命令定义成别名**
+
+用单引号包裹一长串带管道的命令，作为一个整体调用。
+
+```bash
+alias ports=\u0027netstat -tulanp\u0027
+ports
+```
+
+输出为网络连接列表，说明整条带参数的命令被正确展开执行。
+
+**在别名中使用变量（延迟展开）**
+
+单引号让变量在使用别名时才展开，适合引用会变化的量。
+
+```bash
+alias cwd=\u0027echo "当前目录是 \$PWD"\u0027
+cd /tmp
+cwd
+```
+
+输出：
+
+```
+当前目录是 /tmp
+```
+
+这里 `\$PWD` 是在执行 cwd 时才展开的，所以反映当时的目录；如果定义时想固定值，应改用双引号。
+
+**用双引号让变量在定义时展开**
+
+双引号会在定义别名时就把变量替换掉，适合固定某个路径。
+
+```bash
+alias myhome="echo \$HOME"
+myhome
+```
+
+输出：
+
+```
+/home/user
+```
+
+即使之后切换用户或改变 HOME，这个别名里的路径也保持不变，因为它在定义时已经展开。
+
+**用末尾空格实现别名连锁展开**
+
+让 sudo 别名以空格结尾，sudo 后面的别名才会被继续展开。
+
+```bash
+alias sudo=\u0027sudo \u0027
+alias ll=\u0027ls -l\u0027
+sudo ll /root
+```
+
+输出等价于执行 `sudo ls -l /root`，列出 root 目录的详细内容。如果没有末尾那个空格，ll 就不会被展开，sudo 会去执行一个叫 ll 的命令并报错。
+
+**别名只对后续命令生效**
+
+别名在命令被解析时展开，所以定义之后输入的命令才会使用它。
+
+```bash
+echo "定义之前"
+alias hi=\u0027echo 别名生效了\u0027
+hi
+```
+
+输出：
+
+```
+定义之前
+别名生效了
+```
+
+**别名不会递归展开自身**
+
+bash 会阻止别名无限展开自己，避免陷入死循环。
+
+```bash
+alias echo=\u0027echo 前缀：\u0027
+echo hello
+```
+
+输出：
+
+```
+前缀： hello
+```
+
+展开一次后得到的 echo 不会被再次展开，因此不会无限循环。
+
+**别名与函数的区别**
+
+别名只是文本替换，函数才能处理参数，下面用函数实现带逻辑的版本。
+
+```bash
+alias say=\u0027echo\u0027
+say hello world
+
+greet() { echo "你好，\$1"; }
+greet 张三
+```
+
+输出：
+
+```
+hello world
+你好，张三
+```
+
+say 只是把参数接在 echo 后面，而 greet 函数能通过 `\$1` 访问参数并组织自己的输出。
+
+**临时绕过别名执行原命令**
+
+在命令前加反斜杠或用 command 前缀，可以跳过别名。
+
+```bash
+alias ls=\u0027ls --color=auto\u0027
+\\ls
+command ls
+```
+
+这两条命令都以最原始的 ls 方式输出目录内容，不带颜色，因为别名被绕过了。
+
+**取消一个别名**
+
+用 unalias 加上名字删除指定的别名，之后再调用就找不到它了。
+
+```bash
+alias ll
+unalias ll
+alias ll
+```
+
+输出：第一次显示 `alias ll=\u0027ls -alF\u0027`；删除后第二次执行提示找不到别名，返回非零状态。
+
+**保存和恢复别名配置**
+
+用 -p 把别名导出到文件，需要时用 source 重新加载。
+
+```bash
+alias -p > ~/my_aliases
+unalias -a
+source ~/my_aliases
+alias
+```
+
+输出为恢复后的别名列表，说明导出的配置被重新载入了当前会话。''',
   ),
   LinuxCommand(
     name: 'bc',
     category: CategoryId.shell,
-    function: '任意精度的命令行计算器',
-    basicUsage:
-        'bc 是 basic calculator 的缩写，一个支持任意精度计算的命令行计算器。直接执行 bc 进入交互模式输入算式，也可以 echo "1+2" | bc 管道计算。它支持四则运算、幂运算（^）、括号，通过 scale 变量控制小数位数（echo "scale=2; 10/3" | bc 输出 3.33），-l 加载数学库支持 sqrt()、s() 等函数。shell 原生只支持整数运算，需要小数和复杂数学时 bc 是标准答案。',
-    options: [
-      CommandOption('-l', '加载数学函数库'),
-      CommandOption('scale=N', '设置小数位数'),
-    ],
-    examples: [
-      CommandExample('echo "1+2" | bc', '计算 1+2'),
-      CommandExample('echo "scale=2; 10/3" | bc', '保留两位小数的除法'),
-      CommandExample('echo "sqrt(16)" | bc -l', '计算平方根'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'xargs',
-    category: CategoryId.shell,
-    function: '把标准输入转换为命令参数',
-    basicUsage:
-        'xargs 读取标准输入的内容，把它作为参数传给指定的命令，解决"某些命令不接受管道输入、只接受参数"的问题。最经典的用法是 find ... | xargs rm，或 find . -name "*.log" | xargs grep error。由于命令行参数有长度上限，xargs 会自动分批调用命令；-n 指定每次传几个参数，-I {} 用 {} 占位符替换参数位置（xargs -I {} mv {} dir/），-P 并行执行，-0 配合 find 的 -print0 处理带空格的文件名（这是最佳实践，能避免文件名含空格时的错误）。',
-    options: [
-      CommandOption('-n <数量>', '每次传 N 个参数'),
-      CommandOption('-I {}', '用占位符替换参数'),
-      CommandOption('-P <数量>', '并行执行'),
-      CommandOption('-0', '以空字符分隔输入'),
-      CommandOption('-t', '打印实际执行的命令'),
-    ],
-    examples: [
-      CommandExample('find . -name "*.log" | xargs rm', '批量删除找到的文件'),
-      CommandExample('find . -name "*.txt" -print0 | xargs -0 grep foo', '安全地批量搜索'),
-      CommandExample('ls | xargs -n 5', '每次传 5 个参数分批处理'),
-      CommandExample('ls | xargs -I {} echo "file: {}"', '逐个处理'),
-      CommandExample('cat urls.txt | xargs -P 4 curl -O', '并行下载'),
-      CommandExample('echo "a b c" | xargs -t mkdir', '打印实际执行的命令'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'test',
-    category: CategoryId.shell,
-    function: '条件判断测试',
-    basicUsage:
-        'test 是 shell 内建命令，用于条件判断，返回真（0）或假（1）。它常以 [ ... ] 的形式出现（方括号是 test 的别名写法），是 if 语句和循环的基石。常用的判断包括：文件测试 -f 是文件、-d 是目录、-e 存在、-r/-w/-x 可读/写/执行；字符串测试 = 相等、!= 不等、-z 为空、-n 非空；数值比较 -eq、-ne、-gt、-lt、-ge、-le。例如 if [ -f file ]; then ... 判断文件是否存在。注意方括号两侧必须有空格。',
-    options: [
-      CommandOption('-f / -d / -e', '判断是否文件/目录/存在'),
-      CommandOption('-z / -n', '字符串为空/非空'),
-      CommandOption('= / !=', '字符串相等/不等'),
-      CommandOption('-eq / -gt / -lt', '数值相等/大于/小于'),
-    ],
-    examples: [
-      CommandExample('[ -f file ] && echo exists', '判断文件存在'),
-      CommandExample('[ -d dir ] || mkdir dir', '目录不存在则创建'),
-      CommandExample('if [ "\$a" = "\$b" ]; then ...', '字符串比较'),
-      CommandExample('[ \$n -gt 10 ]', '数值比较'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'true',
-    category: CategoryId.shell,
-    function: '永远返回成功状态',
-    basicUsage:
-        'true 是一个什么也不做、永远返回退出码 0（成功）的极简命令。它常被用于需要一个"必然成功"命令占位的地方：while true; do ... done 构造无限循环，true 作为空操作的占位符（比如还没写好的分支），或在条件里强制为真。它是 Unix 哲学的极致体现——最小化、可组合。',
-    options: [
-      CommandOption('（无选项）', '返回成功退出码 0'),
-    ],
-    examples: [
-      CommandExample('while true; do echo hi; sleep 1; done', '无限循环'),
-      CommandExample('true && echo ok', '作为成功占位符'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'false',
-    category: CategoryId.shell,
-    function: '永远返回失败状态',
-    basicUsage:
-        'false 与 true 相反，什么也不做但永远返回退出码 1（失败）。它常被用来测试错误处理逻辑、让脚本刻意返回失败、或在条件判断里构造"必然假"的分支。比如脚本末尾 false 表示以失败状态结束。',
-    options: [
-      CommandOption('（无选项）', '返回失败退出码 1'),
-    ],
-    examples: [
-      CommandExample('false || echo "failed"', '测试失败分支'),
-      CommandExample('false && echo never', '该命令不会执行'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'let',
-    category: CategoryId.shell,
-    function: '执行算术运算',
-    basicUsage:
-        'let 是 bash 内建命令，执行整数算术运算。let x=1+2 把 3 赋给 x，let "x = x + 1" 自增，let "a = 2 * 3" 计算。它是老式 bash 的算术写法，现代脚本更常用 \$((...)) 算术展开（x=\$((1+2))）或 ((x++))，更简洁直观。不过了解 let 对阅读老脚本仍有帮助。',
-    options: [
-      CommandOption('let x=表达式', '计算并赋值'),
-    ],
-    examples: [
-      CommandExample('let x=1+2', '计算 1+2 赋给 x'),
-      CommandExample('let "x = x * 2"', '变量翻倍'),
-    ],
+    function: '支持任意精度数字并可执行算术表达式变量赋值函数定义与条件循环控制的交互式计算器语言',
+    basicUsage: '''```bash
+bc [选项]... [文件...]
+```
+
+bc 是一个在终端里做算术计算的工具，最大的特点是数字的整数部分和小数部分都能保持任意精度，只受内存限制。直接输入 bc 回车就进入交互模式，之后每敲一行表达式再回车，屏幕上立刻显示结果，例如输入 `1 + 2 * 3` 会得到 7；输入 quit 退出。它用的是和 C 语言相近的中缀表达式写法，运算符、括号、优先级都符合直觉，写起来比逆波兰式的计算器顺手得多。
+
+除了手算，bc 更常见的角色是嵌在脚本里做计算。因为它从标准输入读取程序，你可以用管道把一行表达式送进去，`echo "scale=2; 7 / 2" | bc` 就会输出 3.50；表达式之间用分号隔开，前面的赋值会影响后面的运算。要执行一整段程序，比如带函数定义和循环的多行代码，用 here-doc 把内容喂给 bc 更清楚，也可以用 `bc 文件名` 直接执行一个脚本文件。代码在读到时就立即执行，处理完文件参数后 bc 还会继续读标准输入。
+
+计算小数时绕不开 scale 这个特殊变量，它决定除法、取余、负指数幂保留几位小数，默认值是 0，所以 `7 / 2` 只会得到 3 而不是 3.5；先写一句 `scale=4` 再算就会得到 3.5000，而且 bc 是截断而不是四舍五入，末尾的 0 会按 scale 的位数显示出来。加减法的结果小数位取两个操作数中较大的那个，乘法的结果小数位是两者之和。另外两个常用变量 ibase 和 obase 分别控制输入和输出进制，默认都是 10：设 `obase=2` 能把十进制转成二进制，设 `ibase=16` 能把十六进制读进来再按十进制输出。这里有个著名陷阱——一旦改了 ibase，后面写的所有数字包括给 obase 赋的值都按新进制解释，所以 `ibase=16; obase=10` 里的 10 其实是十六进制的 16。
+
+需要开方、三角函数、对数时加上 -l 加载数学库，它提供 `s(x)` 正弦、`c(x)` 余弦、`a(x)` 反正切、`l(x)` 自然对数、`e(x)` 指数、`j(n,x)` 贝塞尔函数，并把 scale 预设成 20；开方用的 `sqrt(x)` 是内置函数，不加载数学库也能直接用，但对负数开方会报运行时错误。数学函数的结果按调用时的 scale 计算，所以把 scale 改小会降低精度。
+
+bc 还是一门完整的小语言：用 define 定义函数、return 返回值、auto 声明局部变量，用 if、while、for 做分支和循环，用 break 跳出循环，用 print 输出文字和结果。函数调用和循环体里可以写多条语句，用花括号括起来即可。输出上要注意 bc 的小数不写前导 0，0.25 会显示成 .25，超过一定长度的数字会自动折行并用行尾的反斜杠表示续行。变量名在简单用法里是单个小写字母，较新的实现允许更长的全小写名字，而大写字母 A 到 F 被保留作十六进制数字，不能当变量用。把 shell 变量拼进表达式时要先让 shell 展开，也要注意变量内容里若混进分号或函数调用会带来表达式注入风险，对不可信输入最好先做校验。''',
+    options: '''- `-h` / `--help`：打印用法说明并退出。用来快速确认本机 bc 支持哪些选项，不同实现的差异较大，排查问题时先跑一次很有帮助。
+
+- `-l` / `--mathlib`：定义标准数学库，并在处理文件之前加载，同时把 scale 的默认值设为 20。加载后可以用 `s(x)`、`c(x)`、`a(x)`、`l(x)`、`e(x)`、`j(n,x)` 这些函数做科学计算，求圆周率就可以写成 `4*a(1)`。注意函数结果按调用时的 scale 截断，需要更高精度就先调大 scale。
+
+- `-w` / `--warn`：对使用了不属于标准 bc 的扩展写法给出警告。适合检查一段脚本的兼容程度，看到警告后再决定是否要改写成更通用的形式。
+
+- `-s` / `--standard`：严格按标准 bc 语言处理，拒绝所有扩展语法，例如多字符变量名、`#` 行注释、`print`、`last`、`continue` 都会报错。环境变量 `POSIXLY_CORRECT` 与之等价，设置它和加 -s 效果相同。
+
+- `-q` / `--quiet`：不打印启动时的欢迎横幅。在脚本里通过管道调用 bc 时建议加上，否则横幅文字会混进结果里污染输出；实际上管道输入时通常不显示横幅，但显式写上更稳妥。
+
+- `-v` / `--version`：打印版本号和版权信息后退出，用于确认当前使用的 bc 实现和版本。
+
+- `-c`：一个未写入正式手册的调试选项，让程序把生成的字节码输出到标准输出而不是执行，主要用于分析解析器行为和准备数学库；一般使用中用不到，也不保证所有实现都提供。
+
+部分实现还提供 `-e EXPR` / `--expression=EXPR`（直接执行表达式）、`-f FILE` / `--file=FILE`（读取脚本文件）、`-i` / `--interactive`（强制交互）、`-g` / `--global-stacks`（把 ibase、obase、scale 变成函数调用时自动压栈的全局变量）、`-I BASE` / `--ibase=BASE` 与 `-O BASE` / `--obase=BASE`（以十进制数值直接设置进制）、`-L` / `--no-line-length`（关闭长数字折行）、`-P` / `--no-prompt`（关闭交互提示符）等扩展。这些并非标准选项，不同版本差异很大，使用前可用 -h 或 `--help` 确认本机是否支持。''',
+    examples: '''**用管道做基本的四则运算**
+
+把一行表达式通过管道交给 bc，它会遵循标准的运算符优先级，先乘除后加减。
+
+```bash
+echo "1 + 2 * 3" | bc
+```
+
+输出：
+
+```
+7
+```
+
+**计算任意精度的大整数乘法**
+
+整数部分的任意精度是 bc 的核心能力，shell 的 `\$(( ))` 遇到这么大的数会因固定宽度溢出而算错。
+
+```bash
+echo "123456789 * 987654321" | bc
+```
+
+输出：
+
+```
+121932631112635269
+```
+
+**用 scale 控制除法的小数位数**
+
+scale 默认是 0，所以除法是整除截断；先设置 scale 再除才能得到小数，而且结果是截断不是四舍五入。
+
+```bash
+echo "7 / 2" | bc
+echo "scale=2; 7 / 2" | bc
+echo "scale=4; 7 / 2" | bc
+```
+
+输出：
+
+```
+3
+3.50
+3.5000
+```
+
+注意 scale 是多少就显示多少位小数，末尾的 0 会被保留。
+
+**幂运算与负指数的 scale 陷阱**
+
+`^` 做幂运算，指数必须是整数；负指数得到的分数受 scale 影响，这是初学 bc 最容易遇到诡异结果的地方。
+
+```bash
+echo "2 ^ 10" | bc
+echo "2 ^ -2" | bc
+echo "scale=4; 2 ^ -2" | bc
+```
+
+输出：
+
+```
+1024
+0
+.2500
+```
+
+逐行解释：`2 ^ 10` 是 1024；`2 ^ -2` 本应是 0.25，但默认 scale=0 被截断成 0；设置 scale=4 后得到 `.2500`，bc 的小数省略前导 0，所以写成 `.2500` 而不是 `0.2500`。
+
+**取余运算也受 scale 影响**
+
+`%` 并不是整数取模，它按当前 scale 先算商再求余，想要整数取模就保持 scale=0。
+
+```bash
+echo "10 % 3" | bc
+echo "scale=2; 7 % 3" | bc
+```
+
+输出：
+
+```
+1
+.01
+```
+
+说明：`scale=2` 时 `7 / 3` 得到 2.33，于是余数为 `7 - 2.33 * 3 = 0.01`，显示为 `.01`。
+
+**用 sqrt 求平方根**
+
+`sqrt()` 是内置函数，不必加载数学库就能用；加 -l 只是顺便把 scale 预设成 20，这里用 `scale=10` 显式控制精度。
+
+```bash
+echo "scale=10; sqrt(2)" | bc -l
+```
+
+输出：
+
+```
+1.4142135623
+```
+
+结果是截断值，与四舍五入相比可能差一个末位；对负数开方会报运行时错误。
+
+**用数学库计算圆周率**
+
+加载数学库后 `a(x)` 是反正切函数，`a(1)` 等于四分之π，乘以 4 就得到π。
+
+```bash
+echo "scale=10; 4*a(1)" | bc -l
+```
+
+输出：
+
+```
+3.1415926535
+```
+
+同理，`s(x)`、`c(x)`、`l(x)`、`e(x)` 分别对应正弦、余弦、自然对数和指数，参数中的角度用弧度表示。
+
+**用 obase 把十进制转成二进制和十六进制**
+
+先设置 obase 再给出数字，输出就会按目标进制显示，十六进制的字母用大写。
+
+```bash
+echo "obase=2; 13" | bc
+echo "obase=16; 255" | bc
+```
+
+输出：
+
+```
+1101
+FF
+```
+
+**用 ibase 把十六进制转成十进制**
+
+输入数字按 ibase 解析，输出仍按默认的 obase=10 显示；十六进制数字必须写大写，小写字母会被当成变量名。
+
+```bash
+echo "ibase=16; FF" | bc
+echo "ibase=16; 2A + 1" | bc
+```
+
+输出：
+
+```
+255
+43
+```
+
+**ibase 与 obase 组合时的顺序陷阱**
+
+改了 ibase 之后，后续所有数字包括给 obase 赋的值都按新进制解释，调整顺序会得到完全不同的结果。
+
+```bash
+echo "ibase=16; obase=10; FF" | bc
+echo "obase=10; ibase=16; FF" | bc
+echo "ibase=16; obase=A; FF" | bc
+```
+
+输出：
+
+```
+FF
+255
+255
+```
+
+逐行解释：第一行先设 ibase=16，于是 `obase=10` 中的 10 被按十六进制解析成 16，输出仍是十六进制，FF 原样显示；第二行先设 obase=10 再改 ibase，此时 10 按十进制解释，得到正确的 255；第三行用十六进制的 A（即十进制 10）给 obase 赋值，是最简洁的正确写法。
+
+**变量赋值与 last 的配合**
+
+赋值语句不打印结果，只有表达式语句会把值显示出来；last 保存上一次被打印的数值，可以直接在后面的表达式里引用。
+
+```bash
+echo "a = 5; a * 2; last + 1" | bc
+```
+
+输出：
+
+```
+10
+11
+```
+
+说明：`a = 5` 不产生输出，`a * 2` 打印 10，`last + 1` 在 10 的基础上加 1 打印 11。
+
+**用 here-doc 定义阶乘函数**
+
+把多行程序写进 here-doc 交给 bc，可以定义带递归的函数；花括号内的语句可以换行书写，不必逐行加分号。
+
+```bash
+bc <<\u0027EOF\u0027
+define fact(n) {
+  if (n <= 1) return (1);
+  return (n * fact(n-1));
+}
+fact(5)
+fact(10)
+quit
+EOF
+```
+
+输出：
+
+```
+120
+3628800
+```
+
+说明：`define` 定义函数，`return` 返回值，`n-1` 的递归调用一路展开到 n<=1 的边界；`fact(10)` 即 3628800。需要在函数内部使用局部变量时在函数名后加 `auto 变量名` 列表。
+
+**用 for 循环求等差数列的和**
+
+for 的三个部分分别是初始化、循环条件和步进，循环体只有一条语句时可以省略花括号。
+
+```bash
+echo "s = 0; for (i = 1; i <= 10; i++) s += i; s" | bc
+```
+
+输出：
+
+```
+55
+```
+
+说明：`s += i` 是复合赋值，相当于 `s = s + i`；循环结束后最后的 `s` 是表达式语句，负责把累加结果打印出来，若写成赋值形式则不会有任何输出。
+
+**用 while 循环做累加**
+
+while 适合循环次数事先不确定的场景，多条语句要用花括号组成语句块。
+
+```bash
+echo "i = 1; s = 0; while (i <= 5) { s += i; i += 1 }; s" | bc
+```
+
+输出：
+
+```
+15
+```
+
+说明：条件 `i <= 5` 为真时反复执行块内的两条语句，块中各语句用分号分隔；`break` 可以提前跳出循环，结束条件不满足时循环自然终止。
+
+**把 shell 变量拼成表达式交给 bc**
+
+在脚本里先让 shell 展开变量，再把拼好的表达式送给 bc，就能用命令替换取得浮点计算结果。
+
+```bash
+a=7
+b=2
+result=\$(echo "scale=3; \$a / \$b" | bc)
+echo "结果=\$result"
+```
+
+输出：
+
+```
+结果=3.500
+```
+
+注意双引号让 shell 先完成变量展开，命令替换会去掉结果末尾的换行。若变量内容来自不可信输入，里面夹杂分号或函数调用会造成表达式注入，务必先做白名单校验。''',
   ),
   LinuxCommand(
     name: 'declare',
     category: CategoryId.shell,
-    function: '声明变量及其属性',
-    basicUsage:
-        'declare 声明变量并设置属性，是 bash 的类型化变量机制。declare -i x 声明整数变量（赋值时自动算术计算），declare -a arr 声明数组，declare -A map 声明关联数组（哈希表），declare -r 只读变量，declare -x 导出为环境变量。不带参数执行 declare 会列出所有变量及其属性。它让 bash 的变量能力超出简单的字符串，支持有限的类型约束。',
-    options: [
-      CommandOption('-i', '整数变量'),
-      CommandOption('-a', '数组'),
-      CommandOption('-A', '关联数组'),
-      CommandOption('-r', '只读'),
-      CommandOption('-x', '导出为环境变量'),
-    ],
-    examples: [
-      CommandExample('declare -i x=5', '声明整数变量'),
-      CommandExample('declare -a arr=(a b c)', '声明数组'),
-      CommandExample('declare -r PI=3.14', '声明只读变量'),
-    ],
+    function: '为 shell 变量声明属性并管理其取值与可见性的 bash 内建命令',
+    basicUsage: '''```bash
+declare [-aAfFgiIlnrtux] [-p] [变量名[=值] ...]
+```
+
+declare 是 bash 内建命令，用来声明变量并给它们附加属性。最基本的用法是 `declare 变量名=值`，效果看起来和直接赋值差不多，但 declare 的价值在于可以用选项规定这个变量以后怎样被对待：加上 -i 它就成为整数属性，加上 -r 之后不能再修改，加上 -x 就会导出给后续命令。多种属性可以一次加齐，例如 `declare -rx NAME=value` 同时设置只读和导出。属性一旦设置，后续对变量的赋值都会受它约束。
+
+不带变量名执行 declare 会列出当前所有变量；加上 -p 则会显示每个变量的属性和值，输出形如 `declare -i num="42"`，这种格式本身也是合法的 shell 代码，可以保存下来重新载入。如果加 -f，显示的是 shell 函数的定义，加 -F 则只显示函数名和属性而不列出函数体。想查询某一个变量的属性，就用 `declare -p 变量名`，这比翻遍整个变量列表方便得多。
+
+数组要靠 declare 来明确声明类型。-a 声明的是索引数组，下标从 0 开始，可以用 `arr=(10 20 30)` 这样的复合赋值一次性填好；-A 声明的是关联数组，下标可以是字符串，适合表示映射关系，需要在较新的 bash 中才可用。声明成数组之后，普通的标量赋值不会按预期工作，必须用带下标的赋值语法，这是初学时常踩的坑。
+
+整数属性 -i 用起来要格外留意。它会让变量在赋值时执行算术求值，所以给一个 -i 变量赋 `"3+4"` 得到的是 7 而不是字符串 `3+4`，这在做计数时很方便；但副作用是无效算式会被求成 0，例如把 `abc` 赋给整数变量，结果就是 0 而不是报错。如果既想要算术能力又不想被这种隐式转换影响，就需要权衡是否真的需要 -i。
+
+还有几类常用的属性。-l 和 -u 让变量在赋值时自动把所有字符转成小写或大写，适合规范化用户输入；-x 把变量导出到环境，让子进程也能看到；-r 把变量设为只读，之后既不能重新赋值也不能 unset；-n 给变量加上名称引用属性，让它指向另一个变量，对前者的读写实际操作的是后者。-t 给函数加 trace 属性，使其继承调用者的 DEBUG 和 RETURN 陷阱，对普通变量没有特殊含义。
+
+作用域方面，在函数内部使用 declare 默认会创建局部变量，效果和 local 一样，这对避免污染全局环境很有用；如果确实需要在函数里修改全局变量，就加 -g 强制在全局作用域创建或修改。属性也能用加号关闭，写作 `declare +属性 变量名`，例如 `declare +u word` 去掉大写属性；但 `+a`、`+A` 不能用来销毁数组变量，`+r` 也不能撤销只读属性。declare 只有短选项，没有长选项，所有属性字母可以组合在一起写。''',
+    options: '''- `-a`：把每个变量名声明为索引数组。下标是整数表达式，从 0 开始，可以用 `arr[1]=值` 单独赋值，也可以用 `arr=(值1 值2 ...)` 复合赋值。数组变量不能靠 `+a` 销毁。
+
+- `-A`：把每个变量名声明为关联数组，下标可以是任意字符串，适合做键值映射。与 -a 一样，访问和赋值都要带下标；`+A` 不能用来撤销数组属性。
+
+- `-f`：把每个名字当作 shell 函数处理。单独使用会列出所有函数的定义，跟变量名一起用则显示指定函数的定义，可用于查看某个函数当前的实现。
+
+- `-F`：只显示函数名和属性，不显示函数体，隐含了 -f 的效果。若通过 shopt 启用了 extdebug 选项，还会一并显示每个函数定义所在的文件名和行号，适合快速清点有哪些函数。
+
+- `-g`：强制变量在全局作用域创建或修改，即使 declare 写在函数内部也一样；在函数外使用时这个选项没有作用。想从函数里改动全局变量时用它替代普通的 declare。
+
+- `-i`：给变量设置整数属性，赋值时立即执行算术求值，例如 `declare -i n=3+4` 得到的 n 是 7。无效的算术表达式会被求成 0，所以赋文本值时要小心；浮点数同样无法保留。
+
+- `-I`：让新创建的局部变量继承外层同名变量的属性和值，名称引用属性除外；外层没有同名变量时，该局部变量初始为未设置状态。它用于函数内部，配合局部变量的场景。
+
+- `-l`：给变量设置小写属性，赋值时把所有大写字符转换成小写，同时会关掉大写属性。例如赋值 `HELLO` 后读出来是 `hello`，常用于统一用户输入的大小写。
+
+- `-n`：给变量名加上名称引用属性，使它成为指向另一个变量的引用，被指向的变量由该变量的值决定。除了修改引用属性本身之外，对引用变量的读写、赋值和属性修改都会作用到被指向的变量上；名称引用不能用于数组变量。
+
+- `-p`：显示每个指定变量的属性和值；不带变量名时显示所有具有相应属性的变量，不带任何其他选项则显示全部 shell 变量。它和 -f 一起用时用于显示函数，和其他属性选项一起用时用于按属性筛选。
+
+- `-r`：把变量设为只读，之后不能再通过赋值语句修改，也不能用 unset 删除，尝试赋值会报错。只读属性一旦设置就无法用 `+r` 取消，因此使用前要确认初始值正确。
+
+- `-t`：给每个名字加上 trace 属性。对函数而言，被跟踪的函数会继承调用者的 DEBUG 和 RETURN 陷阱，便于调试；对普通变量这个属性没有特殊含义。
+
+- `-u`：给变量设置大写属性，赋值时把所有小写字符转换成大写，同时会关掉小写属性。例如赋值 `hello` 后读出来是 `HELLO`，和 -l 的效果正好相反。
+
+- `-x`：把变量标记为导出，使其通过环境传递给后续执行的命令，子进程因此可以读到它。普通变量只在当前 shell 内可见，需要跨进程传递时才用 -x。
+
+- `+属性`：用加号代替减号可以关闭对应属性，例如 `declare +u word` 去掉大写属性、`declare +x VAR` 取消导出。例外是 `+a`、`+A` 不能销毁数组变量，`+r` 不能撤销只读属性。''',
+    examples: '''**声明变量并赋值**
+
+declare 后面跟变量名和值就能完成普通变量的声明，再单独赋值也可以。
+
+```bash
+declare name="Linux"
+echo \$name
+```
+
+输出：
+
+```
+Linux
+```
+
+**用 -i 获得整数属性**
+
+整数属性会在赋值时执行算术求值，所以赋进去的算式会被先算成结果。
+
+```bash
+declare -i n=5
+n="3+4"
+echo \$n
+```
+
+输出：
+
+```
+7
+```
+
+**整数属性对无效算式的处理**
+
+给整数变量赋一个不是算式的值时，它会被求成 0 而不是报错，这是 -i 最容易被忽视的副作用。
+
+```bash
+declare -i m=abc
+echo \$m
+```
+
+输出：
+
+```
+0
+```
+
+说明：如果变量本来应该保存文本，就不要给它加 -i，否则像 `abc` 这样的内容会被悄悄改成 0。
+
+**用 -a 声明索引数组**
+
+声明后可以用带下标的赋值语法填值，下标从 0 开始，也可以用括号一次性写入多个值。
+
+```bash
+declare -a arr=(10 20 30)
+echo \${arr[1]}
+```
+
+输出：
+
+```
+20
+```
+
+**用 -A 声明关联数组**
+
+关联数组允许用字符串作下标，适合保存键值映射，访问时同样要写方括号。
+
+```bash
+declare -A colors
+colors[red]=#FF0000
+echo \${colors[red]}
+```
+
+输出：
+
+```
+#FF0000
+```
+
+注意关联数组需要较新的 bash 版本支持，且必须用 `declare -A` 先声明才能用字符串下标赋值。
+
+**用 -x 导出变量到环境**
+
+导出的变量会进入环境变量表，后续启动的子进程也能读取到。
+
+```bash
+declare -x MYVAR=hello
+printenv MYVAR
+```
+
+输出：
+
+```
+hello
+```
+
+**用 -r 设置只读变量**
+
+只读变量不能再被赋值，试图修改会给出错误提示，适合定义不该被改动的常量。
+
+```bash
+declare -r PI=3.14
+echo "PI=\$PI"
+PI=3
+```
+
+输出：
+
+```
+PI=3.14
+bash: PI: readonly variable
+```
+
+第二行的报错因 shell 而异，只读属性一旦设置就无法通过 `+r` 取消。
+
+**用 -p 查询变量的属性与值**
+
+`-p` 加上变量名会以可重新执行的形式显示它的属性和当前值。
+
+```bash
+declare -i num=42
+declare -p num
+```
+
+输出：
+
+```
+declare -i num="42"
+```
+
+说明：输出里的 `-i` 表示整数属性，`num="42"` 是变量名和值；整行可以直接复制回 shell 执行以恢复这个变量。
+
+**用 -l 自动转小写**
+
+小写属性让变量在赋值时把所有大写字符转成小写，适合规范化输入。
+
+```bash
+declare -l lower="HELLO World"
+echo \$lower
+```
+
+输出：
+
+```
+hello world
+```
+
+**用 -u 自动转大写**
+
+大写属性和小写属性相反，赋值时会把所有小写字符转成大写。
+
+```bash
+declare -u upper="hello World"
+echo \$upper
+```
+
+输出：
+
+```
+HELLO WORLD
+```
+
+**用 -f 查看函数定义**
+
+加上 -f 会按 shell 可识别的格式打印函数的定义，便于确认函数当前的样子。
+
+```bash
+myfunc() { echo hi; }
+declare -f myfunc
+```
+
+输出：
+
+```
+myfunc () 
+{ 
+    echo hi
+}
+```
+
+**用 -F 只列出函数名**
+
+`-F` 隐含 -f 但只打印函数名和属性，不输出函数体，适合快速清点。
+
+```bash
+myfunc() { echo hi; }
+declare -F myfunc
+```
+
+输出：
+
+```
+myfunc
+```
+
+若启用了 extdebug 选项，还会多出定义该文件的位置和行号信息。
+
+**用 -n 建立名称引用**
+
+名称引用变量指向另一个变量，对它的读写实际上作用于被引用的变量。
+
+```bash
+target="hello"
+declare -n ref=target
+echo "REF=\$ref"
+ref="world"
+echo "TARGET=\$target"
+```
+
+输出：
+
+```
+REF=hello
+TARGET=world
+```
+
+说明：`ref` 的值是变量名 `target`，读取 ref 得到 target 的值 hello；给 ref 赋新值 world 实际上是给 target 赋值，所以 target 变成了 world。
+
+**用 + 关闭已有属性**
+
+把减号换成加号可以关掉属性，关闭后再赋值就按普通变量处理。
+
+```bash
+declare -u word=abc
+declare +u word
+word=xyz
+echo \$word
+```
+
+输出：
+
+```
+xyz
+```
+
+注意如果仍保留 -u 属性，赋 `xyz` 会被转成 `XYZ`；先用 `+u` 关掉大写属性，才能原样保留小写内容。''',
+  ),
+  LinuxCommand(
+    name: 'echo',
+    category: CategoryId.shell,
+    function: '把给定的字符串输出到标准输出',
+    basicUsage: '''```bash
+echo [-neE] [字符串...]
+```
+
+echo 做的事情很简单：把交给它的文字原样打印到屏幕上。当你在终端里输入 echo hello 再回车，屏幕上就出现 hello，光标跳到下一行——因为 echo 默认会在输出末尾补一个换行符。它接受的每个参数之间会自动用一个空格隔开，所以 echo hello world 显示的是 hello world，而不是挤在一起的 helloworld。如果参数本身带有引号、空格或特殊字符，用引号把它包起来就能作为一个整体输出。
+
+正因为这种"给什么就显示什么"的简单特性，echo 成了 shell 脚本里最常用的输出手段。写脚本时，你可以用它告诉用户程序进行到哪一步、显示一个变量展开后的值，或者在调试时打印一行信息确认代码有没有执行到某处。比如 echo "当前用户是 \$USER"，变量 USER 会先被展开成实际的用户名，再把整句话打印出来。
+
+它还能和重定向配合，把文字送进文件。用 echo "内容" > 文件名 会创建文件（若已存在则清空原内容）并写入，换成两个大于号 >> 则是在文件末尾追加而不覆盖原有的内容。它也可以接在管道后面，把生成的文本交给 grep、sed 这些工具继续加工，例如把一行文字送给 grep 做匹配。
+
+有几个细节值得留意。一是反斜杠转义：像 \\n 代表换行、\\t 代表制表符这类序列，有时候会被解释成真正的控制字符，有时候又被当成普通文本原样打印，取决于运行环境；想明确开启这种解释可以加 -e，想明确关闭就用 -E。二是当要输出的文字以减号开头时，echo 可能把开头的部分误当成选项处理。凡是对输出结果的精确性有要求，比如包含转义序列、以减号开头、内容来自不可信变量，更稳妥的做法是改用 printf，它的行为有统一标准，结果可预测。''',
+    options: '''- `-n`：不输出行尾的换行符。默认情况下 echo 打印完内容会把光标移到下一行，加上 -n 后光标停留在同一行的末尾。这在需要拼接多次输出、或者构造不带换行的提示语时很有用，例如 echo -n "请输入：" 之后用户的输入就会紧跟在冒号后面。
+
+- `-e`：启用对反斜杠转义序列的解释。开启后，字符串里的 \\n 会变成真正的换行、\\t 变成制表符、\\a 会触发终端响铃等。注意这只影响那些被 echo 认识的转义序列，未识别的序列通常原样保留。
+
+- `-E`：禁用对反斜杠转义序列的解释，这是多数环境下 echo 的默认行为。加上它是为了显式地告诉 echo 把所有内容当作普通文本打印，即使环境本身倾向于解释转义，也能保证输出原样。
+
+- `--`：表示选项结束，其后的所有参数都被当作普通字符串输出，即使以减号开头也不会被误认成选项。当需要打印以 -n、-e 之类开头的文字时，用它来消除歧义。
+
+echo 常用的反斜杠转义序列包括：\\a（响铃警报）、\\b（退格）、\\c（抑制后续输出，连末尾换行一起）、\\e 或 \\033（ESC 转义字符）、\\f（换页）、\\n（换行）、\\r（回车）、\\t（水平制表符）、\\v（垂直制表符）、\\\\（反斜杠本身）、\\0nnn（以八进制数 nnn 表示的字符）。''',
+    examples: '''**输出一行普通的文字**
+
+最基本的用法，把一段文字打印出来并自动换行。
+
+```bash
+echo "Hello, World"
+```
+
+输出：
+
+```
+Hello, World
+```
+
+**同时输出多个参数**
+
+echo 会用空格把各个参数隔开，所以下面两条命令输出相同。
+
+```bash
+echo hello world
+echo "hello" "world"
+```
+
+输出：
+
+```
+hello world
+hello world
+```
+
+**抑制末尾换行，让后续内容接在同一行**
+
+用 -n 去掉结尾换行，再输出另一段文字，两段会连成一行。
+
+```bash
+echo -n "Loading"
+echo "... done"
+```
+
+输出：
+
+```
+Loading... done
+```
+
+**输出带换行的多行文本**
+
+用 -e 开启转义，\\n 会被解释成真正的换行。
+
+```bash
+echo -e "第一行\\n第二行\\n第三行"
+```
+
+输出：
+
+```
+第一行
+第二行
+第三行
+```
+
+**输出制表符对齐的表格**
+
+\\t 产生制表符，可以把多列内容简单对齐。
+
+```bash
+echo -e "姓名\\t年龄\\t城市\\n张三\\t25\\t北京\\n李四\\t30\\t上海"
+```
+
+输出：
+
+```
+姓名    年龄    城市
+张三    25      北京
+李四    30      上海
+```
+
+**输出带颜色的文字**
+
+借助 \\033 产生 ESC 控制序列，这里把文字设为红色。注意要加 -e 才会解释转义。
+
+```bash
+echo -e "\\033[31m这是红色文字\\033[0m"
+```
+
+输出效果是在终端上显示红色的"这是红色文字"，末尾的 \\033[0m 用来恢复默认样式，避免后续输出也变红。
+
+**查看变量展开后的值**
+
+echo 会先把变量展开，再打印结果，常用于快速确认变量内容。
+
+```bash
+echo "当前用户是 \$USER，家目录是 \$HOME"
+```
+
+输出（因用户而异）：
+
+```
+当前用户是 root，家目录是 /root
+```
+
+**把文字写入文件（覆盖）**
+
+用 > 把输出重定向到文件，文件不存在就创建，存在则清空后写入。
+
+```bash
+echo "这是一行文字" > note.txt
+cat note.txt
+```
+
+输出：
+
+```
+这是一行文字
+```
+
+**把文字追加到文件末尾（不覆盖）**
+
+用 >> 在文件末尾追加内容，原有的内容会保留。
+
+```bash
+echo "第二行文字" >> note.txt
+cat note.txt
+```
+
+输出：
+
+```
+这是一行文字
+第二行文字
+```
+
+**打印以减号开头的文字**
+
+用 -- 结束选项解析，避免开头的减号被当成选项。
+
+```bash
+echo -- "-n 这不是选项，是普通文字"
+```
+
+输出：
+
+```
+-n 这不是选项，是普通文字
+```
+
+**打印包含引号和特殊字符的内容**
+
+用单引号包住内容，可以让里面的 \$, \\ 等特殊字符都按字面输出，不发生展开。
+
+```bash
+echo \u0027价格是 \$100，路径是 C:\\temp\u0027
+```
+
+输出：
+
+```
+价格是 \$100，路径是 C:\\temp
+```
+
+**作为管道的数据源**
+
+echo 生成的文本可以通过管道交给其他命令处理，这里交给 tr 把所有字母转成大写。
+
+```bash
+echo "hello linux" | tr \u0027a-z\u0027 \u0027A-Z\u0027
+```
+
+输出：
+
+```
+HELLO LINUX
+```
+
+**触发终端响铃**
+
+用 \\a 发出提示音，可用于脚本执行完时提醒用户。
+
+```bash
+echo -e "任务完成\\a"
+```
+
+输出"任务完成"的同时，终端会发出一声短促的响铃（是否发声取决于终端设置）。
+
+**输出不解释转义的原始内容**
+
+用 -E 明确关闭转义解释，\\n 就会作为两个字符原样打印。
+
+```bash
+echo -E "字面量 \\n 不会被换行"
+```
+
+输出：
+
+```
+字面量 \\n 不会被换行
+```''',
+  ),
+  LinuxCommand(
+    name: 'eval',
+    category: CategoryId.shell,
+    function: '把参数拼接后作为命令再次解析执行',
+    basicUsage: '''```bash
+eval [参数...]
+```
+
+eval 的核心动作可以概括为"先拼接、再解析、后执行"。它把交给它的所有参数按顺序用空格连接成一个字符串，然后把这个字符串当成一条完整的 shell 命令重新送回解析器解析一遍，并执行解析出来的结果。也就是说，参数会经历两轮处理：第一轮是 eval 收到参数时 shell 已经做过的普通展开，第二轮是 eval 把拼接后的字符串当作命令再次解析时所发生的新展开。
+
+这种二次解析让 eval 能完成普通命令做不到的事。比如变量里存放的不是数据而是一段命令文本时，直接写 \$cmd 只会把文本当成普通参数，而 eval "\$cmd" 会把文本内容当作真正的命令执行。又比如需要根据运行时才确定的变量名去取值，可以先拼出形如 echo \\\$\$name 的字符串再交给 eval，让 shell 在第二轮解析时把合成出来的变量名展开成它的值。
+
+拼接的细节直接影响结果。因为各参数是用空格连起来的，参数之间的边界在第二轮解析时会按 shell 通常的规则重新切分，所以带空格的值要事先用引号包好，否则会被拆成多个词。引号在第二轮解析中也会被重新解释，因此想让某个 \$ 或反斜杠保留到第二轮才展开，往往需要额外加一层转义或用单引号保护。由于 eval 会把字符串内容当命令执行，任何来自外部、不可信的文本都不应直接交给它，否则会变成命令注入的入口；能不用就尽量不用，必须用时也要先确认内容来源可靠。
+
+不带任何参数，或者参数展开后都是空字符串时，eval 不会执行任何命令，直接返回成功状态 0。带参数时，eval 的返回值就是它执行的那条命令的返回值。''',
+    options: '''eval 本身没有短选项或长选项，它把所有参数一视同仁地当作待拼接的命令文本。真正需要掌握的是它的参数处理规则，这些规则直接决定执行结果：
+
+- `参数拼接`：所有参数按给定顺序用单个空格连接成一个字符串，原先的参数个数和边界在第二轮解析时会重新按空白切分，因此含空格的值要提前用引号包住。
+
+- `二次解析`：拼接后的字符串会被 shell 完整地再解析、展开一次，所以像 \$变量、命令替换、通配符这些结构有机会在第二轮才生效，这是 eval 最关键也最容易出错的地方。
+
+- `引号与转义`：想让某个 \$、反斜杠或引号保留到第二轮再起作用，需要在第一轮就被保护起来，例如用反斜杠转义 \\\$，或用单引号让内容按字面传递；否则它们会在第一轮就被展开或消耗掉。
+
+- `返回值`：没有参数或参数全为空时返回 0；有参数时返回被执行命令的退出状态，可紧跟 echo \$? 查看。
+
+- `安全边界`：eval 会把内容当命令运行，永远不要把用户输入、网络数据或其他不可信内容未经检查就交给它，应当改用数组、间接展开等更安全的手段替代。''',
+    examples: '''**把变量里的命令文本当作命令执行**
+
+变量保存的是命令字符串时，eval 会让这段文本真正运行起来。
+
+```bash
+cmd="echo 来自变量的命令"
+eval "\$cmd"
+```
+
+输出：
+
+```
+来自变量的命令
+```
+
+**把多个参数拼接成一条命令**
+
+eval 先用空格把参数连起来再解析，所以下面这条命令执行的是 echo 你好 世界。
+
+```bash
+eval echo 你好 世界
+```
+
+输出：
+
+```
+你好 世界
+```
+
+**动态构造变量名并取出它的值**
+
+变量 name 保存变量名，先用转义让 \$ 留到第二轮，再由 eval 合成 \$score 并展开。
+
+```bash
+name=score
+score=98
+eval echo \\\$\$name
+```
+
+输出：
+
+```
+98
+```
+
+**变量中再嵌套变量时发生二次展开**
+
+第一轮只把 \$x 展开成字面文本 \$y，eval 在第二轮解析时才把 \$y 展开成最终值。
+
+```bash
+x=\u0027\$y\u0027
+y=最终值
+eval "echo \$x"
+```
+
+输出：
+
+```
+最终值
+```
+
+**执行含有多条命令的字符串**
+
+用分号分隔的多条命令会一并被解析执行。
+
+```bash
+cmd="echo 第一行; echo 第二行"
+eval "\$cmd"
+```
+
+输出：
+
+```
+第一行
+第二行
+```
+
+**带空格的参数要用引号保护**
+
+字符串里的引号会在第二轮解析时生效，把 hello world 保留成一个整体参数。
+
+```bash
+args="echo \u0027hello world\u0027"
+eval "\$args"
+```
+
+输出：
+
+```
+hello world
+```
+
+**eval 的返回值来自被执行的命令**
+
+紧跟 echo \$? 可以看到，eval 直接把内部命令的退出状态当作自己的状态返回。
+
+```bash
+eval "false"; echo "状态=\$?"
+eval "true"; echo "状态=\$?"
+```
+
+输出：
+
+```
+1
+0
+```
+
+**无参数或空参数时返回成功**
+
+没有任何命令被执行时，eval 返回 0。
+
+```bash
+eval; echo "状态=\$?"
+eval ""; echo "状态=\$?"
+```
+
+输出：
+
+```
+0
+0
+```
+
+**用 eval 完成带重定向的命令**
+
+字符串中的重定向符号会在第二轮解析中生效，把输出写进文件。
+
+```bash
+eval "echo 写入文件 > /tmp/eval_demo.txt"
+cat /tmp/eval_demo.txt
+```
+
+输出：
+
+```
+写入文件
+```
+
+**用变量拼接出要执行的动作**
+
+命令名本身也可以来自变量，eval 让拼接后的整条字符串被执行。
+
+```bash
+action=echo
+eval "\$action 动态命令"
+```
+
+输出：
+
+```
+动态命令
+```
+
+**不可信输入会被当作命令执行**
+
+下面的例子故意演示风险：用户输入中的分号被解析成命令分隔符，导致额外命令被执行。
+
+```bash
+user_input=\u0027echo 第一行; echo 这是被注入的命令\u0027
+eval "\$user_input"
+```
+
+输出：
+
+```
+第一行
+这是被注入的命令
+```
+
+这里第二行并不是原本想输出的数据，而是被当作新命令执行的结果，说明为什么绝不能对不可信内容使用 eval。''',
+  ),
+  LinuxCommand(
+    name: 'exec',
+    category: CategoryId.shell,
+    function: '用指定命令替换当前进程或重定向当前 shell',
+    basicUsage: '''```bash
+exec [-cl] [-a 名称] [命令 [参数...]]
+```
+
+exec 的行为分成两种情形，关键看有没有给出要执行的命令。给出命令时，exec 会用这个命令替换掉当前的 shell 进程，整个过程不创建新进程，替换后的命令沿用原来的进程号。这意味着脚本里写在 exec 后面的内容都不会再执行，因为当前 shell 已经被命令占用了；当这个命令运行结束，整个 shell 会话或脚本也就随之结束。交互终端里执行 exec 后，退出命令就等于退出登录。
+
+不给命令、只给出重定向时，exec 会把重定向永久地应用到当前 shell 上，此后所有命令的输入输出都按新的设置走。比如用 exec 把标准输出指向某个文件，接下来脚本里的每一条 echo 都会写进这个文件，直到再次改变重定向为止。既不给命令也不给重定向时，exec 什么也不做，直接返回成功。
+
+如果给出的命令无法执行，非交互环境下的 shell 通常会以错误状态退出，交互环境则只是返回失败、保留当前 shell；需要让非交互 shell 在失败后继续运行时，可以打开 execfail 选项。替换发生时命令的参数会原样传过去，而进程的输入输出描述符、当前目录、环境变量等都会延续给新命令，因此 exec 常被用来在脚本末尾把控制权彻底交给另一个程序。''',
+    options: '''- `-c`：让被执行的命令在一个空环境中运行，原来导出的环境变量不会传给它。适合需要干净环境的场景，例如验证某个程序是否只依赖显式传入的配置。
+
+- `-l`：在传给命令的第零个参数开头放一个连字符，登录程序就是这么做的。一些程序会根据第零个参数是否以连字符开头来判断自己是否被当作登录会话启动，从而改变初始化行为。
+
+- `-a 名称`：把"名称"作为第零个参数传给要执行的命令，用来掩盖或伪装程序名。它只影响命令看到的自身名字，不改变实际运行的文件。单独使用而不给命令时不起作用。
+
+- 不带选项与命令：只带重定向时，重定向对当前 shell 生效并返回状态；完全不带参数时不做任何事。命令无法执行时，非交互 shell 默认退出，可用 shopt -s execfail 让它继续。''',
+    examples: '''**用命令替换当前 shell**
+
+exec 后面的命令不会运行，因为当前 shell 已经被 echo 替换掉了。
+
+```bash
+bash -c \u0027echo 旧 shell; exec echo 新命令; echo 这行不会出现\u0027
+```
+
+输出：
+
+```
+旧 shell
+新命令
+```
+
+"这行不会出现"没有打印，说明 exec 之后原 shell 的控制流已经终止。
+
+**替换前后进程号保持不变**
+
+exec 不创建新进程，替换后的 bash 与原来的 bash 拥有同一个进程号。
+
+```bash
+bash -c \u0027echo "替换前 PID=\$\$"; exec bash -c "echo \\"替换后 PID=\\\$\\\$\\""\u0027
+```
+
+输出（进程号因环境而异，但两行相同）：
+
+```
+替换前 PID=12345
+替换后 PID=12345
+```
+
+**只带重定向时影响当前 shell**
+
+后续所有命令的输出都被送到文件，而 shell 本身继续存活。
+
+```bash
+bash -c \u0027exec > /tmp/exec_all.txt; echo 第一行; echo 第二行\u0027
+cat /tmp/exec_all.txt
+```
+
+输出：
+
+```
+第一行
+第二行
+```
+
+两条 echo 的输出都进了文件，终端上只看到 cat 的结果。
+
+**把标准错误一起重定向**
+
+先重定向标准输出，再把标准错误指向同一处，两类信息都会进入文件。
+
+```bash
+bash -c \u0027exec > /tmp/out.txt 2>&1; echo 标准输出; echo 标准错误 >&2\u0027
+cat /tmp/out.txt
+```
+
+输出：
+
+```
+标准输出
+标准错误
+```
+
+**用 -a 自定义第零个参数**
+
+命令看到的自身名字变成了指定的"假名字"。
+
+```bash
+bash -c \u0027exec -a 假名字 bash -c "echo \\\$0"\u0027
+```
+
+输出：
+
+```
+假名字
+```
+
+**用 -l 模拟登录时带连字符的参数**
+
+加上 -l 后，第零个参数前多了一个连字符，这类程序通常会据此进入登录模式。
+
+```bash
+bash -c \u0027exec -l -a 假名字 bash -c "echo \\\$0"\u0027
+```
+
+输出：
+
+```
+-假名字
+```
+
+**用 -c 以空环境执行命令**
+
+原先导出的变量没有被继承，所以在子 shell 里读到的 MYVAR 是空的。
+
+```bash
+bash -c \u0027export MYVAR=可见; exec -c bash -c "echo MYVAR=\\\$MYVAR"\u0027
+```
+
+输出：
+
+```
+MYVAR=
+```
+
+**命令无法执行时非交互 shell 退出**
+
+不存在的命令导致 exec 失败，后面的 echo 没有机会执行，外层收到 127。
+
+```bash
+bash -c \u0027exec 不存在命令xyz 2>/dev/null; echo 这行不会出现\u0027; echo "退出码=\$?"
+```
+
+输出：
+
+```
+退出码=127
+```
+
+**用 execfail 让 shell 在失败后继续**
+
+打开 execfail 后，exec 失败只返回错误状态而不退出，后续命令照常运行。
+
+```bash
+bash -c \u0027shopt -s execfail; exec 不存在命令xyz 2>/dev/null; echo "exec状态=\$?"; echo 仍存活\u0027
+```
+
+输出：
+
+```
+exec状态=127
+仍存活
+```
+
+**把参数传给被执行的命令**
+
+exec 后面的参数会原样成为新命令的参数。
+
+```bash
+bash -c \u0027exec echo 参数一 参数二\u0027
+```
+
+输出：
+
+```
+参数一 参数二
+```
+
+**在脚本末尾把控制权交给另一个程序**
+
+脚本完成准备工作后，用 exec 让后续过程直接变成目标程序，避免多留一层进程。
+
+```bash
+cat > run.sh <<\u0027EOF\u0027
+echo 准备完成，开始替换
+exec echo 程序已接管
+echo 这行不会执行
+EOF
+bash run.sh
+```
+
+输出：
+
+```
+准备完成，开始替换
+程序已接管
+```''',
+  ),
+  LinuxCommand(
+    name: 'exit',
+    category: CategoryId.shell,
+    function: '让当前 shell 以指定退出码结束',
+    basicUsage: '''```bash
+exit [退出码]
+```
+
+exit 用来结束当前 shell 或脚本，并把一个退出码交给调用它的父进程。给出退出码时，shell 就以这个数字作为状态结束；不给退出码时，则把最近一条命令的退出状态当作自己的结果，所以 exit 经常接在一段处理逻辑之后，把成败情况原样传递出去。调用方可以用特殊变量 \$? 取到这个状态，据此判断脚本是成功还是失败。
+
+退出码只能取 0 到 255 之间的整数，0 表示成功，非 0 表示某种失败。如果给出的数字超出范围，shell 会按 256 取模后再使用，例如 300 会变成 44，256 会变成 0，负数 -1 会变成 255，因此写大数时要格外小心，别让本想表示失败的数字模成了 0。传入的不是整数时，exit 会报 numeric argument required 并以状态 2 结束。脚本设置了 EXIT 陷阱的话，在真正退出之前还会先执行陷阱里安排的清理工作。
+
+exit 一旦执行就不会返回，写在它后面的命令都没有机会运行，所以它常被放在脚本的末尾、错误分支里，或者用来提前终止整个流程。需要结束的只是某个函数或被 source 的文件时，应当改用 return，因为 exit 会把整个 shell 一起关掉。''',
+    options: '''exit 没有短选项或长选项，它只接受一个可选的整数参数，写法和含义如下：
+
+- `退出码`：可选整数，指定 shell 结束时的状态，有效范围是 0 到 255；省略时采用最后一条命令的退出状态。可写成 exit 0 表示成功，exit 1 表示一般失败。
+
+- `退出码范围`：超过 255 或为负数时按 256 取模，例如 exit 300 得到 44，exit -1 得到 255；非整数参数会被拒绝，报 numeric argument required，退出状态为 2。
+
+- `与 return 的区别`：exit 结束的是整个 shell 或脚本，执行后不会再回到调用处；return 只从当前函数或被 source 的文件中返回，可以继续其后的代码。在脚本顶层直接写 return 会报错，在函数中用 exit 则会连整个脚本一起结束。
+
+- `EXIT 陷阱`：设置了 trap ... EXIT 时，无论正常退出还是出错退出，陷阱都会在 shell 终止前执行，适合做资源清理和临时文件删除。
+
+- `无参数形式`：单独写 exit 等价于 exit \$?，把上一条命令的状态透传出去，常用于脚本的收尾行。''',
+    examples: '''**以指定退出码结束脚本**
+
+exit 之后的命令不再执行，外层通过 \$? 拿到 3。
+
+```bash
+cat > demo.sh <<\u0027EOF\u0027
+echo 开始
+exit 3
+echo 这行不会执行
+EOF
+bash demo.sh; echo "脚本退出码=\$?"
+```
+
+输出：
+
+```
+开始
+脚本退出码=3
+```
+
+**不带参数时沿用上一条命令的状态**
+
+前面的 false 返回 1，所以无参数的 exit 也让 shell 以 1 结束。
+
+```bash
+bash -c \u0027false; exit\u0027; echo "退出码=\$?"
+```
+
+输出：
+
+```
+退出码=1
+```
+
+**上一条命令成功时退出码为 0**
+
+把 false 换成 true，退出状态随之变成 0。
+
+```bash
+bash -c \u0027true; exit\u0027; echo "退出码=\$?"
+```
+
+输出：
+
+```
+退出码=0
+```
+
+**把上一条命令的状态原样透传出去**
+
+用 \$? 把内部命令的失败状态直接作为退出码返回。
+
+```bash
+bash -c \u0027不存在的命令xyz 2>/dev/null; exit \$?\u0027; echo "退出码=\$?"
+```
+
+输出：
+
+```
+退出码=127
+```
+
+**退出码超过 255 时按 256 取模**
+
+300 对 256 取模得 44，256 取模后变成 0，可能把失败误报成成功。
+
+```bash
+bash -c \u0027exit 300\u0027; echo "300 的退出码=\$?"
+bash -c \u0027exit 256\u0027; echo "256 的退出码=\$?"
+```
+
+输出：
+
+```
+300 的退出码=44
+256 的退出码=0
+```
+
+**负数退出码同样取模**
+
+-1 按 256 取模得到 255。
+
+```bash
+bash -c \u0027exit -1\u0027; echo "退出码=\$?"
+```
+
+输出：
+
+```
+退出码=255
+```
+
+**非整数参数被拒绝**
+
+传入 abc 时报错，并以状态 2 结束，提示文字因环境而异。
+
+```bash
+bash -c \u0027exit abc\u0027; echo "退出码=\$?"
+```
+
+输出：
+
+```
+bash: line 1: exit: abc: numeric argument required
+退出码=2
+```
+
+**退出前触发 EXIT 陷阱**
+
+陷阱里的清理动作在 shell 真正结束前执行。
+
+```bash
+bash -c \u0027trap "echo 执行清理" EXIT; echo 主流程; exit 0\u0027; echo "退出码=\$?"
+```
+
+输出：
+
+```
+主流程
+执行清理
+退出码=0
+```
+
+**脚本顶层使用 return 会报错**
+
+return 只能用在函数或被 source 的文件里，直接写在脚本顶层会失败。
+
+```bash
+cat > badreturn.sh <<\u0027EOF\u0027
+return 5
+EOF
+bash badreturn.sh; echo "退出码=\$?"
+```
+
+输出：
+
+```
+badreturn.sh: line 1: return: can only `return\u0027 from a function or sourced script
+退出码=2
+```
+
+**函数里的 return 只结束函数，exit 结束整个脚本**
+
+用 return 时脚本继续往下走，换成 exit 则整个脚本结束。
+
+```bash
+cat > func.sh <<\u0027EOF\u0027
+f() { echo 函数内; return 7; }
+f
+echo 函数返回后仍继续
+exit 9
+EOF
+bash func.sh; echo "退出码=\$?"
+```
+
+输出：
+
+```
+函数内
+函数返回后仍继续
+退出码=9
+```
+
+**在错误分支中提前退出**
+
+条件不满足时打印提示并以状态 1 结束，满足时正常往下走。
+
+```bash
+cat > check.sh <<\u0027EOF\u0027
+[ -f "\$1" ] || { echo "文件不存在"; exit 1; }
+echo "文件存在"
+EOF
+touch demo.txt
+bash check.sh demo.txt; bash check.sh /不存在的路径; echo "最后退出码=\$?"
+```
+
+输出：
+
+```
+文件存在
+文件不存在
+最后退出码=1
+```''',
+  ),
+  LinuxCommand(
+    name: 'export',
+    category: CategoryId.shell,
+    function: '把变量或函数导出为环境变量供子进程使用',
+    basicUsage: '''```bash
+export [-fn] [name[=value] ...]
+export -p
+```
+
+export 给变量打上一个"导出"的标记，让它可以作为环境变量传递给由当前 shell 启动的子进程。默认情况下，你在 shell 里定义的变量只在这个 shell 内部有效，子进程看不到它；一旦用 export 导出，这个变量就会进入环境变量表，子进程启动时会把它一起继承过去。这也是 export 最主要的用途：把配置传递给外部程序。最常见的场景是设置 PATH、LANG、EDITOR、HOME 这类环境变量，让随后运行的命令和脚本能读到正确的配置。
+
+用法很直接。可以先赋值再导出，也可以在 export 后面直接写 `名字=值` 一步完成，两种写法效果一样。一次给出多个名字就能同时导出多个变量，名字之间用空格隔开。赋值里如果包含空格或特殊字符，记得用引号把这个值包起来，否则会被拆开或发生不需要的展开。不带任何参数单独运行 export，会把当前所有已导出的变量和函数列出来，方便你确认环境里到底有什么。
+
+已经导出的变量仍然可以在当前 shell 里像普通变量一样重新赋值，新值同样会传给以后启动的子进程。要留意的是，环境变量的传递是单向的：子进程拿到的是父进程当时的一份副本，子进程里对它的任何修改都不会反过来影响父 shell。如果只想让变量留在当前 shell 而不传给子进程，就不要导出它；已经导出的可以用 -n 把导出属性去掉，变量本身还会保留。除了变量，函数也能导出，这要用 -f，导出的函数可以被子 bash 进程调用，在编写需要层层调用helper函数的脚本时很有用。
+
+什么时候该 export？凡是希望外部程序或子脚本读取的配置，都要导出；只是在当前脚本内部用作临时计算的变量，保持不导出更干净，也避免污染子进程的环境。写好脚本后，用 export -p 快速核对一遍导出的内容，是个不错的习惯。''',
+    options: '''- 无参数：列出当前 shell 中所有已导出的变量和函数。输出的每一行形如 `declare -x 名字="值"`，函数则以 `declare -fx` 开头，可以直接看清哪些内容会被子进程继承。
+
+- `-p`：显式地按可重新输入的格式打印所有导出的变量和函数，输出形式与不带参数时相同。把它重定向到文件就相当于保存了当前的环境快照，之后用 source 载入即可恢复这些导出设置。它常和 grep 配合用来确认某个变量是否已被导出。
+
+- `-n`：移除指定名字的导出属性，但变量或函数本身并不被删除。加上 -n 后，这些名字不再传给子进程，在当前 shell 里依然可以正常引用。注意它和 unset 不同：unset 是彻底删除，而 export -n 只取消"可导出"这一层属性。
+
+- `-f`：把后面的名字当作函数而不是变量来处理。不带 -f 时 export 只认变量；要导出函数供子 shell 使用就必须加上它，例如 `export -f 函数名`。与之对应，取消函数的导出属性写成 `export -nf 函数名`。
+
+- `--`：表示选项结束，其后的参数一律按变量名处理。当变量名字可能以减号开头、被误认为选项时，用它来消除歧义。
+
+导出变量对子进程的影响要特别记住三点：一是只有导出的变量才会进入环境并被子进程继承，普通变量不会；二是继承发生在子进程启动的那一刻，之后父进程再改动变量，已经运行的子进程不会感知；三是子进程的修改只作用于它自己，永远不会回写到父进程，这是环境变量单向传递的本质。''',
+    examples: '''**设置并立即导出一个变量**
+
+在 export 后面直接写 `名字=值`，赋值和导出一步完成。
+
+```bash
+export NAME="Linux"
+echo "\$NAME"
+```
+
+输出：
+
+```
+Linux
+```
+
+**先赋值再导出**
+
+也可以先像普通变量一样赋值，再用 export 加上导出属性，两种写法效果相同。
+
+```bash
+NAME="Linux"
+export NAME
+printenv NAME
+```
+
+输出：
+
+```
+Linux
+```
+
+**一次导出多个变量**
+
+多个名字之间用空格隔开，export 会依次处理。
+
+```bash
+export A=1 B=2 C=3
+echo "\$A \$B \$C"
+```
+
+输出：
+
+```
+1 2 3
+```
+
+**查看所有已导出的变量**
+
+不带参数运行 export 会列出全部导出项，这里用 grep 只看其中有关 HOME 的一行。
+
+```bash
+export | grep \u0027declare -x HOME=\u0027
+```
+
+输出：
+
+```
+declare -x HOME="/root"
+```
+
+**用 -p 查看可重用的导出格式**
+
+export -p 的输出可以直接作为脚本输入重新执行，用 grep 过滤也能核对单个变量。
+
+```bash
+export -p | grep \u0027declare -x HOME=\u0027
+```
+
+输出：
+
+```
+declare -x HOME="/root"
+```
+
+**子进程继承导出的变量**
+
+导出之后，新启动的 bash 子进程能读到这个变量。
+
+```bash
+export greeting="hello"
+bash -c \u0027echo "子进程看到: \$greeting"\u0027
+```
+
+输出：
+
+```
+子进程看到: hello
+```
+
+**未导出的变量子进程看不到**
+
+作为对比，普通变量不进入环境，子进程里取到的会是空值。
+
+```bash
+private_var="只在当前 shell"
+bash -c \u0027echo "子进程看到: [\$private_var]"\u0027
+```
+
+输出：
+
+```
+子进程看到: []
+```
+
+方括号里空着，说明子进程完全没有继承 private_var。
+
+**用 -n 取消导出属性**
+
+export -n 只去掉导出标记，变量在当前 shell 里仍然存在，只是不再传给子进程。
+
+```bash
+export VAR="值"
+export -n VAR
+bash -c \u0027echo "子进程看到: [\$VAR]"\u0027
+echo "当前 shell 仍有: \$VAR"
+```
+
+输出：
+
+```
+子进程看到: []
+当前 shell 仍有: 值
+```
+
+**在 PATH 末尾追加一个目录**
+
+这是 export 极常见的用途，把新目录加进可执行文件的搜索路径并立即导出。
+
+```bash
+export PATH="\$PATH:/opt/myapp/bin"
+echo "\$PATH"
+```
+
+输出因环境而异，末尾会多出新加的目录，例如：
+
+```
+/usr/local/bin:/usr/bin:/bin:/opt/myapp/bin
+```
+
+**设置语言环境变量**
+
+把 LANG 导出后，依赖区域设置的程序（如 locale）就能读到新值。
+
+```bash
+export LANG="zh_CN.UTF-8"
+locale | grep LANG
+```
+
+输出：
+
+```
+LANG=zh_CN.UTF-8
+```
+
+**用 -f 导出函数供子 shell 调用**
+
+函数默认不会传给子 bash，加 -f 导出后子进程就能直接调用它。
+
+```bash
+greet() { echo "你好, \$1"; }
+export -f greet
+bash -c \u0027greet 世界\u0027
+```
+
+输出：
+
+```
+你好, 世界
+```
+
+**子进程修改变量不影响父进程**
+
+子进程拿到的只是副本，它改动 COUNT 不会回写到父 shell。
+
+```bash
+export COUNT=5
+bash -c \u0027COUNT=99; echo "子进程: \$COUNT"\u0027
+echo "父进程: \$COUNT"
+```
+
+输出：
+
+```
+子进程: 99
+父进程: 5
+```
+
+**赋值包含空格时用引号**
+
+用引号包住含空格的值，export 才会把它当作一个完整的字符串导出。
+
+```bash
+export MESSAGE="hello world"
+bash -c \u0027echo "\$MESSAGE"\u0027
+```
+
+输出：
+
+```
+hello world
+```
+
+**确认某个变量是否已被导出**
+
+export -p 只列出导出的变量，配合 grep 就能判断一个变量有没有导出属性。
+
+```bash
+FOO=bar
+export -p | grep -q \u0027FOO\u0027 && echo "已导出" || echo "未导出"
+export FOO
+export -p | grep -q \u0027FOO\u0027 && echo "已导出" || echo "未导出"
+```
+
+输出：
+
+```
+未导出
+已导出
+```''',
+  ),
+  LinuxCommand(
+    name: 'false',
+    category: CategoryId.shell,
+    function: '什么都不做并返回失败状态',
+    basicUsage: '''```bash
+false
+```
+
+false 的唯一作用就是表示失败：它不产生任何输出，也不改变环境，运行后只是把退出状态设为 1。在 shell 看来，0 代表成功，非 0 代表失败，而 false 提供的正是一个稳定的、恒为失败的结果，常用来表示条件不成立或操作未成功。
+
+最典型的场景是构造 until 循环。until 会在条件返回非 0 时反复执行循环体，所以 until false 的条件永远不满足，循环会一直进行，直到被 break 或外部信号终止；反过来，把 false 直接放进 while 的条件里，循环体则一次都不会执行。条件判断中，if false 永远走不到 then 分支，会直接跳到 else，适合测试或占位。
+
+在 && 和 || 组成的命令链里，false 表示恒假的一环：放在 && 左边时右侧被短路跳过，放在 || 左边时右侧一定会执行，因此它常被用来测试兜底逻辑。用 ! 对 false 取反可以得到成功状态 0。把 false 存进变量再执行，还能当作布尔假值来控制分支走向。
+
+false 忽略后面给出的所有参数，写 false 任意内容 依然是失败状态；它本身不接受选项，也不把 -- 当作特殊标记。想查看它的结果，紧跟 echo \$? 即可。''',
+    options: '''false 没有任何短选项或长选项，它不接受选项，也不对 -- 做特殊处理，给出的所有参数都会被忽略。需要掌握的是它恒定的返回值和由此带来的用法：
+
+- `返回值`：false 总是返回退出状态 1，表示失败；紧跟 echo \$? 可以看到这个结果。
+
+- `在循环中`：until false 的条件永远非 0，可构造无限循环，需在循环体内用 break 跳出；while false 的循环体则一次也不会执行。
+
+- `在条件中`：if false; then ...; else ...; fi 总会进入 else 分支，适合占位或验证分支逻辑。
+
+- `在 && 与 || 中`：false && 命令 会让右侧被短路跳过；false || 命令 会让右侧一定执行，常用于兜底。
+
+- `取反与布尔值`：! false 得到状态 0；把 false 或 true 存进变量再执行，可以当作布尔开关使用。''',
+    examples: '''**返回失败状态 1**
+
+false 不输出任何内容，只把状态设为 1。
+
+```bash
+false; echo "状态=\$?"
+```
+
+输出：
+
+```
+状态=1
+```
+
+**用 until false 构造无限循环**
+
+until 在条件非 0 时持续执行，false 让条件永远不满足，循环靠 break 退出。
+
+```bash
+i=0
+until false; do
+  echo "第 \$((i+1)) 次"
+  i=\$((i+1))
+  [ \$i -ge 3 ] && break
+done
+```
+
+输出：
+
+```
+第 1 次
+第 2 次
+第 3 次
+```
+
+**在 if 条件中走 else 分支**
+
+条件恒假，then 里的命令不会执行。
+
+```bash
+if false; then echo 成立; else echo 不成立; fi
+```
+
+输出：
+
+```
+不成立
+```
+
+**在 && 链中阻断后续命令**
+
+左侧失败，&& 右侧被短路跳过，因此没有输出。
+
+```bash
+false && echo 这行不会执行
+```
+
+输出为空，因为 false 返回 1，&& 右侧被短路。
+
+**让 || 右侧作为兜底执行**
+
+左侧失败时 || 右侧一定会运行。
+
+```bash
+false || echo 执行兜底
+```
+
+输出：
+
+```
+执行兜底
+```
+
+**用 ! 取反得到成功状态**
+
+对 false 取反后，状态变成 0。
+
+```bash
+! false; echo "状态=\$?"
+```
+
+输出：
+
+```
+状态=0
+```
+
+**while false 的循环体一次也不执行**
+
+条件一开始就失败，循环体被跳过。
+
+```bash
+while false; do echo 不会执行; done
+echo "循环结束"
+```
+
+输出：
+
+```
+循环结束
+```
+
+**把 false 当作布尔假值使用**
+
+把 false 存进变量再作为命令执行，条件判断会得到假。
+
+```bash
+ok=false
+if \$ok; then echo 成功; else echo 尚未成功; fi
+```
+
+输出：
+
+```
+尚未成功
+```''',
+  ),
+  LinuxCommand(
+    name: 'history',
+    category: CategoryId.shell,
+    function: '显示和管理当前会话的命令历史记录',
+    basicUsage: '''```bash
+history [n]
+history -c
+history -d offset
+history -d start-end
+history [-anrw] [filename]
+history -ps arg
+```
+
+history 用来查看和管理当前 shell 会话记住的命令历史。直接输入 history 而不带任何参数，它会把历史列表里的命令按编号从旧到新列出来，每行前面带一个序号，方便你了解自己执行过什么。序号会随着新命令不断增大，即使中间清掉一些条目也不会重新编号。如果某条命令前面带一个星号 `*`，表示这条命令被修改过。
+
+历史并不只存在于内存里。bash 会把命令保存到历史文件中，默认位置由 HISTFILE 指定，通常是家目录下的 .bash_history。每次会话中新输入的命令先积攒在内存的历史列表里，条数由 HISTSIZE 限制；当 shell 退出时，这些内容才被写回历史文件，文件的最大行数由 HISTFILESIZE 控制。history 的 -w、-r、-a、-n 几个选项就是用来手动在内存列表和历史文件之间同步的，让你不必等到退出就能保存或载入历史。
+
+除了查看，history 还能修改历史：-c 清空整个列表，-d 删除指定位置或某个范围的条目，-s 往列表末尾追加一条，-p 则可以先预览历史替换的结果而不真的执行。这些功能在你想去掉历史里误输入的敏感命令、或者复用以前执行过的长命令时很有用。
+
+有几个细节值得注意。历史列表默认只在当前 shell 会话中有效，新开一个终端看不到别的会话里刚输入的命令，除非先把历史写入文件再读进来。HISTCONTROL 可以控制哪些命令不被记录，例如以空格开头的命令、与上一重复的命令。想给历史加上时间戳可以设置 HISTTIMEFORMAT。另外，-w、-r、-a、-n 这几个选项后面还可以跟一个文件名，用它来代替默认的 HISTFILE，这在需要把历史单独备份或导入时很方便。''',
+    options: '''- 不带选项时直接列出全部历史记录，每行由序号和命令两部分组成；序号越大表示命令越新。
+
+- `n`：只显示最后 n 条历史。写成 `history 10` 就只列出最近的十条命令。
+
+- `-c`：清空当前会话的历史列表。这是一个不可撤销的操作，执行后之前的条目就找不回来了，除非事先用 -w 把历史写入了文件。
+
+- `-d offset`：删除历史列表中位于 offset 位置的条目。offset 为正数时按 history 显示出来的序号指定；为负数时表示从末尾往前数，-1 指的是当前这条 `history -d` 命令本身，-2 是它前面一条，以此类推。
+
+- `-d start-end`：删除从 start 到 end 之间（含两端）的一段历史，start 和 end 同样可以是正数或负数，正负含义与上一条相同。
+
+- `-a`：把"新"的历史行追加到历史文件，也就是本次会话中输入过、但还没有写入文件的那些命令。它只追加增量，不会覆盖文件里已有的内容。
+
+- `-n`：把历史文件中尚未读入的行加入当前历史列表，也就是别的会话在这期间追加进文件的命令。它适合在不重启 shell 的情况下同步其他会话的历史。
+
+- `-r`：读取历史文件，并把文件内容追加到当前历史列表的末尾。注意是追加而不是替换，所以执行后可能看到同一条命令出现多次。
+
+- `-w`：把当前的历史列表写入历史文件，并覆盖文件原有内容。这是保存本次会话历史的直接方式。
+
+- `-p arg`：对参数 arg 执行历史替换，并把结果打印到标准输出，但不会把结果存入历史列表。你可以在真正执行前先用它确认 `!!`、`!字符串` 这类替换展开成了什么命令。
+
+- `-s arg`：把参数作为单条记录加到历史列表末尾。添加之前，历史列表中原有的最后一条会被移除，所以它的效果更接近"用新命令替换掉最后一条历史"，常用于先构造好命令再执行。
+
+- `filename`：跟在 -w、-r、-a、-n 后面的可选文件名，指定要读写的历史文件。不提供时使用 HISTFILE 的值；如果 HISTFILE 未设置或为空，这些选项不产生任何效果。
+
+history 的行为还受一组环境变量控制，下面几个最常用：
+
+- `HISTSIZE`：决定内存中历史列表最多保留多少条命令。设为 0 表示不保存任何命令，设为负数则表示不设上限。读取启动文件后 bash 的默认值通常是 500。
+
+- `HISTFILE`：指定历史文件的路径，默认是 `~/.bash_history`。如果把它设为空或未设置，shell 退出时不会保存历史。
+
+- `HISTFILESIZE`：限制历史文件的最大行数。给历史文件写入新内容时，超出部分会从最旧的记录开始删除。设为 0 会把文件清空，设为负数或无效值则不截断。
+
+- `HISTCONTROL`：用冒号分隔的一组值，控制哪些命令不写入历史。`ignorespace` 忽略以空格开头的行，`ignoredups` 忽略与上一重复的命令，`ignoreboth` 是前两者的合写，`erasedups` 会在保存当前命令前删掉历史中所有与它相同的旧记录。
+
+- `HISTIGNORE`：用冒号分隔的模式列表，匹配这些模式的命令不会被保存，例如 `HISTIGNORE="ls:pwd"` 可以让 ls 和 pwd 不进入历史。
+
+- `HISTTIMEFORMAT`：设置后 history 会用 strftime 的格式显示每条命令的时间戳，例如设为 `"%F %T "` 就会在每条命令前显示日期和时间。''',
+    examples: '''**查看全部历史记录**
+
+不带参数时按顺序列出所有历史命令，每行前面是序号。
+
+```bash
+history
+```
+
+输出（因用户操作而异）：
+
+```
+    1  cd /etc
+    2  ls -l
+    3  cat passwd
+    4  history
+```
+
+**只查看最近几条历史**
+
+在 history 后加数字，只显示最后 n 条。
+
+```bash
+history 3
+```
+
+输出：
+
+```
+   18  echo hello
+   19  pwd
+   20  history 3
+```
+
+**显示命令的执行时间**
+
+设置 HISTTIMEFORMAT 后，每条历史前会带日期和时间。
+
+```bash
+HISTTIMEFORMAT="%F %T "
+history 2
+```
+
+输出：
+
+```
+   19  2026-11-22 10:15:30  pwd
+   20  2026-11-22 10:15:42  history 2
+```
+
+**清空整个历史列表**
+
+用 -c 清除当前会话记住的所有命令，操作不可撤销。
+
+```bash
+history -c
+history
+```
+
+输出为空，说明列表已经清空。
+
+**删除指定的一条历史**
+
+先用 -d 删掉某个序号的条目，再查看确认。
+
+```bash
+history 3
+history -d 2
+history 3
+```
+
+输出（删除前三条中的第 2 条后，它后面的序号会前移）：
+
+```
+    5  ls
+    6  cat file.txt
+    7  history 3
+```
+
+注意：删除后 bash 会重新编号，原来第 3 条会变成新的第 2 条。
+
+**删除一段连续的历史**
+
+-d 后面跟 `start-end` 可以一次删掉一个范围。
+
+```bash
+history 5
+history -d 3-5
+history
+```
+
+输出说明第 3 到第 5 条已被移除，编号随之重新排列。
+
+**用负数从末尾删除**
+
+负数偏移从历史末尾往前数，-1 指当前这条删除命令本身，所以常用 -2、-3 删除最近的前几条。
+
+```bash
+history -d -2
+```
+
+输出为空，-2 对应的那条记录被删除了，需要小心别误删重要命令。
+
+**把历史写入文件**
+
+用 -w 将当前列表保存到历史文件，覆盖原有内容。
+
+```bash
+history -w
+tail -3 ~/.bash_history
+```
+
+输出：
+
+```
+cd /var/log
+ls
+history -w
+```
+
+**把历史文件读进当前列表**
+
+在另一个终端里执行过一些命令后，用 -r 把文件内容追加进来。
+
+```bash
+history -r
+history 3
+```
+
+输出（刚读入的命令出现在列表末尾）：
+
+```
+   30  echo from-another-shell
+   31  pwd
+   32  history 3
+```
+
+因为 -r 是追加，重复执行可能让同一条命令出现多次。
+
+**只追加本次会话的新命令**
+
+用 -a 把本次会话里输入过、尚未写入文件的命令追加到历史文件，不覆盖已有内容。
+
+```bash
+history -a
+wc -l ~/.bash_history
+```
+
+输出：
+
+```
+42 /home/user/.bash_history
+```
+
+**同步其他会话新增的历史**
+
+用 -n 把历史文件中尚未读入的行加入当前列表，适合多个终端同时工作时同步。
+
+```bash
+history -n
+history 3
+```
+
+输出会把其他会话刚写入的命令列出来：
+
+```
+   40  echo shared
+   41  date
+   42  history 3
+```
+
+**预览历史替换的结果**
+
+用 -p 查看 `!` 替换会展开成什么，但不真正执行，也不写入历史。
+
+```bash
+history -p \u0027!!\u0027
+```
+
+输出（最近一条命令是 `ls -l` 时）：
+
+```
+ls -l
+```
+
+**把一条命令加入历史末尾**
+
+用 -s 把参数作为单条记录插入；注意原本的最后一条会被替换掉。
+
+```bash
+history -s "echo inserted"
+history 2
+```
+
+输出：
+
+```
+   50  echo inserted
+   51  history 2
+```
+
+**使用自定义的历史文件**
+
+在 -w、-r、-a、-n 后跟文件名，就能指定另一个文件而不是默认的 HISTFILE。
+
+```bash
+history -w /tmp/my_history
+history -c
+history -r /tmp/my_history
+history 2
+```
+
+输出：
+
+```
+   60  whoami
+   61  history 2
+```
+
+**限制内存中保存的历史条数**
+
+设置 HISTSIZE 后，内存里只保留指定条数的新命令。
+
+```bash
+HISTSIZE=10
+echo "之后只记住最近 10 条"
+```
+
+设置后 history 最多列出 10 条在本次会话中新增的命令。
+
+**让重复命令和隐私命令不进入历史**
+
+通过 HISTCONTROL 去重、忽略以空格开头的命令，再配合 HISTIGNORE 排除特定命令。
+
+```bash
+export HISTCONTROL=ignoreboth
+export HISTIGNORE="ls:pwd"
+ ls
+ls
+history 3
+```
+
+输出中既看不到以空格开头的 ` ls`，也看不到被 HISTIGNORE 排除的 `ls`，只留下重复命令被合并后的结果：
+
+```
+   69  export HISTCONTROL=ignoreboth
+   70  export HISTIGNORE="ls:pwd"
+   71  history 3
+```''',
+  ),
+  LinuxCommand(
+    name: 'let',
+    category: CategoryId.shell,
+    function: '对 shell 变量执行算术求值并依据结果返回真假状态的 bash 内建命令',
+    basicUsage: '''```bash
+let 表达式 [表达式 ...]
+```
+
+let 是 bash 内建命令，用来对 shell 里的变量做算术运算。它把后面的每个参数都当成一个算术表达式求值，表达式里的变量可以直接写变量名而不必加 `\$`，所以 `let a=5+3` 执行之后变量 a 的值就变成 8。因为它是一条命令而不是一种展开，所以 let 不会把计算结果显示到屏幕上，而是把结果写回变量，再用退出状态告诉你这次求值的真假。如果表达式里含有空格，或者含有 `>`、`<` 这类会被 shell 当成重定向的符号，必须用引号把整个表达式包起来，否则参数会在交给 let 之前就被拆开或误解释。
+
+赋值和自增是 let 最常见的用途。前面例子的 `a=5+3` 就是赋值，`let a++` 让 a 增加 1，`let a--` 让 a 减少 1，`let a+=5` 相当于 `a=a+5`，此外还有 `-=`、`*=`、`/=`、`%=` 等复合赋值。多个表达式可以一次交给 let，用逗号分隔即可，例如 `let "a=1, b=2, c=a+b"` 会依次把三个变量设好。这些运算符和 C 语言基本一致，还支持 `**` 幂运算、位移、按位运算以及逻辑与或。
+
+理解 let 最关键的一点是它的返回值语义和多数命令相反：let 不看表达式的值本身，而看它是不是 0。最后一个表达式求值为 0 时 let 返回 1，也就是"假"；求值为非 0 时返回 0，也就是"真"。所以 `let 0` 之后 `echo \$?` 显示 1，而 `let 1` 之后显示 0，`let 5-5` 因为结果是 0 也返回 1。这种语义让 let 很适合直接放在 if 或 while 后面当条件，写起来像 `if let "a > b"; then ...`，但初次使用时很容易把"表达式结果为 0"和"命令执行成功"混为一谈。
+
+同一个计算也可以用算术展开 `\$(( ))` 完成，两者的分工不同。`\$(( ))` 是一种展开，会产生一个字符串值，所以 `echo \$((a*2))` 能直接把结果显示出来，也可以用 `c=\$((a*2))` 把结果存进变量；let 则是一条命令，它更新变量并给出退出状态，却不在标准输出上打印任何东西。想取得 let 算出的值，通常让它赋值给一个变量再 echo 该变量。两者支持的运算符基本相同，选择哪一个主要看你想要的是一个可以拿去用的值，还是一个用于判断的退出状态。
+
+实际使用时还有几个细节值得留意。let 里的变量若从未赋值，会按 0 参与运算；整数除法会截断小数，因为 bash 的算术是固定宽度整数运算，let 本身不做浮点；除以 0 会报运行时错误并返回非零状态。表达式越复杂越要记得加引号，尤其是带比较运算和空格的时候。let 没有选项开关，第一个参数之后的全部内容都会被当成表达式来处理，这一点和许多带选项的命令不同。''',
+    options: '''let 没有短选项或长选项，它的所有参数都会被当作算术表达式依次求值。下面列出的是表达式写法中需要掌握的要点，属于表达式语法而不是命令行选项：
+
+- `变量名`：表达式中直接写变量名即可，不需要加 `\$`，例如 `let a=b+1`；写成 `let a=\$b+1` 也能工作，因为 shell 会先展开 `\$b`，但前者更简洁，也更不容易因变量为空而产生语法错误。
+
+- `++` 与 `--`：自增和自减运算符，可放在变量前或变量后，如 `let a++`、`let --a`，分别让变量加 1 或减 1。
+
+- `+=` 等复合赋值：`+=`、`-=`、`*=`、`/=`、`%=`、`<<=`、`>>=`、`&=`、`^=`、`|=` 把运算结果直接写回变量，例如 `let a+=5` 等价于 `let a=a+5`，写循环累加时很方便。
+
+- 逗号：多个表达式用逗号连起来可以在一次 let 调用中全部求值，例如 `let "a=1, b=2, c=a+b"`，整个表达式的真假由最后一段决定。
+
+- 引号：表达式中含有空格时必须加引号，否则参数会被拆开并导致语法错误；含 `>`、`<` 等比较符时也必须用引号，否则会被 shell 当作重定向。
+
+- 未赋值变量：没有赋过值的变量在算术表达式中按 0 处理，因此 `let x=x+1` 能把未定义的 x 初始化为 1，但这也意味着拼写错误的变量名会悄悄当作 0 参与计算。''',
+    examples: '''**做最基本的算术赋值**
+
+表达式里直接写变量名，赋值后变量被更新，let 自己不打印结果。
+
+```bash
+let a=5+3
+echo \$a
+```
+
+输出：
+
+```
+8
+```
+
+**在表达式中直接使用变量名**
+
+let 会自行取出变量的值，不需要写成 `\$a`，这是它和 shell 普通命令最直观的差别。
+
+```bash
+a=5
+let b=a*2
+echo \$b
+```
+
+输出：
+
+```
+10
+```
+
+**自增与自减**
+
+`let a++` 让变量加 1，对应的 `let a--` 让变量减 1，它们常出现在循环里。
+
+```bash
+a=5
+let a++
+echo \$a
+let a--
+echo \$a
+```
+
+输出：
+
+```
+6
+5
+```
+
+**用复合赋值做累加**
+
+`+=` 把右边的值加到变量本身上，等价于 `a=a+5`，在需要反复累加时更简洁。
+
+```bash
+a=10
+let a+=5
+echo \$a
+```
+
+输出：
+
+```
+15
+```
+
+**一次求值多个表达式**
+
+用逗号把几个表达式连起来，let 会依次执行，整条命令的真假由最后一个表达式决定。
+
+```bash
+let "a=1, b=2, c=a+b"
+echo "\$a \$b \$c"
+```
+
+输出：
+
+```
+1 2 3
+```
+
+**真假返回值的陷阱**
+
+let 按表达式结果是否为 0 返回状态，结果为 0 时反而返回 1，这一点最容易记反。
+
+```bash
+let 0; echo \$?
+let 1; echo \$?
+let 5-5; echo \$?
+```
+
+输出：
+
+```
+1
+0
+1
+```
+
+说明：`let 0` 和 `let 5-5` 的结果都是 0，所以退出状态是 1 表示假；`let 1` 结果为 1，退出状态是 0 表示真。
+
+**把 let 直接用作 if 的条件**
+
+正因为 let 用退出状态表达真假，它可以不借助 `[ ]` 直接放在 if 后面；比较符要放进引号里。
+
+```bash
+if let "3 > 2"; then echo YES; fi
+```
+
+输出：
+
+```
+YES
+```
+
+不加引号时 `>` 会被 shell 当成重定向符号，表达式就无法按预期求值。
+
+**在 while 循环里做计数**
+
+把 `let "i <= 3"` 当循环条件，再在循环体里让 i 自增，就得到一个清晰的计数循环。
+
+```bash
+i=1
+while let "i <= 3"; do
+  echo "I=\$i"
+  let i++
+done
+```
+
+输出：
+
+```
+I=1
+I=2
+I=3
+```
+
+注意 i 从 1 开始，条件成立时进入循环体，第三次循环后 i 变成 4，条件不再成立而退出。
+
+**在 for 循环里累加求和**
+
+for 负责遍历一组值，let 负责把每个值累加到变量上，这是脚本里非常常见的搭配。
+
+```bash
+sum=0
+for i in 1 2 3 4 5; do
+  let sum+=i
+done
+echo \$sum
+```
+
+输出：
+
+```
+15
+```
+
+**与算术展开 \$(( )) 的分工**
+
+`\$(( ))` 产生可以直接显示的值，let 只更新变量并给出退出状态，同一个计算两种写法用途不同。
+
+```bash
+a=5
+let b=a*2
+c=\$((a*2))
+echo "b=\$b c=\$c"
+let a*2
+echo "状态=\$?"
+```
+
+输出：
+
+```
+b=10 c=10
+状态=0
+```
+
+说明：`b` 由 let 赋值得到，`c` 由算术展开直接取得；最后的 `let a*2` 结果是 10 而非 0，因此退出状态为 0，但它不会在屏幕上打印 10。
+
+**含空格的表达式必须加引号**
+
+表达式里出现空格时不加引号会被拆成多个参数，let 无法把它们拼成合法表达式。
+
+```bash
+a=5
+let a = 5 + 3
+echo "状态=\$?"
+let "a = 5 + 3"
+echo "值=\$a"
+```
+
+输出：
+
+```
+bash: line 1: let: =: arithmetic syntax error: operand expected (error token is "=")
+状态=1
+值=8
+```
+
+注意第一条命令里的 `=`、`5`、`+`、`3` 被当成彼此独立的表达式，遇到单独的 `=` 立即报错；加上引号后整个字符串才作为一个表达式被正确解析。
+
+**位移与幂运算**
+
+let 支持位运算和幂运算，写复杂表达式时同样建议用引号包住。
+
+```bash
+let "x = 1 << 4"
+echo \$x
+let "p = 2 ** 10"
+echo \$p
+```
+
+输出：
+
+```
+16
+1024
+```
+
+说明：`1 << 4` 把 1 左移 4 位得到 16，`2 ** 10` 是 2 的 10 次方即 1024。
+
+**未赋值变量按零处理**
+
+没赋过值的变量在 let 表达式中当作 0，可以利用这一点给计数器初始化。
+
+```bash
+unset counter
+let counter=counter+1
+echo \$counter
+```
+
+输出：
+
+```
+1
+```
+
+要留意副作用：如果变量名拼错，例如把 counter 写成 counte，也不会报错，只会从 0 开始算出一个看似合理的值。''',
+  ),
+  LinuxCommand(
+    name: 'printf',
+    category: CategoryId.shell,
+    function: '按照给定的格式字符串把参数格式化后输出',
+    basicUsage: '''```bash
+printf 格式 [参数...]
+printf [-v 变量] 格式 [参数...]
+```
+
+printf 把格式字符串里的普通字符原样打印，遇到以百分号开头的转换说明就取后面的参数填进去，遇到以反斜杠开头的转义序列就解释成对应的控制字符。格式串 `Hello, Linux!\\n` 里的文字会照原样显示，末尾的 `\\n` 则变成一个真正的换行。这里有一点要特别留心：printf 不会在输出结束时自动补一个换行符，想要换行必须在格式串里明确写出来，否则下一条命令的输出就会紧接在同一行的后面。
+
+转换说明是 printf 的核心，完整写法是 `%[标志][宽度][.精度]转换符`。不同的转换符负责不同类型的数据：`%s` 插入字符串，`%d` 插入十进制整数，`%f` 插入浮点数，`%x` 插入十六进制数，`%c` 取参数的第一个字符，而 `%%` 只输出一个字面的百分号。把转换符和固定文字混排在一起，就能拼出像"数量是 3 个"这样带数据的句子。一个格式串里可以写好几个转换说明，参数会按顺序一一对应地填进去。
+
+宽度和精度让输出变得整齐。`%10s` 把字符串放进至少十个字符宽的栏位并靠右排列，加上减号写成 `%-10s` 就靠左排列；`%.2f` 让浮点数只保留两位小数；`%05d` 用前导零把数字补足到五位。把这些转换说明配上固定的空格或制表符，就能把手头零散的数据排成一张对齐的表格，生成清单、报表和编号时格外顺手。
+
+printf 还有个容易被忽略的脾气：格式串会按需重复使用，直到把所有参数都消耗干净。例如给 `%s ` 传入 a、b、c、d 四个参数，这个格式串就会用四次，依次输出四个字母。反过来如果参数比转换说明少，缺少的字符串位置会按空字符串处理，数值位置则按零处理。掌握这条规则，就能用一个简短的格式串去应付数量不定的一串参数。''',
+    options: '''- `--help`：显示命令的帮助信息并退出。外部版本会列出用法和所支持的选项，bash 内建版本识别它后会打印内建 printf 自身的简短说明。
+
+- `--version`：显示版本信息并退出。这个选项由外部的 GNU 版本提供，bash 内建版本并不支持，在内建 printf 后面写它会报"invalid option"的错误。
+
+- `-v 变量`：这是 bash 内建版本独有的选项，把格式化后的结果存入指定的 shell 变量，而不是打印到标准输出。需要把一段拼好的文本保留下来给后续步骤使用时，用它比先打印再捕获更直接。要注意变量若被声明为只读，赋值会失败。
+
+- `--`：表示选项结束，其后的参数即使以减号开头也按普通参数处理。当格式串本身以减号开头、可能被误认成选项时，用它来消除歧义。
+
+printf 的格式串以百分号引入转换说明，常用转换符包括：`%s`（字符串）、`%c`（取参数首字符）、`%d` 与 `%i`（有符号十进制整数）、`%u`（无符号十进制整数）、`%o`（无符号八进制整数）、`%x` 与 `%X`（无符号十六进制整数，分别输出小写与大写）、`%f` 与 `%F`（十进制浮点数，默认六位小数）、`%e` 与 `%E`（科学计数法）、`%g` 与 `%G`（在普通与科学计数法之间择短）、`%a` 与 `%A`（十六进制浮点数）、`%b`（把参数中的反斜杠转义解释出来）、`%q`（输出能被 shell 重新读取的引用形式）、`%(格式)T`（按 strftime 的规则输出日期时间，bash 内建支持）以及 `%%`（输出字面的百分号）。
+
+标志位紧跟在百分号之后，用来微调对齐与符号：`-` 在宽度内改为左对齐（默认右对齐）、`+` 让正数前面显示正号、空格让正数前面留一个空格、`#` 启用备用形式（八进制加前导零、十六进制加 `0x`）、`0` 用零而非空格填充宽度、`\u0027` 按当前区域设置插入千位分隔符（GNU 扩展）。
+
+printf 认识的转义序列包括 `\\\\`（反斜杠）、`\\"`（双引号）、`\\a`（响铃）、`\\b`（退格）、`\\f`（换页）、`\\n`（换行）、`\\r`（回车）、`\\t`（水平制表符）、`\\v`（垂直制表符）、`\\e`（ESC 字符）、`\\c`（不再继续输出）、`\\NNN`（一到三位八进制数表示的字节）、`\\xHH`（一到两位十六进制数表示的字节）、`\\uHHHH`（四位十六进制的 Unicode 字符）和 `\\UHHHHHHHH`（八位十六进制的 Unicode 字符）。printf 总会解释格式串里的转义序列，因此它不需要一个专门开启转义的开关。''',
+    examples: '''**输出一行文字并自行控制换行**
+
+printf 不自动添加换行，想要换行必须在格式串里写出 `\\n`。
+
+```bash
+printf "Hello, Linux!\\n"
+```
+
+输出：
+
+```
+Hello, Linux!
+```
+
+**用 %s 输出字符串**
+
+一个格式串里写几个 `%s`，就按顺序填空后面的几个参数。
+
+```bash
+printf "姓名：%s\\n城市：%s\\n" "张三" "北京"
+```
+
+输出：
+
+```
+姓名：张三
+城市：北京
+```
+
+**用 %d 和 %i 输出有符号整数**
+
+正整数和负整数都能直接填入，符号会一并显示出来。
+
+```bash
+printf "数量=%d，编号=%i\\n" 42 -7
+```
+
+输出：
+
+```
+数量=42，编号=-7
+```
+
+**用 %f 配合精度控制小数位数**
+
+点号后的数字指定保留几位小数，结果按四舍五入处理。
+
+```bash
+printf "默认：%f\\n两位：%.2f\\n四位：%.4f\\n" 3.1415926 3.1415926 3.1415926
+```
+
+输出：
+
+```
+默认：3.141593
+两位：3.14
+四位：3.1416
+```
+
+注意 `%f` 默认保留六位小数，`%.2f` 保留两位，`%.4f` 保留四位。
+
+**在十进制八进制和十六进制之间转换**
+
+同一个数字用不同转换符打印，`%x` 与 `%X` 只影响字母的大小写。
+
+```bash
+printf "十进制 %d = 八进制 %o = 十六进制 %x / %X\\n" 255 255 255 255
+```
+
+输出：
+
+```
+十进制 255 = 八进制 377 = 十六进制 ff / FF
+```
+
+**用 %c 取参数的第一个字符**
+
+`%c` 只取参数开头的那一个字符，后面的部分被忽略。
+
+```bash
+printf "首字母：%c\\n" "Hello"
+```
+
+输出：
+
+```
+首字母：H
+```
+
+**用宽度实现左对齐与右对齐**
+
+`%10s` 靠右排列并在左侧补空格，`%-10s` 靠左排列并在右侧补空格。
+
+```bash
+printf "[%10s]\\n[%-10s]\\n" "hi" "hi"
+```
+
+输出：
+
+```
+[        hi]
+[hi        ]
+```
+
+这里 `%10s` 表示宽度十个字符，hi 只有两个字符，因此左侧补了八个空格；减号把它改成右侧补空格。
+
+**用 0 标志给数字补前导零**
+
+宽度前加零，空白位置就用零来填充，适合生成固定长度的编号。
+
+```bash
+printf "序号：%05d\\n" 42
+```
+
+输出：
+
+```
+序号：00042
+```
+
+**用精度截断字符串**
+
+`%.3s` 限制字符串最多输出三个字符，超出部分被截掉。
+
+```bash
+printf "%.3s\\n" "abcdef"
+```
+
+输出：
+
+```
+abc
+```
+
+**用制表符把内容分列**
+
+`\\t` 产生制表符，能把简短的数据粗略地排成几列。
+
+```bash
+printf "列1\\t列2\\t列3\\nA\\tB\\tC\\n"
+```
+
+输出：
+
+```
+列1	列2	列3
+A	B	C
+```
+
+**制作三列整齐的表格**
+
+把字段名和数据都用同一个带宽度的格式串打印，就能得到对齐的表格。
+
+```bash
+printf "%5s %5s %5s\\n" No Name Score
+printf "%5s %5s %5s\\n" 1 Tom 90
+printf "%5s %5s %5s\\n" 2 Jerry 85
+```
+
+输出：
+
+```
+   No  Name Score
+    1   Tom   90
+    2 Jerry   85
+```
+
+每个 `%5s` 占五个字符宽并靠右，列与列之间用一个字面空格分隔。字段本身超过宽度时会按实际长度输出，例如 Jerry 正好占满五格。中文字符的宽度会受区域设置影响，要跨平台精确对齐宜改用固定字节数或专门的工具。
+
+**让格式串重复使用以消耗所有参数**
+
+参数比转换说明多时，格式串会从头再来，直到参数用完。
+
+```bash
+printf "%s " a b c d
+printf "\\n"
+```
+
+输出：
+
+```
+a b c d 
+```
+
+`%s ` 被重复用了四次，分别消耗 a、b、c、d；注意行末保留了一个字面空格，第二条 printf 才补上换行。
+
+**参数不足时按空串或零处理**
+
+转换说明比参数多，不会报错，缺少的字符串当空串、数值当零。
+
+```bash
+printf "[%s][%d]\\n"
+```
+
+输出：
+
+```
+[][0]
+```
+
+**用 %b 解释参数里的转义序列**
+
+参数中的反斜杠序列默认不解释，交给 `%b` 就会按转义规则展开。
+
+```bash
+printf "%b\\n" "a\\tb\\nc"
+```
+
+输出：
+
+```
+a	b
+c
+```
+
+这里八进制转义要写成 `\\0nnn` 的形式，例如 `\\0101` 表示字母 A。
+
+**用 %q 生成可被 shell 重新读取的引用形式**
+
+含空格或特殊字符的值经过 `%q` 处理后会加上适当的转义，可以安全地再交给 shell。
+
+```bash
+printf "%q\\n" "hello world" "a;b"
+```
+
+输出：
+
+```
+hello\\ world
+a\\;b
+```
+
+空格被转义成 `\\ `，分号被转义成 `\\;`，这样重新作为命令输入时不会被拆开或误解析。
+
+**取字符的 ASCII 编码**
+
+数值参数以单引号或双引号开头时，取其后面那个字符的编码值。
+
+```bash
+printf "%d\\n" "\u0027A"
+```
+
+输出：
+
+```
+65
+```
+
+在 ASCII 系统上字符 A 的编码是 65，这一技巧常用于查看字符对应的数值。
+
+**用 -v 把结果存入变量**
+
+bash 内建的 `-v` 让格式化结果写进变量而不打印出来。
+
+```bash
+printf -v msg "%s-%d" "item" 7
+echo "\$msg"
+```
+
+输出：
+
+```
+item-7
+```
+
+**用 -- 输出以减号开头的文字**
+
+格式串以减号开头时容易被当成选项，加上 `--` 就能按普通格式串处理。
+
+```bash
+printf -- "--help\\n"
+```
+
+输出：
+
+```
+--help
+```
+
+**用八进制转义输出彩色文字**
+
+`\\033` 是 ESC 字符的八进制写法，配合颜色控制码可以改变文字颜色。
+
+```bash
+printf "\\033[31m红色\\033[0m\\n"
+```
+
+输出：
+
+```
+红色
+```
+
+实际终端里"红色"二字会以红色显示，末尾的 `\\033[0m` 用来恢复默认样式，避免后续输出也被染色；纯文本输出块无法体现颜色效果。''',
+  ),
+  LinuxCommand(
+    name: 'read',
+    category: CategoryId.shell,
+    function: '从标准输入读取一行文本并按分隔符赋值给变量',
+    basicUsage: '''```bash
+read [-Eers] [-a 数组名] [-d 分隔符] [-i 文本] [-n 字符数] [-N 字符数] [-p 提示] [-t 秒数] [-u 文件描述符] [变量名...]
+```
+
+read 的核心动作是从标准输入读进一行文字，按 IFS 变量里记录的字符把这一行切成若干个词，再依次赋给命令行上给出的变量名。它默认读到换行符为止，所以最典型的就是在脚本里向用户提问：先提示姓名，再用 read 接收键盘输入，把结果放进变量供后面使用。因为读进来的是文本，凡是需要人机交互、需要把一行数据拆成几个字段的地方，都少不了它。
+
+赋值有一套明确的规则。如果词数比变量名多，多出来的词连同它们之间的分隔符一起塞给最后一个变量；如果变量名比词数多，剩下没有对应内容的变量会被设为空串；如果一个变量名都不给，整行内容（去掉结尾的分隔符）会被原样存进名为 REPLY 的变量。用来切分的 IFS 默认是空格、制表符和换行，把它改成冒号、逗号之类，就能解析像 /etc/passwd 那样以特定字符分隔的字段。默认情况下反斜杠起转义作用，还能把行尾的换行接下去形成续行，想让反斜杠按字面保留就要加 -r。
+
+它的用武之地主要在脚本里：交互时读取用户输入、静默读取密码、逐行遍历一个文本文件、限定等待输入的时长、从指定的文件描述符读数据。尤其是 `while read` 配合输入重定向，是逐行处理文件的惯用手法。
+
+返回值也很有用。成功读到内容时 read 返回 0；读到文件末尾一个字符都没取得、等待超时、给只读变量赋值出错、或者 -u 指向的描述符无效时，都返回非 0，其中超时返回的是大于 128 的状态码。据此可以用 `\$?` 判断是否真的读到了数据，也能用 while 循环一直读到文件末尾自然结束。要注意 -t 的超时只对终端、管道这类特殊文件有效，直接读普通文件时不起作用。''',
+    options: '''- `-r`：让反斜杠不再充当转义字符，而被当作行里的普通内容。默认情况下反斜杠会去掉后一个字符的特殊含义，并可用于续行；加上 -r 后这些都不再发生，反斜杠会被原样保留。读取路径、正则、含反斜杠的文本时应始终带上它，`while IFS= read -r line` 就是最常见的逐行原样读取写法。
+
+- `-p 提示`：在真正读取之前先显示一段提示文字，且末尾不换行，这样用户的输入会紧跟在提示后面。它只在输入来自终端时生效，输入若来自管道或重定向则不会显示，所以写交互式脚本时用它给提问加说明。
+
+- `-s`：静默模式，输入来自终端时不把键入的字符回显到屏幕上。它专门用来读密码、口令这类敏感信息，用户照常输入并回车，屏幕上却看不到任何字符，常和 -p 一起用。
+
+- `-n 字符数`：读到指定数量的字符就立即返回，而不必等到一整行结束，遇到换行等分隔符时若还没凑够字符也会提前返回。它适合"按任意键继续"或只需读取一个 Yes/No 字符的场合，例如 read -n 1 只读一个字符。
+
+- `-N 字符数`：与 -n 不同，它严格读满指定数量的字符才返回，输入里的分隔符不被特殊对待，也不会因为遇到换行就停下；读到的内容不按 IFS 拆分，而是把字符原样赋给变量（反斜杠仍受 -r 影响）。需要按固定长度截取数据块时用它。
+
+- `-t 秒数`：设定等待输入的超时时长，超过时间仍未读到完整一行或指定字符数就返回失败。秒数可以是带小数的数字；该选项只对终端、管道等特殊文件有效，对普通文件无效。超时后已读到的部分内容仍会存进变量，退出码大于 128；若把秒数设为 0，则立即返回，描述符上有数据可读时状态为 0，否则非 0。
+
+- `-d 分隔符`：用给定字符串的第一个字符作为一行的结束符，用来代替默认的换行符。例如指定冒号，read 就会在遇到冒号时结束；若给的是空字符串，则以 NUL 字符（\\0）作为结束符，这在处理以 NUL 分隔的数据时很有用。
+
+- `-a 数组名`：把读到的各个词依次存入指定数组的连续下标（从 0 开始），赋值前会先清空该数组原有的全部元素。一旦用了 -a，命令行上再写的其他变量名都会被忽略，适合一次性把一行数据收进数组。
+
+- `-e`：当标准输入来自终端时，启用 Readline 库来读取这一行，于是可以使用方向键、历史命令、行编辑等交互式编辑功能，文件名补全采用 Readline 的默认方式。
+
+- `-E`：与 -e 类似，也是在终端输入时启用 Readline，但补全采用 Bash 的默认方式，包括可编程补全，功能比 -e 更贴近日常命令行编辑体验。
+
+- `-i 文本`：在使用 Readline 读取的前提下，进入编辑之前先把这段文本预填到编辑缓冲区里，用户可以基于它继续修改再回车，常用于给出默认答案。
+
+- `-u 文件描述符`：改为从指定编号的文件描述符读取，而不是标准输入。配合 exec 打开的文件描述符，可以让 read 直接读某个文件、套接字或其他流。''',
+    examples: '''**读取一行输入并显示在屏幕上**
+
+read 从管道读到一行，存进变量 line 后由 echo 打印出来。
+
+```bash
+echo "hello linux" | { read line; echo "读到：\$line"; }
+```
+
+输出：
+
+```
+读到：hello linux
+```
+
+**带提示语读取用户输入**
+
+用 -p 给出提示，用户照着提示输入姓名。这条要在终端交互执行，提示和输入会出现在同一行。
+
+```bash
+read -p "请输入姓名：" name
+echo "你好，\$name"
+```
+
+输出（终端交互，输入张三）：
+
+```
+请输入姓名：张三
+你好，张三
+```
+
+第一行里"请输入姓名："是提示，后面的"张三"是用户敲进去的内容；第二行是 echo 打印的结果。
+
+**静默读取密码**
+
+-s 让输入不回显，-p 给出提示，用 `\\n` 让后续输出换个新行开始。
+
+```bash
+read -s -p "请输入密码：" pwd
+echo -e "\\n密码长度：\${#pwd}"
+```
+
+输出（终端交互，输入 abcdefgh，输入过程不显示）：
+
+```
+请输入密码：
+密码长度：8
+```
+
+用户输入时屏幕上看不到字符，回车后才继续，因此第二行从第 8 个字符长度开始显示。
+
+**把一行拆给多个变量**
+
+read 按 IFS 用空格把一行切成三个词，分别赋给三个变量。
+
+```bash
+echo "张三 25 北京" | { read name age city; echo "姓名=\$name 年龄=\$age 城市=\$city"; }
+```
+
+输出：
+
+```
+姓名=张三 年龄=25 城市=北京
+```
+
+**词比变量多时剩余的归最后一个变量**
+
+这里有四个词却只有两个变量，前两个词各归其位，剩下的全部并入最后一个变量。
+
+```bash
+echo "苹果 香蕉 橘子 葡萄" | { read first rest; echo "第一个=\$first"; echo "其余=\$rest"; }
+```
+
+输出：
+
+```
+第一个=苹果
+其余=香蕉 橘子 葡萄
+```
+
+**变量比词多时多出的变量为空**
+
+只有两个词却给了三个变量，第三个变量 c 得不到内容，成为空串，用方括号包起来便于看出它是空的。
+
+```bash
+echo "one two" | { read a b c; echo "a=[\$a] b=[\$b] c=[\$c]"; }
+```
+
+输出：
+
+```
+a=[one] b=[two] c=[]
+```
+
+**修改 IFS 按冒号解析字段**
+
+把 IFS 临时设为冒号，就能把 /etc/passwd 风格的一行按冒号拆开，这里只取其中几段。
+
+```bash
+echo "root:x:0:0:root:/root:/bin/bash" | { IFS=: read user pass uid gid home shell; echo "用户=\$user UID=\$uid 家目录=\$home 解释器=\$shell"; }
+```
+
+输出：
+
+```
+用户=root UID=0 家目录=/root 解释器=/bin/bash
+```
+
+这里 IFS=: 只作用于 read 这一条命令，不会改变当前 shell 全局的 IFS。
+
+**不写变量名时使用 REPLY**
+
+一个变量名都不给，read 会把整行原样放进内置变量 REPLY。
+
+```bash
+echo "hello world" | { read; echo "\$REPLY"; }
+```
+
+输出：
+
+```
+hello world
+```
+
+**用 -r 保留反斜杠原样**
+
+不加 -r 时反斜杠会转义后面的字符，路径里的 \\t、\\n 会被吃掉；加上 -r 才能完整保留。
+
+```bash
+echo \u0027C:\\temp\\new\u0027 | { read path; echo "无-r: \$path"; }
+echo \u0027C:\\temp\\new\u0027 | { read -r path; echo "有-r: \$path"; }
+```
+
+输出：
+
+```
+无-r: C:tempnew
+有-r: C:\\temp\\new
+```
+
+读取含反斜杠的内容时应当默认带上 -r，避免内容被意外改写。
+
+**用 -n 只读取一个字符**
+
+-n 1 让 read 读到一个字符就返回，不必等回车，适合做单字符选择。
+
+```bash
+printf \u0027y\\n\u0027 | { read -n 1 answer; echo "你输入的是：\$answer"; }
+```
+
+输出：
+
+```
+你输入的是：y
+```
+
+**用 -N 精确读取固定字符数**
+
+-N 5 恰好读 5 个字符，中间空格不切分、换行也不提前结束。
+
+```bash
+printf \u0027ab cd\\nef\u0027 | { read -N 5 text; echo "读到：[\$text]"; }
+```
+
+输出：
+
+```
+读到：[ab cd]
+```
+
+读到的 5 个字符是 a、b、空格、c、d，与 -n 遇到分隔符可能提前返回的行为不同。
+
+**用 -t 设置输入超时**
+
+-t 3 表示只等 3 秒，超时会返回失败从而走 else 分支。这条需要终端交互。
+
+```bash
+if read -t 3 -p "请在3秒内输入：" input; then
+  echo "你输入了：\$input"
+else
+  echo "超时或未输入"
+fi
+```
+
+输出（终端交互，3 秒内输入 hello）：
+
+```
+请在3秒内输入：hello
+你输入了：hello
+```
+
+若 3 秒内什么都没输入，则第二行变成"超时或未输入"。
+
+**用 -d 指定行的结束符**
+
+把结束符改成冒号，read 遇到冒号即结束，不会读到冒号后面的内容。
+
+```bash
+printf \u0027abc:def:\u0027 | { read -d \u0027:\u0027 part; echo "读到：[\$part]"; }
+```
+
+输出：
+
+```
+读到：[abc]
+```
+
+**用 -a 把一行读进数组**
+
+-a 把各个词依次放进数组下标 0、1、2……，可再统计元素个数或按下标取值。
+
+```bash
+echo "10 20 30 40" | { read -a nums; echo "元素个数=\${#nums[@]}"; echo "第三个=\${nums[2]}"; }
+```
+
+输出：
+
+```
+元素个数=4
+第三个=30
+```
+
+**用 while read 逐行处理文件**
+
+这是遍历文本文件的标准写法。IFS= 清空分隔符、配合 -r 保证每一行按原样读取，不被前导空白裁剪、反斜杠也不被解释。
+
+```bash
+printf \u0027apple\\nbanana\\ncherry\\n\u0027 > fruits.txt
+total=0
+while IFS= read -r line; do
+  total=\$((total + 1))
+  echo "第 \$total 行：\$line"
+done < fruits.txt
+```
+
+输出：
+
+```
+第 1 行：apple
+第 2 行：banana
+第 3 行：cherry
+```
+
+循环通过末尾的重定向 < fruits.txt 逐行喂给 read，读到文件末尾时 read 返回非 0，循环自然结束。
+
+**用返回值判断是否读到文件末尾**
+
+第一次读到内容返回 0，第二次已无数据、遇到 EOF 返回 1，变量也成空串。
+
+```bash
+printf \u0027only one line\\n\u0027 | { read line; echo "第一次=\$? [\$line]"; read line; echo "第二次=\$? [\$line]"; }
+```
+
+输出：
+
+```
+第一次=0 [only one line]
+第二次=1 []
+```
+
+据此可以在脚本里区分"读到空行"和"已经没有数据"这两种情况。''',
+  ),
+  LinuxCommand(
+    name: 'seq',
+    category: CategoryId.shell,
+    function: '按指定的起始值和步长生成一串数字并输出到标准输出',
+    basicUsage: '''```bash
+seq [选项]... 结束值
+seq [选项]... 起始值 结束值
+seq [选项]... 起始值 步长 结束值
+```
+
+seq 生成一串等间隔的数字并逐个打印出来，默认每个数字独占一行。只给一个结束值时，它从 1 数到这个值，例如 `seq 5` 依次输出 1 到 5。给出起始值和结束值时，它从起始值一路数到结束值。再多给一个步长，就按这个间隔往前走，例如 `seq 1 2 9` 输出 1、3、5、7、9。
+
+序列在哪里停下有一条明确的规则：当前值加上步长一旦超过结束值，输出就到此为止。所以 `seq 1 10 10` 只会输出 1，因为 1 加上 10 已经越过了结束值。步长不允许写成零；不写步长时它默认为 1，哪怕起始值比结束值大也是按正 1 前进，此时根本不会产生任何输出，想要倒着数就必须显式给出负步长。起始值、步长和结束值都可以是负数或小数，小数会按能够精确表达的最小精度显示出来。
+
+生成的结果往往不是拿来直接看，而是交给别的命令继续处理。把它放进 `for` 循环的 `\$(...)` 里，就能依次对每个数字做同一件事；用选项把分隔符换成空格或逗号，可以得到排成一行的列表；用补零的选项给数字前面添零，能让文件名和编号即使按字典序排列也保持正确的先后。数字特别多时还可以交给 xargs 分批传给其他命令，从而绕开命令行长度的限制。''',
+    options: '''- `-f 格式` / `--format=格式`：用类似 printf 的格式打印每一个数字。格式里必须恰好包含一个浮点转换符，可选的是 `%a`、`%e`、`%f`、`%g`、`%A`、`%E`、`%F`、`%G`，百分号后面可以跟 `-`、`+`、`#`、`0`、空格和单引号这些标志，再跟可选的宽度与点号加精度，另外可以出现任意多个 `%%`。需要更精细地控制包装、补零或科学计数法时用它。
+
+- `-s 字符串` / `--separator=字符串`：用指定的字符串分隔各个数字，默认的分隔符是换行符。想把结果拼成一行、或用逗号等符号分隔方便后续解析时很有用。无论分隔符是什么，输出末尾总还会跟一个换行符。
+
+- `-w` / `--equal-width`：等宽输出，通过补前导零让所有数字占据相同的宽度，效果相当于按最大位数自动设定补零格式。它要求起始值、步长和结束值都写成定点小数形式；若想用别的填充字符，改用 `-f` 更灵活。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。
+
+选项必须写在起始值等操作数之前，否则会被当成普通数字处理。''',
+    examples: '''**生成 1 到 5 的最简单序列**
+
+只给结束值，默认从 1 开始、步长为 1。
+
+```bash
+seq 5
+```
+
+输出：
+
+```
+1
+2
+3
+4
+5
+```
+
+**指定起始值与结束值**
+
+给两个参数时从起始值数到结束值。
+
+```bash
+seq 3 7
+```
+
+输出：
+
+```
+3
+4
+5
+6
+7
+```
+
+**指定正的步长递增**
+
+三个参数时中间那个就是步长，按间隔往后取数。
+
+```bash
+seq 1 2 10
+```
+
+输出：
+
+```
+1
+3
+5
+7
+9
+```
+
+说明：9 再加 2 等于 11，已经超过结束值 10，序列到此停止，因此不含 10。
+
+**用负步长生成倒序序列**
+
+要倒着数就必须显式给出负步长。
+
+```bash
+seq 10 -1 1
+```
+
+输出：
+
+```
+10
+9
+8
+7
+6
+5
+4
+3
+2
+1
+```
+
+注意写成 `seq 10 1` 不会得到倒序，因为不写步长时默认仍是正 1，起始值大于结束值的结果是没有输出。
+
+**起始值为负数**
+
+起始值可以是负数，照样按步长递增。
+
+```bash
+seq -2 2 6
+```
+
+输出：
+
+```
+-2
+0
+2
+4
+6
+```
+
+**跨越零的递减序列**
+
+只要符号安排得当，序列可以自然地从正数穿过零走到负数。
+
+```bash
+seq 3 -1 -3
+```
+
+输出：
+
+```
+3
+2
+1
+0
+-1
+-2
+-3
+```
+
+**全部由负数构成的序列**
+
+步长取负、结束值比起始值更小，就得到一段纯负数。
+
+```bash
+seq -5 -1 -8
+```
+
+输出：
+
+```
+-5
+-6
+-7
+-8
+```
+
+**用 -w 等宽补零便于排序**
+
+`-w` 按最大位数补前导零，让编号按字典序排列时依然井井有条。
+
+```bash
+seq -w 8 12
+```
+
+输出：
+
+```
+08
+09
+10
+11
+12
+```
+
+**用 -f 自定义补零位数**
+
+`-f` 可以指定更具体的格式，这里把每个数字补成三位。
+
+```bash
+seq -f "%03g" 1 5
+```
+
+输出：
+
+```
+001
+002
+003
+004
+005
+```
+
+`-f` 要求格式中含一个浮点转换符，这里用 `%g` 配合标志 `0` 和宽度 `3` 实现三位补零；换成 `%03d` 会报错，因为 `%d` 不在允许的转换符之列。
+
+**用 -s 指定逗号作为分隔符**
+
+把换行换成逗号，得到便于复制或解析的单行列表。
+
+```bash
+seq -s "," 1 5
+```
+
+输出：
+
+```
+1,2,3,4,5
+```
+
+**用 -s 指定空格作为分隔符**
+
+换成空格后，结果可以直接作为一组参数使用。
+
+```bash
+seq -s " " 1 5
+```
+
+输出：
+
+```
+1 2 3 4 5
+```
+
+虽然中间改为空格分隔，输出末尾仍然会带一个换行符。
+
+**生成浮点步长的序列**
+
+步长支持小数，显示精度按能精确表达的最小位数自动推导。
+
+```bash
+seq 0 0.5 2
+```
+
+输出：
+
+```
+0.0
+0.5
+1.0
+1.5
+2.0
+```
+
+这里参数都是以小数形式给出的，所以默认格式推导出保留一位小数。
+
+**起始值等于结束值的边界情况**
+
+起始值加步长若已超过结束值，就只输出起始值本身。
+
+```bash
+seq 5 5 5
+```
+
+输出：
+
+```
+5
+```
+
+因为 5 加 5 等于 10，大于结束值 5，所以序列只有一项。
+
+**用 -f 实现科学计数法并加自定义包装**
+
+格式串里除了转换符还可以写普通字符，这里在外层加了一对括号。
+
+```bash
+seq -f \u0027(%9.2E)\u0027 -9e5 1.1e6 1.3e6
+```
+
+输出：
+
+```
+(-9.00E+05)
+( 2.00E+05)
+( 1.30E+06)
+```
+
+逐行看：起始值是 -9e5 即 -900000，步长 1.1e6 即 1100000，结束值 1.3e6 即 1300000，依次得到 -900000、200000、1300000。格式 `%9.2E` 表示宽度九个字符、保留两位小数的科学计数法，两侧括号是字面字符，第二行开头那个空格来自宽度对齐。
+
+**在 for 循环里依次计数**
+
+把 seq 嵌进 `\$(...)`，shell 就会对每个数字各执行一遍循环体。
+
+```bash
+for i in \$(seq 1 3); do echo "第 \$i 次"; done
+```
+
+输出：
+
+```
+第 1 次
+第 2 次
+第 3 次
+```
+
+**配合 xargs 处理超长的数字序列**
+
+数字非常多时先用 xargs 分批交给别的命令，避免命令行参数长度的限制。
+
+```bash
+seq 1000000 | xargs printf \u0027%x\\n\u0027 | tail -n 3
+```
+
+输出：
+
+```
+f423e
+f423f
+f4240
+```
+
+seq 生成一百万个数字，xargs 分批交给 printf 转成十六进制，`tail -n 3` 取最后三行，对应 999998、999999、1000000 的十六进制值。想要八进制时把 `%x` 换成 `%o` 即可。''',
+  ),
+  LinuxCommand(
+    name: 'set',
+    category: CategoryId.shell,
+    function: '设置 shell 选项与位置参数',
+    basicUsage: '''```bash
+set [-abefhkmnptuvxBCEHPT] [-o option-name] [arg ...]
+set +[-abefhkmnptuvxBCEHPT] [+o option-name] [arg ...]
+set
+set -o
+```
+
+set 的用途相当集中，主要做三件事：开关 shell 的各种行为、设置位置参数、以及在不带任何参数时列出当前 shell 的全部变量。前两种是它的核心，脚本里出现的那些 `set -e`、`set -x`、`set --` 都属于这两类。
+
+先说选项的开关规则。以减号开头的表示打开某项行为，以加号开头的表示关闭同一项行为，两者成对出现。比如 `set -e` 打开"出错即退出"，`set +e` 就把它关掉。这种设计让脚本可以临时改变行为再恢复：进入某段代码前用 `set +e` 暂时容忍错误，出来后用 `set -e` 恢复严格。选项名有两种写法，一种是单字母的短写法如 -e、-x、-u，另一种是 `-o` 后面跟一个完整的名字，例如 `set -o pipefail`。很多短选项都有对应的长名字，两者作用完全相同，可以混用，例如 `set -e` 和 `set -o errexit` 是一回事。单独运行 `set -o` 会列出所有选项及其当前是开还是关，加上选项名则打开对应选项，`set +o` 不带选项名时会输出一份可以重新执行、用来恢复选项状态的文本。
+
+再说位置参数。set 后面如果不是选项，这些参数就会被设置为脚本或函数的位置参数 \$1、\$2、\$3……，同时 \$# 变成参数的个数。`--` 在这里扮演关键角色：它宣告选项部分结束，其后的所有内容一律按位置参数处理，即使以减号开头也不会被误当成开关。这一点在接收以 `-` 开头的参数时非常重要。如果只写 `set --` 而不给任何参数，位置参数就被全部清空。
+
+至于实际场景，最典型的是在脚本开头写 `set -euo pipefail`，让脚本在命令失败、引用未定义变量、管道中任一环节失败时立刻停下，避免带病运行；调试脚本时用 `set -x` 把每条实际执行的命令打印出来，看清执行流程；只想检查脚本语法而完全不执行时，用 `set -n`；需要让重定向不许覆盖已有文件时用 `set -C`。这些开关既可以在命令行临时使用，也可以写进脚本，是编写稳健脚本的基础工具。''',
+    options: '''- 无参数：单独运行 set，按名称和值列出当前 shell 中所有的 shell 变量，通常按名字排序。它和 export 的区别在于这里列出的是全部 shell 变量，而不只是导出的环境变量。
+
+- `-e`（errexit）：任何简单命令返回非零状态时立即退出 shell。这让脚本一旦出错就停下来，不会继续执行后面的命令。注意有几类情况不触发：作为 if、while、until 条件的一部分，出现在 && 或 || 列表中除最后一项外的位置，以及命令返回值被 `!` 取反时。管道失败是否算数还取决于是否同时打开了 pipefail。用 `set +e` 关闭。
+
+- `-u`（nounset）：引用未设置的变量（除 \$@ 和 \$* 外）时，shell 立即报错并退出。它能在变量拼写错误或忘记赋值时尽早暴露问题，常和 -e 一起用。用 `set +u` 关闭。
+
+- `-x`（xtrace）：每执行一条命令之前，先把展开后的命令行打印到标准错误，并在前面加上一个 + 号。这是最常用的调试手段，能看清变量展开后的真实命令和执行顺序。用 `set +x` 关闭。
+
+- `-v`（verbose）：在读取每一行输入时就把它原样打印出来，出现在命令执行之前。与 -x 打印展开后的命令不同，-v 打印的是未经展开的原始输入。用 `set +v` 关闭。
+
+- `-n`（noexec）：只读取并解析命令而不实际执行。用它做语法检查非常方便，例如 `bash -n script.sh` 可以检查脚本有无语法错误而不产生任何副作用。在交互式 shell 中打开后，输入的内容只被解析不被执行，用 `set +n` 关闭。
+
+- `-o`：带选项名时打开对应的命名选项，例如 `set -o pipefail`、`set -o noglob`；用 `set +o 选项名` 关闭。不带选项名单独运行时，列出全部选项及当前状态。常见的命名选项有 errexit（同 -e）、nounset（同 -u）、xtrace（同 -x）、verbose（同 -v）、noexec（同 -n）、noglob（同 -f）、noclobber（同 -C）、allexport（同 -a）、braceexpand（同 -B）、histexpand（同 -H）、monitor（同 -m）、hashall（同 -h）、notify（同 -b）、privileged（同 -p）、onecmd（同 -t）、keyword（同 -k）、physical（同 -P）、errtrace（同 -E）、functrace（同 -T）、pipefail（管道中任一命令失败则整条管道失败）、ignoreeof（不能用 Ctrl-D 退出 shell）、history（启用命令历史）、posix（让行为更符合 POSIX 标准）等。`set +o` 不带参数时输出的是形如 `set -o 选项名` 的可执行文本，存下来以后 source 回去即可恢复整套选项。
+
+- `-f`（noglob）：禁用文件名生成，也就是关闭通配符展开。打开后 `echo *` 会原样输出星号，而不是展开成当前目录的文件列表。需要把 `*`、?、[] 当作普通字符处理时很有用。用 `set +f` 恢复。
+
+- `-C`（noclobber）：防止重定向覆盖已经存在的文件。打开后 `> 文件` 若目标已存在会报错，从而保护已有数据。确实想覆盖时可以写成 `>| 文件`，这种写法即使打开了 noclobber 也会强制截断。用 `set +C` 关闭。
+
+- `-a`（allexport）：自动导出。打开后所有新赋值或新修改的变量都会被自动加上导出属性，不必再逐个写 export。适合需要一次性把大量变量传给子进程的场合。用 `set +a` 关闭。
+
+- `-b`（notify）：立即报告后台作业的状态变化，而不必等到下一个提示符出现。开启 monitor 模式后通常会隐含这一行为。用 `set +b` 关闭。
+
+- `-B`（braceexpand）：启用花括号展开，例如 `{1..3}` 展开为 `1 2 3`，`{a,b}` 展开为 `a b`。这是 bash 的默认行为，需要关闭时用 `set +B`。
+
+- `-H`（histexpand）：启用历史展开，也就是用 `!` 引用历史命令的功能，交互式 shell 默认打开。在需要把 `!` 当作普通字符对待的脚本或场合，用 `set +H` 关闭它。
+
+- `-m`（monitor）：启用作业控制模式。打开后 shell 会把每个作业放在独立的进程组，支持前后台切换（jobs、fg、bg），交互式 shell 通常默认开启。用 `set +m` 关闭。
+
+- `-h`（hashall）：记住每条命令的完整路径并缓存起来，避免每次执行都重新搜索 PATH。这是默认行为，用 `set +h` 关闭后，每次查找命令都会重新搜索 PATH。
+
+- `-k`（keyword）：把命令行上形如 `名字=值` 的赋值全部当作环境变量传递给命令，不论它出现在命令名之前还是之后。这个选项已经过时，很少使用。用 `set +k` 关闭。
+
+- `-p`（privileged）：打开特权模式。在这种模式下，shell 不读取用户的环境配置文件，环境变量的继承受到限制（只继承少数几个如 SHELL、PATH、USER 等），常用于需要更干净、更可控环境的脚本。一旦打开，普通方式无法关闭。
+
+- `-t`（onecmd）：读取并执行一条命令之后就退出 shell。适合只想让 shell 执行单条命令后就结束的场合。用 `set +t` 关闭。
+
+- `-E`（errtrace）：让 ERR 类型的 trap 被 shell 函数、命令替换以及子 shell 中的命令继承。通常在 trap ERR 处理错误时使用，确保深层调用里出错也能触发同一处理器。用 `set +E` 关闭。
+
+- `-P`（physical）：执行 cd、pwd 等与目录相关的操作时使用实际的物理路径，而不是保留符号链接的逻辑路径。用 `set +P` 关闭，回到默认的逻辑路径行为。
+
+- `-T`（functrace）：让 DEBUG 和 RETURN 类型的 trap 被 shell 函数、命令替换以及子 shell 中的命令继承，常与调试跟踪配合使用。用 `set +T` 关闭。
+
+- `+` 号关闭选项：只要在任意短选项或命名选项前把减号换成加号，就关闭对应的行为，例如 `set +e` 关闭 errexit、`set +o pipefail` 关闭 pipefail、`set +x` 停止跟踪。这是与打开选项完全对称的操作，脚本里常用来临时放宽限制，完成任务后再打开。
+
+- `--`：标志选项结束，其后的所有参数都被当作位置参数，即使以减号开头也不再被解释为选项。当脚本需要接收 `-l`、`--verbose` 这类以减号开头的实参时，必须靠它来正确传参。
+
+- 位置参数：set 后面非选项的参数会成为 \$1、\$2、\$3……，\$# 等于它们的个数，\$@ 和 \$* 代表全部位置参数。不带参数只写 `set --` 则清空所有位置参数，这在函数里重置参数或脚本重新分配参数时很常用。''',
+    examples: '''**不带参数查看所有 shell 变量**
+
+单独运行 set 会列出当前 shell 的全部变量，这里用 grep 只看 HOME 一行。
+
+```bash
+set | grep \u0027^HOME=\u0027
+```
+
+输出：
+
+```
+HOME=/root
+```
+
+**命令出错时立即退出**
+
+打开 errexit 后，false 返回非零导致 shell 立即结束，后面的 echo 不会执行。这里用子 bash 演示，避免影响当前 shell。
+
+```bash
+bash -c \u0027set -e; echo "开始"; false; echo "结束"\u0027
+```
+
+输出：
+
+```
+开始
+```
+
+"结束"没有出现，且整条命令的退出码为非零。
+
+**临时关闭出错即退出**
+
+用 +e 关掉 errexit 后，即使命令失败也会继续执行。
+
+```bash
+bash -c \u0027set -e; set +e; false; echo "仍在执行"\u0027
+```
+
+输出：
+
+```
+仍在执行
+```
+
+**引用未定义变量时报错**
+
+打开 nounset 后，引用没有赋值的变量会导致报错退出。
+
+```bash
+bash -c \u0027set -u; echo "\$UNDEFINED_VAR"\u0027
+```
+
+输出：
+
+```
+bash: UNDEFINED_VAR: unbound variable
+```
+
+echo 没有机会执行，错误信息写到了标准错误。
+
+**跟踪命令的执行过程**
+
+打开 xtrace 后，每条命令执行前都会先在标准错误上打印出来，前面带一个 + 号。
+
+```bash
+bash -c \u0027set -x; x=5; echo "x=\$x"\u0027
+```
+
+输出（其中前两行来自标准错误）：
+
+```
++ x=5
++ echo x=5
+x=5
+```
+
+可以看到变量先被展开成 5，再执行 echo。
+
+**显示读入的原始命令行**
+
+打开 verbose 后，脚本里读取到的每一行会先原样打印，再被执行。这里先写好一个小脚本再运行它。
+
+```bash
+echo \u0027echo "你好"\u0027 > demo.sh
+bash -v demo.sh
+```
+
+输出（原始行打印到标准错误，echo 的结果在标准输出）：
+
+```
+echo "你好"
+你好
+```
+
+第一行是 verbose 打印出的原始命令行，第二行是 echo 真正产生的结果。
+
+**只做语法检查而不执行**
+
+打开 noexec 后，命令只被解析不被执行，因此没有任何输出。
+
+```bash
+bash -c \u0027set -n; echo "这行不会执行"\u0027
+```
+
+输出为空。若脚本本身有语法错误，这一阶段就会报出来，正是 `bash -n 脚本` 检查语法的原理。
+
+**让管道中任何命令失败都算失败**
+
+默认只按管道最后一条命令的返回值判断成败，打开 pipefail 后，任意一环失败整条管道就算失败。
+
+```bash
+bash -c \u0027false | true; echo "默认状态: \$?"\u0027
+bash -c \u0027set -o pipefail; false | true; echo "pipefail 状态: \$?"\u0027
+```
+
+输出：
+
+```
+默认状态: 0
+pipefail 状态: 1
+```
+
+默认情况下 true 的成功掩盖了 false 的失败，打开 pipefail 后失败被正确暴露。
+
+**禁用通配符展开**
+
+打开 noglob 后，`*` 不再展开成文件名列表，而是作为字面字符。
+
+```bash
+bash -c \u0027set -f; echo *\u0027
+```
+
+输出：
+
+```
+*
+```
+
+**恢复通配符展开**
+
+用 +f 关闭 noglob 后，`*` 重新展开为当前目录的文件名。
+
+```bash
+bash -c \u0027set -f; set +f; echo *\u0027
+```
+
+输出是当前目录下的文件名列表，因所在目录而异，例如：
+
+```
+docs src README.md
+```
+
+**防止重定向覆盖已有文件**
+
+打开 noclobber 后，向已存在的文件用 `>` 写入会被拒绝，保护原内容。
+
+```bash
+echo "旧内容" > protected.txt
+bash -c \u0027set -C; echo "新内容" > protected.txt\u0027
+cat protected.txt
+```
+
+输出：
+
+```
+bash: protected.txt: cannot overwrite existing file
+旧内容
+```
+
+报错写到标准错误，原文件内容保持不变。
+
+**即使开启保护也强制覆盖**
+
+用 `>|` 可以突破 noclobber 的限制，强制截断并写入。
+
+```bash
+echo "旧" > f.txt
+bash -c \u0027set -C; echo "新" >| f.txt\u0027
+cat f.txt
+```
+
+输出：
+
+```
+新
+```
+
+**自动导出所有变量**
+
+打开 allexport 后，新赋值的变量自动获得导出属性，无需再写 export。
+
+```bash
+bash -c \u0027set -a; VAR="自动"; env | grep "^VAR="\u0027
+```
+
+输出：
+
+```
+VAR=自动
+```
+
+**花括号展开的开关**
+
+-B 是默认打开的，所以 `{1..3}` 会展开；用 +B 关闭后就按字面输出。
+
+```bash
+bash -c \u0027set -B; echo {1..3}\u0027
+bash -c \u0027set +B; echo {1..3}\u0027
+```
+
+输出：
+
+```
+1 2 3
+{1..3}
+```
+
+**关闭历史展开中的叹号**
+
+交互 shell 默认打开 histexpand，用 +H 关闭后 `!` 会按普通字符处理。
+
+```bash
+bash -c \u0027set +H; echo "!not_history"\u0027
+```
+
+输出：
+
+```
+!not_history
+```
+
+**查看选项的当前状态**
+
+`set -o` 列出所有选项及开关状态，这里只看三个常见的。
+
+```bash
+set -o | grep -E \u0027errexit|nounset|pipefail\u0027
+```
+
+输出：
+
+```
+errexit         off
+nounset         off
+pipefail        off
+```
+
+**设置位置参数**
+
+set 后面的参数会成为 \$1、\$2、\$3，\$# 是它们的个数。
+
+```bash
+set -- alpha beta gamma
+echo "\$1 / \$2 / \$3  共 \$# 个"
+```
+
+输出：
+
+```
+alpha / beta / gamma  共 3 个
+```
+
+**用 -- 传递以减号开头的参数**
+
+-- 之后的减号不再被当作选项，而被当成普通的位置参数。
+
+```bash
+set -- -l -a file
+echo "1=[\$1] 2=[\$2] 3=[\$3]"
+```
+
+输出：
+
+```
+1=[-l] 2=[-a] 3=[file]
+```
+
+**清空所有位置参数**
+
+只写 `set --` 而不带参数，会把位置参数全部清掉。
+
+```bash
+set -- one two
+set --
+echo "剩余 \$# 个位置参数"
+```
+
+输出：
+
+```
+剩余 0 个位置参数
+```
+
+**脚本开头的严格模式组合**
+
+`-euo pipefail` 是常见的健壮性写法，一次打开出错退出、未定义变量报错和管道失败检测。
+
+```bash
+bash -c \u0027set -euo pipefail; echo "严格模式已开启"; set -o | grep -E "^(errexit|nounset|pipefail)"\u0027
+```
+
+输出：
+
+```
+严格模式已开启
+errexit         on
+nounset         on
+pipefail        on
+```
+
+三个选项都处于打开状态，脚本里的错误会更早、更明确地暴露出来。''',
+  ),
+  LinuxCommand(
+    name: 'shift',
+    category: CategoryId.shell,
+    function: '把位置参数整体向左移动指定的位数',
+    basicUsage: '''```bash
+shift [n]
+```
+
+shift 用来移动位置参数。不带参数时，它把所有位置参数整体向左挪一位：原来的 \$2 变成 \$1，\$3 变成 \$2，依次类推，原先的 \$1 则被丢弃。每移动一次，参数总数 \$# 就减一，而 \$0 表示脚本名或 shell 名，始终不受影响，这是很多人容易记错的一点。
+
+在 shift 后面写一个数字 n，就能一次移动多位，效果相当于连续执行 n 次 shift。n 必须是非负整数；写 0 相当于什么都不做，位置参数原样保留。如果 n 大于当前的参数个数 \$#，移动会失败，位置参数保持不变，并返回非零状态。这里有个细节值得留意：正数越界时 bash 只是静默地返回失败，并不打印错误；而负数或非法写法会报出 "shift count out of range" 的错误信息。
+
+shift 最典型的用途是逐个遍历位置参数。写脚本时，先拿 \$1 处理当前这个参数，处理完执行 shift 把它移走，让下一个参数自动顶到 \$1 的位置，再配合 `while [ "\$#" -gt 0 ]` 循环，就能干净地处理完所有参数而不必记住下标。解析命令行开关时也一样好用：辨认出 -v、--help 这类开关后 shift 一下，把它从参数列表里剔除，真正的参数自然就落到 \$1 上。
+
+需要记住，shift 只改变位置参数的排列顺序，不会碰你事先已经保存到普通变量里的值。所以处理某个参数时，如果想在移位之后还能用到它，先赋值给一个有名字的变量再 shift。位置参数被移走后就取不回来了，因此循环里要在移动之前完成对当前参数的处理。''',
+    options: '''shift 本身没有短选项或长选项，它只接受一个可选的数字参数，用来指定移动的位数。
+
+- 不带参数：默认把位置参数整体左移一位，相当于 `shift 1`。\$2 变成 \$1，\$3 变成 \$2，\$# 减一，\$0 不变。这是最常见的写法，用在循环中逐个推进参数。
+
+- `n`：指定一次移动的位数，例如 `shift 2` 把参数左移两位，\$3 变成 \$1，\$# 减二。n 必须是不大于 \$# 的非负整数：等于 0 时什么也不做；大于 \$# 时静默失败并返回非零，参数不变；写成负数或非法值时会报 "shift count out of range" 的错误。无论移动多少位，\$0 都不会改变。''',
+    examples: '''**默认左移一位**
+
+不带参数时只移动一位，原来的 \$2 成为新的 \$1。
+
+```bash
+set -- a b c d
+echo "移动前: \$1 \$2 \$3 \$4  共 \$# 个"
+shift
+echo "移动后: \$1 \$2 \$3  共 \$# 个"
+```
+
+输出：
+
+```
+移动前: a b c d  共 4 个
+移动后: b c d  共 3 个
+```
+
+**一次移动多位**
+
+在 shift 后面写数字，就能一次跳过多个参数。
+
+```bash
+set -- a b c d e
+shift 2
+echo "\$1 \$2 \$3  共 \$# 个"
+```
+
+输出：
+
+```
+c d e  共 3 个
+```
+
+原来的 a、b 被移走，c 成为新的 \$1，参数个数从 5 减到 3。
+
+**遍历所有位置参数**
+
+配合 while 循环和 \$#，可以逐个处理完所有参数。
+
+```bash
+set -- 苹果 香蕉 橘子
+while [ "\$#" -gt 0 ]; do
+    echo "处理: \$1"
+    shift
+done
+```
+
+输出：
+
+```
+处理: 苹果
+处理: 香蕉
+处理: 橘子
+```
+
+每次循环处理完 \$1 就 shift，直到参数被移空、\$# 变成 0 为止。
+
+**查看参数个数随移动递减**
+
+每 shift 一次，\$# 就少一。
+
+```bash
+set -- a b c
+echo \$#
+shift
+echo \$#
+shift
+echo \$#
+```
+
+输出：
+
+```
+3
+2
+1
+```
+
+**\$0 不受 shift 影响**
+
+shift 只动 \$1 及之后的参数，\$0 始终代表脚本名或 shell 名。
+
+```bash
+set -- a b c
+echo "0=[\$0] 1=[\$1]"
+shift 2
+echo "0=[\$0] 1=[\$1]"
+```
+
+输出（\$0 的具体值因运行方式而异，这里以 bash 为例）：
+
+```
+0=[bash] 1=[a]
+0=[bash] 1=[c]
+```
+
+可以看到 \$1 从 a 变成了 c，而 \$0 一直是 bash。
+
+**移动零位不改变任何参数**
+
+shift 0 是合法的空操作，参数保持不变。
+
+```bash
+set -- a b c
+shift 0
+echo "\$1 \$2 \$3  共 \$# 个"
+```
+
+输出：
+
+```
+a b c  共 3 个
+```
+
+**移动位数超出参数个数会失败**
+
+正数越界时静默失败并返回非零，负数则会报出错误。
+
+```bash
+set -- a b
+shift 5
+echo "退出码: \$? ，剩余 \$# 个: \$*"
+shift -1
+echo "负数退出码: \$?"
+```
+
+输出：
+
+```
+退出码: 1 ，剩余 2 个: a b
+bash: shift: -1: shift count out of range
+负数退出码: 1
+```
+
+第一次移动失败时参数一个没少，仍返回非零；第二次因为 n 是负数直接报错。
+
+**辨认出选项开关后再移位**
+
+处理掉开头的开关，让真正的参数落到 \$1 上。
+
+```bash
+set -- -v file1 file2
+while [ "\$1" = "-v" ]; do
+    echo "启用详细模式"
+    shift
+done
+echo "剩余参数: \$*"
+```
+
+输出：
+
+```
+启用详细模式
+剩余参数: file1 file2
+```
+
+**在函数内部移动参数**
+
+shift 对函数的参数同样有效，不影响函数外的位置参数。
+
+```bash
+show_first_two() {
+    echo "第一个: \$1, 第二个: \$2"
+    shift 2
+    echo "剩下: \$*"
+}
+show_first_two 甲 乙 丙 丁
+```
+
+输出：
+
+```
+第一个: 甲, 第二个: 乙
+剩下: 丙 丁
+```
+
+**丢弃已经处理完的参数**
+
+开头的开关用完之后 shift 掉，后面的内容就成了新的首个参数。
+
+```bash
+set -- --verbose input.txt
+if [ "\$1" = "--verbose" ]; then
+    echo "看到开关: \$1"
+    shift
+fi
+echo "真正的文件: \$1"
+```
+
+输出：
+
+```
+看到开关: --verbose
+真正的文件: input.txt
+```
+
+**配合 case 逐个解析参数**
+
+用 case 判断当前参数的类型，处理后统一 shift 推进。
+
+```bash
+set -- -a -b file
+while [ "\$#" -gt 0 ]; do
+    case "\$1" in
+        -a) echo "选项 a"; shift ;;
+        -b) echo "选项 b"; shift ;;
+        *)  echo "普通参数: \$1"; shift ;;
+    esac
+done
+```
+
+输出：
+
+```
+选项 a
+选项 b
+普通参数: file
+```
+
+**移位前保存的参数不受影响**
+
+shift 只改变位置参数，事先存进普通变量的值不会变。
+
+```bash
+set -- first second
+old="\$1"
+shift
+echo "旧的首参仍是变量里的: \$old"
+echo "现在的位置参数 \\\$1 是: \$1"
+```
+
+输出：
+
+```
+旧的首参仍是变量里的: first
+现在的位置参数 \$1 是: second
+```
+
+**移动后查看剩余的参数**
+
+用 shift 跳过前面的参数后，\$* 就是剩下的全部内容。
+
+```bash
+set -- a b c d
+shift 3
+echo "还剩 \$# 个: \$*"
+```
+
+输出：
+
+```
+还剩 1 个: d
+```''',
+  ),
+  LinuxCommand(
+    name: 'source',
+    category: CategoryId.shell,
+    function: '在当前 shell 中读取并执行脚本文件',
+    basicUsage: '''```bash
+source [-p 路径] 文件名 [参数...]
+```
+
+source 把指定文件里的每一行都当作 shell 命令来读取并执行，而且执行就发生在当前的 shell 环境里，不会另起一个进程。这一点带来一个很重要的结果：文件里定义的变量、函数、别名，以及 cd 改变的工作目录、set 设置的选项，在文件执行完毕后依然留在当前会话中，后续命令可以直接使用。因此它最常见的用途就是加载配置文件、函数库和环境变量定义，让这些设置立刻对当前 shell 生效。
+
+文件名里如果带有斜杠，source 就按这个路径去找文件；如果不带斜杠，它会在 PATH 列出的目录里搜索，在非 POSIX 模式下找不到时还会顺带查找当前目录。加 -p 并给出一个以冒号分隔的目录列表时，source 会改到这个列表里找文件，而不再看 PATH，也不会回退到当前目录。要加载的文件不需要有执行权限，只要有可读权限就够了，因为它是由当前 shell 逐行读取的，而不是被当作程序启动。
+
+文件名之后还可以跟若干参数，这些参数会成为执行该文件期间的位置参数 \$1、\$2 等；不传参数时，原有的位置参数保持不变。source 执行完以后，返回值是文件里最后一条命令的退出状态，如果文件是空的则返回 0；找不到文件或文件不可读时返回非 0 状态。由于 source 是直接执行文件内容，对它加载的文件要保持谨慎，只加载自己信任的内容。''',
+    options: '''- `-p 路径`：把"路径"当作以冒号分隔的目录列表，在这个列表里查找文件名，而不是使用 PATH。它同时取消了在当前目录中的回退查找。这个选项需要较新的 Bash 版本（5.3 及以上）支持，老版本会报无效选项。
+
+- 文件名与参数：第一个非选项参数是文件名，其余参数在文件执行期间充当位置参数 \$1、\$2……；source 本身没有其他短选项或长选项。
+
+- 与直接执行脚本的区别：直接运行 ./脚本.sh 或 bash 脚本.sh 会启动一个新进程，脚本里的变量、函数和 cd 的效果都随进程结束而消失；source 不创建新进程，所有改动都留在当前 shell。因此在脚本里想让设置对调用者生效必须用 source，而想隔离影响时应当直接执行。
+
+- 与点命令的关系：点号写法 . 文件名 与 source 文件名 功能等价，点号是 POSIX 标准形式，source 是 Bash 提供的同义写法；两者的返回值规则一致。
+
+- 返回值：等于文件中最后一条命令的状态，空文件返回 0，文件找不到或不可读返回非 0。需要判断加载是否成功时，紧跟 echo \$? 检查。
+
+- 搜索行为：文件名带斜杠时直接按路径读取；不带斜杠时默认按 PATH（以及非 POSIX 模式下的当前目录）查找，可用 shopt 的 sourcepath 选项关闭 PATH 搜索。''',
+    examples: '''**加载脚本让变量保留在当前 shell**
+
+source 在当前 shell 执行文件，所以里面定义的变量在命令结束后仍然存在。
+
+```bash
+cat > vars.sh <<\u0027EOF\u0027
+name="张三"
+EOF
+source vars.sh
+echo "姓名=\$name"
+```
+
+输出：
+
+```
+姓名=张三
+```
+
+**直接执行脚本时变量不会保留**
+
+同一份脚本用 bash 执行时，变量只存在于子进程，回到外层就取不到值。
+
+```bash
+cat > city.sh <<\u0027EOF\u0027
+city="北京"
+EOF
+bash city.sh
+echo "直接执行后：[\$city]"
+source city.sh
+echo "source 后：[\$city]"
+```
+
+输出：
+
+```
+直接执行后：[]
+source 后：[北京]
+```
+
+**用点号代替 source**
+
+点号写法与 source 完全等价，同样在当前 shell 执行文件。
+
+```bash
+. ./vars.sh
+echo "\$name"
+```
+
+输出：
+
+```
+张三
+```
+
+**向被加载的脚本传递参数**
+
+文件名后面的参数会成为脚本执行期间的位置参数。
+
+```bash
+cat > args.sh <<\u0027EOF\u0027
+echo "第一个参数=\$1"
+echo "参数个数=\$#"
+EOF
+source args.sh 苹果 香蕉
+```
+
+输出：
+
+```
+第一个参数=苹果
+参数个数=2
+```
+
+**source 结束后原来的位置参数会恢复**
+
+加载期间使用的是临时位置参数，source 完成后外层的 \$1 和 \$# 回到原样。
+
+```bash
+set -- 甲 乙
+source args.sh 苹果 香蕉
+echo "回到外层：\$1 \$#"
+```
+
+输出：
+
+```
+第一个参数=苹果
+参数个数=2
+回到外层：甲 2
+```
+
+**文件中切换目录会影响当前 shell**
+
+因为就在当前 shell 执行，cd 的效果会保留下来。
+
+```bash
+cat > godir.sh <<\u0027EOF\u0027
+cd /tmp
+EOF
+source godir.sh
+pwd
+```
+
+输出：
+
+```
+/tmp
+```
+
+**返回值等于文件里最后一条命令的状态**
+
+文件最后执行的是 false，所以 source 返回 1。
+
+```bash
+cat > status.sh <<\u0027EOF\u0027
+false
+EOF
+source status.sh; echo "返回值=\$?"
+```
+
+输出：
+
+```
+返回值=1
+```
+
+**文件不存在时返回非 0**
+
+找不到文件时 source 报错并返回非 0，提示文字因环境而异。
+
+```bash
+source 不存在的文件.sh; echo "返回值=\$?"
+```
+
+输出：
+
+```
+bash: 不存在的文件.sh: No such file or directory
+返回值=1
+```
+
+**加载没有执行权限的文件**
+
+只要文件可读就能被加载，不需要可执行权限。
+
+```bash
+printf \u0027echo 无需执行权限\\n\u0027 > noexec.sh
+chmod -x noexec.sh
+source ./noexec.sh
+```
+
+输出：
+
+```
+无需执行权限
+```
+
+**用 -p 从指定目录查找文件**
+
+Bash 5.3 及以上可用 -p 指定搜索路径，不必改动当前 shell 的 PATH。
+
+```bash
+mkdir -p /tmp/libdir
+printf \u0027echo 来自自定义路径\\n\u0027 > /tmp/libdir/lib.sh
+source -p /tmp/libdir lib.sh
+```
+
+输出：
+
+```
+来自自定义路径
+```
+
+**加载脚本中定义的函数**
+
+函数定义会留在当前 shell，加载后可以直接调用。
+
+```bash
+cat > funcs.sh <<\u0027EOF\u0027
+greet() { echo "你好，\$1"; }
+EOF
+source funcs.sh
+greet 世界
+```
+
+输出：
+
+```
+你好，世界
+```
+
+**用 return 提前结束并指定返回值**
+
+在被加载的文件里，return 会结束 source 并把指定状态带回来，后续行不再执行。
+
+```bash
+cat > early.sh <<\u0027EOF\u0027
+echo 开始
+return 42
+echo 这行不会执行
+EOF
+source early.sh; echo "返回值=\$?"
+```
+
+输出：
+
+```
+开始
+返回值=42
+```''',
+  ),
+  LinuxCommand(
+    name: 'test',
+    category: CategoryId.shell,
+    function: '检查一个条件表达式是否成立',
+    basicUsage: '''```bash
+test 表达式
+[ 表达式 ]
+[[ 表达式 ]]
+```
+
+test 用来判断一个条件是否成立，它本身不打印任何文字，而是通过退出状态告诉你结果：条件成立时返回 0，不成立时返回 1。正因为这样，它几乎总是出现在 if、while 这类条件语句里，或者接在 &&、|| 后面决定要不要执行下一条命令。想直接看结果时，可以在它后面接 echo \$? 把退出码显示出来，看到 0 就表示成立，看到 1 就表示不成立。
+
+test 后面跟的是一个个表达式，按内容可以分为四大类：检查文件状态的文件测试、比较文字的字符串测试、比较数字的整数测试，以及把多个条件组合起来的逻辑运算。每个运算符和操作数之间必须用空格分开，各自作为一个独立的参数，少写空格就会得到错误的结果。例如 `[ -f /etc/passwd ]` 中方括号和内容之间也要留空格，方括号并不是装饰，它是 test 的另一种写法，要求最后一个参数必须是 `]`，写 `[` 时漏掉结尾的 `]` 会直接报错。
+
+除了 `test 表达式` 这种写法，bash 还提供了 `[[ 表达式 ]]` 这种增强的条件命令。它和 `[` 用途相似，但行为更友好：里面的变量即使不加引号也不会因为空值而破坏表达式结构，还支持 `==` 做通配符模式匹配和 `=~` 做正则匹配，逻辑组合可以直接写成 && 和 ||。不过 `[` 是 POSIX 标准的一部分，各种 shell 都支持，而 `[[` 是 bash 等少数 shell 的扩展。写需要跨 shell 运行的脚本时用 `[` 更稳妥，只在 bash 下运行则可以享受 `[[` 的便利。
+
+用 test 时有一个常见陷阱：把变量放进表达式却忘了加引号。如果变量恰好是空字符串，`[ -n \$var ]` 会因为参数个数变化而判断出错，写成 `[ -n "\$var" ]` 就没这个问题。此外 test 不认识选项，也不把 `--` 当作选项结束的标记，所有以减号开头的参数都会被当成表达式来解析。''',
+    options: '''test 没有传统意义上的开关选项，它的"选项"其实是一组用来构造表达式的运算符，下面按类别逐一说明。
+
+- `-e file`：判断 file 是否存在，是最常用的文件测试，只要路径存在就为真，不管它是文件、目录还是链接。
+
+- `-a file`：与 -e 含义相同，也判断文件是否存在。注意这里的 -a 是文件测试，和后面作为逻辑"与"的 -a 写法相同但位置不同，为避免歧义通常优先用 -e。
+
+- `-f file`：判断 file 存在且是普通文件，也就是有具体内容的数据文件，目录、链接、设备都不算。
+
+- `-d file`：判断 file 存在且是一个目录，写脚本时常用它先确认目录存在再往里写东西。
+
+- `-r file`：判断 file 存在且当前用户可读；`-w file` 判断是否可写；`-x file` 判断是否可执行，这三者分别对应读、写、执行三种权限。
+
+- `-s file`：判断 file 存在且大小大于零，常用来区分"文件存在但是空的"和"里面有内容"这两种情况，单纯的 -e 对空文件也返回真。
+
+- `-L file`：判断 file 是一个符号链接；`-h file` 与它完全等价，两者可以互换使用。
+
+- `-b file`：判断 file 是块设备文件，例如磁盘 /dev/sda；`-c file` 判断是字符设备文件，例如 /dev/null。
+
+- `-p file`：判断 file 是一个命名管道（FIFO），也就是用 mkfifo 创建的那种特殊文件。
+
+- `-S file`：判断 file 是一个套接字（socket），用于进程间通信的特殊文件。
+
+- `-u file`：判断 file 的 set-user-id 位被设置；`-g file` 判断 set-group-id 位被设置；`-k file` 判断 sticky 粘滞位被设置，这些都是文件权限中的特殊位。
+
+- `-t fd`：判断文件描述符 fd 是打开的并且连接到一个终端，例如 `-t 1` 判断标准输出是不是终端，常用来决定要不要输出颜色。
+
+- `-G file`：判断 file 存在且属于当前用户的有效组；`-O file` 判断属于当前用户的有效用户。
+
+- `-N file`：判断 file 存在且自上次被读取之后又被修改过，可用来判断文件是否需要重新同步。
+
+- `file1 -nt file2`：判断 file1 比 file2 新（按修改时间），file1 存在而 file2 不存在时也为真；`file1 -ot file2` 判断 file1 比 file2 旧；`file1 -ef file2` 判断两个路径指向同一个设备和 inode，也就是同一个文件，通常用来确认两个路径是不是硬链接或别名的关系。
+
+- `-z string`：判断字符串 string 的长度为零，也就是空字符串，常用来检查变量有没有被赋值。
+
+- `-n string`：判断字符串 string 的长度不为零，也就是非空，和 -z 正好相反。
+
+- `string1 = string2`：判断两个字符串相等；`==` 在 test 里与 `=` 含义相同，但在 `[[` 中 `==` 右侧会被当作通配符模式来匹配，这是两者的重要差别。为了符合 POSIX 规范，test 中更推荐用 `=`。
+
+- `string1 != string2`：判断两个字符串不相等。
+
+- `string1 < string2`：按字典序判断 string1 排在 string2 前面；`string1 > string2` 判断排在后面。在 `[` 里这两个符号必须写成 \\< 和 \\> 或加引号，否则会被 shell 当成重定向符号，在 `[[` 里则可以直接写。
+
+- `arg1 -eq arg2`：判断两个整数相等；`-ne` 判断不等；`-gt` 判断大于；`-ge` 判断大于等于；`-lt` 判断小于；`-le` 判断小于等于。这组运算符只能用于整数，比较字符串要改用 = 或 \\< \\>。
+
+- `! 表达式`：逻辑非，把后面的表达式结果取反，表达式不成立时反而为真。
+
+- `表达式1 -a 表达式2`：逻辑与，两边都成立时为真；`表达式1 -o 表达式2` 是逻辑或，只要一边成立就为真。`( 表达式 )` 用来把若干条件括起来改变运算优先级，写法上括号需要用反斜杠转义或加引号。
+
+除了以上运算符，bash 的 `[[` 还支持 `-v varname` 判断变量是否已赋值、`-R varname` 判断变量是否是名称引用、`-o optname` 判断某个 shell 选项是否开启，以及 `=~` 做正则表达式匹配，这些属于 bash 的扩展功能，在普通的 test 中不可用。
+
+关于 `[` 与 `[[` 的区别，可以归纳为几点：`[` 是一个实实在在的命令（test 的别名），`[[` 是 bash 的关键字；`[` 会对其参数做单词分割和路径名展开，所以变量一般要加引号，`[[` 不做这些展开，变量不加引号更安全；`[[` 支持 `==` 模式匹配和 `=~` 正则匹配，`[` 不支持；`[[` 里的整数比较按算术表达式求值，`[` 只比较普通整数；`[[` 中 `<` `>` 按当前 locale 排序，`[` 按 ASCII 顺序；`[[` 可以直接用 && 和 || 连接条件，`[` 只能用 -a 和 -o，而 POSIX 已经不推荐使用 -a、-o 和括号，建议改用 `test 条件1 && test 条件2` 这样的写法。''',
+    examples: '''**判断文件是否存在**
+
+用 -e 测试路径是否存在，再接 echo \$? 查看退出码，0 表示存在。
+
+```bash
+test -e /etc/passwd
+echo \$?
+```
+
+输出：
+
+```
+0
+```
+
+对一个不存在的路径测试：
+
+```bash
+test -e /tmp/no_such_file_xyz
+echo \$?
+```
+
+输出：
+
+```
+1
+```
+
+**用方括号形式配合 if 语句**
+
+`[` 是 test 的另一种写法，注意左右方括号内侧都要留空格，末尾的 `]` 不能省略。
+
+```bash
+if [ -f /etc/hosts ]; then
+    echo "hosts 是一个普通文件"
+fi
+```
+
+输出：
+
+```
+hosts 是一个普通文件
+```
+
+**判断路径是不是目录**
+
+-d 只对目录返回真，可用来避免把文件当成目录使用。
+
+```bash
+[ -d /etc ] && echo "/etc 是目录"
+[ -d /etc/passwd ] || echo "/etc/passwd 不是目录"
+```
+
+输出：
+
+```
+/etc 是目录
+/etc/passwd 不是目录
+```
+
+**判断文件的读写执行权限**
+
+-r、-w、-x 分别检查读、写、执行三种权限是否具备。
+
+```bash
+[ -r /etc/passwd ] && echo "可读"
+[ -w /etc/passwd ] && echo "可写" || echo "不可写"
+[ -x /bin/ls ] && echo "可执行"
+```
+
+输出（普通用户通常对 /etc/passwd 没有写权限）：
+
+```
+可读
+不可写
+可执行
+```
+
+**判断文件是否为空**
+
+-s 要求文件存在且大小大于零，能区分空文件和有内容的文件。
+
+```bash
+touch empty.txt
+echo "hello" > full.txt
+[ -s empty.txt ] && echo "empty 非空" || echo "empty 为空"
+[ -s full.txt ] && echo "full 非空"
+```
+
+输出：
+
+```
+empty 为空
+full 非空
+```
+
+**判断是否为符号链接**
+
+-L 和 -h 都检测符号链接，并且只对链接本身为真，不会去判断目标。
+
+```bash
+ln -s /etc/passwd mylink
+[ -L mylink ] && echo "mylink 是符号链接"
+[ -f mylink ] && echo "链接指向的是普通文件"
+```
+
+输出：
+
+```
+mylink 是符号链接
+链接指向的是普通文件
+```
+
+注意 -f 会顺着链接检查目标，所以链接指向普通文件时 -f 也为真；想检测链接本身要用 -L 或 -h。
+
+**识别块设备和字符设备**
+
+-b 判断块设备，-c 判断字符设备，/dev/null 是典型的字符设备。
+
+```bash
+[ -c /dev/null ] && echo "/dev/null 是字符设备"
+[ -b /dev/sda ] && echo "/dev/sda 是块设备"
+```
+
+输出（块设备是否存在取决于具体机器）：
+
+```
+/dev/null 是字符设备
+/dev/sda 是块设备
+```
+
+**判断命名管道**
+
+先用 mkfifo 创建一个 FIFO，再用 -p 检测。
+
+```bash
+mkfifo mypipe
+[ -p mypipe ] && echo "mypipe 是命名管道"
+```
+
+输出：
+
+```
+mypipe 是命名管道
+```
+
+**检查特殊权限位**
+
+-u 检测 set-user-id 位，很多系统里 /usr/bin/passwd 带这个位；-k 检测 sticky 位，/tmp 目录通常带这个位。
+
+```bash
+[ -u /usr/bin/passwd ] && echo "passwd 设置了 suid 位"
+[ -k /tmp ] && echo "/tmp 设置了 sticky 位"
+```
+
+输出（不同系统略有差异）：
+
+```
+passwd 设置了 suid 位
+/tmp 设置了 sticky 位
+```
+
+**判断输出是否连接到终端**
+
+-t 检查文件描述符是否指向终端，1 代表标准输出，重定向到文件时就不成立。
+
+```bash
+[ -t 1 ] && echo "输出到终端"
+echo "内容" > out.txt
+[ -t 1 ] && echo "依然在终端" || echo "这次输出被重定向了"
+```
+
+说明：-t 1 判断的是命令自身所处终端环境，上面两行在同一终端里都返回真；真正想观察区别时，应把测试命令整体放进被重定向的子 shell 里运行。
+
+**比较两个文件的新旧**
+
+-nt 判断左边是否比右边新，-ot 判断是否更旧。
+
+```bash
+touch -d "2020-01-01" old.txt
+touch new.txt
+[ new.txt -nt old.txt ] && echo "new 比 old 新"
+[ old.txt -ot new.txt ] && echo "old 比 new 旧"
+```
+
+输出：
+
+```
+new 比 old 新
+old 比 new 旧
+```
+
+**判断两个路径是否指向同一个文件**
+
+-ef 比较设备和 inode，硬链接与原文件指向同一份数据，因此结果为真。
+
+```bash
+echo "data" > a.txt
+ln a.txt b.txt
+[ a.txt -ef b.txt ] && echo "a 和 b 是同一个文件"
+```
+
+输出：
+
+```
+a 和 b 是同一个文件
+```
+
+**判断字符串是否为空**
+
+-z 检查变量是不是空字符串，常用来判断参数有没有传入。
+
+```bash
+name=""
+[ -z "\$name" ] && echo "name 是空的"
+name="Tom"
+[ -z "\$name" ] && echo "仍然为空" || echo "name 不为空"
+```
+
+输出：
+
+```
+name 是空的
+name 不为空
+```
+
+**判断字符串是否非空**
+
+-n 与 -z 相反，只要长度大于零就为真。
+
+```bash
+user="alice"
+[ -n "\$user" ] && echo "user 已经有值"
+```
+
+输出：
+
+```
+user 已经有值
+```
+
+**判断两个字符串是否相等**
+
+在 `[` 中用单个等号比较字符串，注意等号两边要留空格。
+
+```bash
+os="Linux"
+[ "\$os" = "Linux" ] && echo "系统是 Linux"
+[ "\$os" = "Windows" ] || echo "系统不是 Windows"
+```
+
+输出：
+
+```
+系统是 Linux
+系统不是 Windows
+```
+
+**判断两个字符串是否不等**
+
+!= 用来检测两个字符串不一样。
+
+```bash
+answer="no"
+[ "\$answer" != "yes" ] && echo "答案不是 yes"
+```
+
+输出：
+
+```
+答案不是 yes
+```
+
+**按字典序比较字符串**
+
+`<` 和 `>` 在 `[` 中必须转义或加引号，否则会被当成重定向符号。
+
+```bash
+[ "apple" \\< "banana" ] && echo "apple 排在 banana 前面"
+[ "cat" \\> "banana" ] && echo "cat 排在 banana 后面"
+```
+
+输出：
+
+```
+apple 排在 banana 前面
+cat 排在 banana 后面
+```
+
+**判断两个整数是否相等**
+
+-eq 专门用于整数比较，不要用它来比较字符串。
+
+```bash
+count=10
+[ "\$count" -eq 10 ] && echo "数量正好是 10"
+[ "\$count" -eq 9 ] || echo "数量不是 9"
+```
+
+输出：
+
+```
+数量正好是 10
+数量不是 9
+```
+
+**比较整数的大小关系**
+
+-ne、-gt、-ge、-lt、-le 分别对应不等、大于、大于等于、小于、小于等于。
+
+```bash
+score=85
+[ "\$score" -gt 60 ] && echo "及格"
+[ "\$score" -ge 85 ] && echo "达到优秀线"
+[ "\$score" -lt 100 ] && echo "不满 100 分"
+[ "\$score" -ne 0 ] && echo "分数非零"
+```
+
+输出：
+
+```
+及格
+达到优秀线
+不满 100 分
+分数非零
+```
+
+**用逻辑与组合条件**
+
+-a 要求两边同时成立，下面判断文件既存在又可读。
+
+```bash
+[ -e /etc/passwd -a -r /etc/passwd ] && echo "文件存在且可读"
+```
+
+输出：
+
+```
+文件存在且可读
+```
+
+更稳妥、更符合 POSIX 规范的写法是拆成两条 test 用 && 连接：`[ -e /etc/passwd ] && [ -r /etc/passwd ] && echo ...`。
+
+**用逻辑或组合条件**
+
+-o 只要一边成立就为真，下面判断数字是否在某个范围之外。
+
+```bash
+n=5
+[ "\$n" -lt 1 -o "\$n" -gt 10 ] && echo "超出范围" || echo "在 1 到 10 之间"
+```
+
+输出：
+
+```
+在 1 到 10 之间
+```
+
+**用逻辑非取反**
+
+! 把条件结果颠倒过来，下面判断是否不是目录。
+
+```bash
+[ ! -d /etc/passwd ] && echo "这不是目录"
+```
+
+输出：
+
+```
+这不是目录
+```
+
+注意 `!` 与后面的表达式之间要有空格。
+
+**用括号改变优先级**
+
+当 -a 和 -o 同时出现时，括号可以明确分组；括号需要用反斜杠转义。
+
+```bash
+age=25
+[ \\( "\$age" -ge 18 -a "\$age" -lt 60 \\) -o "\$age" -eq 0 ] && echo "符合条件"
+```
+
+输出：
+
+```
+符合条件
+```
+
+**在双方括号中做模式匹配**
+
+`[[` 的 `==` 会把右侧当作通配符模式，可以方便地判断文件名后缀，而且变量不必加引号。
+
+```bash
+filename="report.txt"
+[[ \$filename == *.txt ]] && echo "这是一个 txt 文件"
+```
+
+输出：
+
+```
+这是一个 txt 文件
+```
+
+**在双方括号中把变量当作算术表达式**
+
+`[[` 里的整数比较会按算术规则求值，甚至可以直接写表达式。
+
+```bash
+a=3
+b=4
+[[ \$a + \$b -eq 7 ]] && echo "3 + 4 等于 7"
+```
+
+输出：
+
+```
+3 + 4 等于 7
+```
+
+**变量忘记加引号导致的错误**
+
+当一个变量为空时，不加引号会让表达式的参数个数发生变化，从而产生错误判断；加引号则能避免。
+
+```bash
+var=""
+[ -n \$var ] && echo "错误地认为非空"
+[ -n "\$var" ] && echo "非空" || echo "正确地判断为空"
+```
+
+输出：
+
+```
+错误地认为非空
+正确地判断为空
+```
+
+第一行里 `\$var` 展开后消失，`[ -n ]` 只有一个参数，结果被误判为真，这就是必须给变量加引号的原因。''',
+  ),
+  LinuxCommand(
+    name: 'true',
+    category: CategoryId.shell,
+    function: '什么都不做并返回成功状态',
+    basicUsage: '''```bash
+true
+```
+
+true 的唯一作用就是表示成功：它不产生任何输出，也不改变环境，运行后只是把退出状态设为 0。看起来似乎什么也没干，但正因为它的结果恒为成功，shell 里很多需要"一个成功的结果"的地方都用得上它。
+
+最直接的场景是构造无限循环。while true 的条件永远成立，循环会一直执行，直到在循环体里用 break 或其他方式跳出来，这在需要持续监听、反复重试的脚本里很常见。其次是充当条件判断里的占位分支，当某个 if 分支暂时不需要做事、但语法上又必须有一条命令时，放一个 true 就能让结构保持合法且结果正确。
+
+在由 && 和 || 组成的命令链里，true 表示恒真的一环：放在 && 左边时右侧一定会执行，放在 || 左边时右侧会被短路跳过。它常和 false 搭配用来构造固定的布尔结果，方便测试条件语法。另外，用 ! 对 true 取反可以得到失败状态 1，需要临时制造一个失败结果时也很方便。
+
+true 忽略后面给出的所有参数，写 true 任意内容 依然是成功状态；它本身不接受选项，也不把 -- 当作特殊标记。想查看它的结果，紧跟 echo \$? 即可。''',
+    options: '''true 没有任何短选项或长选项，它不接受选项，也不对 -- 做特殊处理，给出的所有参数都会被忽略。需要掌握的是它恒定的返回值和由此带来的用法：
+
+- `返回值`：true 总是返回退出状态 0，表示成功；紧跟 echo \$? 可以看到这个结果。
+
+- `在循环中`：while true; do ...; done 是构造无限循环的常见写法，需要在循环体内用 break 等手段跳出。
+
+- `在条件中`：if true; then ...; fi 的条件永远成立；需要空分支时，用 true 占位可以保持语法完整且状态正确。
+
+- `在 && 与 || 中`：true && 命令 会让右侧一定执行；true || 命令 会让右侧被短路跳过，因为左侧已经成功。
+
+- `取反与布尔值`：! true 得到状态 1；把 true 或 false 存进变量再执行，可以当作布尔开关使用。''',
+    examples: '''**返回成功状态 0**
+
+true 不输出任何内容，只把状态设为 0。
+
+```bash
+true; echo "状态=\$?"
+```
+
+输出：
+
+```
+状态=0
+```
+
+**用 while true 构造无限循环**
+
+条件恒真，循环靠循环体里的 break 退出，这里打印三次后跳出。
+
+```bash
+i=0
+while true; do
+  echo "第 \$((i+1)) 次"
+  i=\$((i+1))
+  [ \$i -ge 3 ] && break
+done
+```
+
+输出：
+
+```
+第 1 次
+第 2 次
+第 3 次
+```
+
+**在 if 条件中作为恒真分支**
+
+条件永远成立，then 里的命令一定会执行。
+
+```bash
+if true; then echo 条件成立; fi
+```
+
+输出：
+
+```
+条件成立
+```
+
+**在 && 链中保证右侧执行**
+
+左侧成功才会执行右侧，true 让这一步必然通过。
+
+```bash
+true && echo 继续执行
+```
+
+输出：
+
+```
+继续执行
+```
+
+**让 || 右侧被短路跳过**
+
+左侧已经成功，|| 后面的命令不会再运行，因此没有任何输出。
+
+```bash
+true || echo 这行不会执行
+```
+
+输出为空，因为 true 返回 0，|| 右侧被短路。
+
+**用 ! 取反得到失败状态**
+
+对 true 取反后，状态变成 1。
+
+```bash
+! true; echo "状态=\$?"
+```
+
+输出：
+
+```
+状态=1
+```
+
+**作为空分支的占位命令**
+
+条件不成立时不做事，用 true 填充 else 分支，整体仍返回成功。
+
+```bash
+if false; then
+  echo 不会出现
+else
+  true
+fi
+echo "状态=\$?"
+```
+
+输出：
+
+```
+状态=0
+```
+
+**所有参数都被忽略**
+
+true 后面的内容不会引发选项错误，状态依旧是 0。
+
+```bash
+true -- 任意参数; echo "状态=\$?"
+```
+
+输出：
+
+```
+状态=0
+```''',
   ),
   LinuxCommand(
     name: 'ulimit',
     category: CategoryId.shell,
-    function: '查看和设置资源限制',
-    basicUsage:
-        'ulimit 查看和设置当前 shell 及其子进程的资源使用上限。ulimit -a 列出所有限制，-n 是打开文件描述符的最大数量（服务器高并发时经常要调大它），-u 最大进程数，-s 栈大小，-c core 文件大小，-f 可创建文件的最大大小。它是防止单个进程耗尽系统资源、以及突破默认限制（如调高文件句柄上限以支撑高并发）的工具。',
-    options: [
-      CommandOption('-a', '查看所有限制'),
-      CommandOption('-n', '最大文件描述符数'),
-      CommandOption('-u', '最大进程数'),
-      CommandOption('-c', 'core 文件大小'),
-      CommandOption('-f', '最大文件大小'),
-    ],
-    examples: [
-      CommandExample('ulimit -a', '查看所有资源限制'),
-      CommandExample('ulimit -n', '查看文件描述符上限'),
-      CommandExample('ulimit -n 65535', '调高文件描述符上限'),
-    ],
+    function: '显示或设置 shell 及其子进程可使用的资源上限',
+    basicUsage: '''```bash
+ulimit [-HS] [-abcdefiklmnpqrstuvx] [限制值]
+```
+
+ulimit 用来查看或设置当前 shell 以及由它启动的进程所能占用的各种资源上限。如果一条资源选项都不给，它默认按 -f 处理，也就是文件大小限制；如果给了资源选项却不带限制值，它就显示该资源当前的限制值。限制值除了普通数字，还可以写成 hard、soft 和 unlimited，分别表示当前硬限制、当前软限制和不加限制。所以 `ulimit -n` 是查看最大打开文件数，`ulimit -n 4096` 是把它设成 4096，而 `ulimit -n unlimited` 是取消这一限制。
+
+这里要分清硬限制和软限制两个概念。软限制是内核真正拿来约束进程的值，普通用户可以把它调低，也可以在不超过硬限制的范围内调高；硬限制则是软限制的天花板，由内核强制，普通用户一旦把它降低就不能再自行提高，只有具备相应特权的用户才能突破。显示时默认看到的是软限制，加 -H 才看硬限制；设置时如果 -H 和 -S 都不写，软限制和硬限制会被一起设置，若只想改其中一种就要明确加上对应选项。比如 `ulimit -Sn` 查看软限制、`ulimit -Hn` 查看硬限制，`ulimit -Sn 2048` 只调软限制。
+
+它的常见用途很集中：用 -c 0 禁止生成 core 文件以免磁盘被占满，或者反过来用 -c unlimited 打开 core 便于排查崩溃；用 -f 限制单个文件大小；用 -n 提高进程能同时打开的文件描述符数量；用 -s 调整栈大小；用 -t 限制程序占用的 CPU 时间；还可以约束内存、虚拟内存、进程数、文件锁等。资源限制是随进程继承的，shell 里设好的限制会被它后续启动的子进程继承下去，因此在 shell 启动时设定一次，对其后运行的所有程序都有效。
+
+限制值要长期生效靠的是配置文件。系统级的持久限制通常写在 /etc/security/limits.conf（由 PAM 的 pam_limits.so 在登录时读取）里，按用户或组分别指定 soft、hard 值，改动后需要重新登录才生效；也可以把 ulimit 命令直接写进 /etc/profile、~/.bash_profile 或 ~/.bashrc，让 shell 每次启动时自动执行。要注意各资源的单位并不统一：-c 和 -f 以 1024 字节的块为单位，-p 以 512 字节的块为单位，-t 以秒计，其余多数以 KB 或纯数量表示，设置时别把单位搞混。''',
+    options: '''- `-H`：使用硬限制。单独给出时显示硬限制的值，与资源选项组合如 `ulimit -Hn` 查看硬限制；与限制值组合则设置硬限制。硬限制降低后普通用户无法再自行提高。
+
+- `-S`：使用软限制。单独给出时显示软限制的值（这也是不写 -H/-S 时的默认显示方式），与限制值组合则只设置软限制，新值不能超过硬限制。
+
+- `-a`：显示全部当前资源限制，每行对应一种资源并列出单位与对应选项字符。默认显示软限制，配合 -H 显示所有硬限制，是排查资源问题时最常用的入口。
+
+- `-c`：单个 core 文件的最大大小，单位为 1024 字节块。设为 0 可禁止生成 core 文件，设为 unlimited 则不限制。程序异常崩溃时是否落盘 core 以及能写多大，都受它约束。
+
+- `-d`：进程数据段的最大大小，单位 KB。它限制程序动态分配数据可占用的空间，超限通常导致内存分配失败。
+
+- `-f`：shell 及其子进程可写入文件的最大大小，单位为 1024 字节块，并且是未指定资源选项时的默认值。超过该大小时写入进程会收到 SIGXFSZ 信号，shell 往往报"File size limit exceeded"。
+
+- `-l`：可以锁定在物理内存（RAM）中的最大内存量，单位 KB。锁定内存会阻止被换出，常用于对实时性要求高的程序，普通用户能锁定的量通常很小。
+
+- `-m`：进程常驻内存集（RSS）的最大大小，单位 KB。注意在 Linux 上这个限制多数情况下并不真正生效，很多人改用 -v 来限制地址空间。
+
+- `-n`：单个进程可以打开的文件描述符的最大数量。默认值往往偏小（常见 1024），高并发服务通常需要调大，它同时影响可打开的套接字数量。
+
+- `-p`：管道缓冲区的大小，单位为 512 字节块，含义与上面按 KB 计的选项不同，设置时要按 512 字节一块来换算。
+
+- `-s`：进程栈的最大大小，单位 KB。递归过深或巨大的局部变量会撑爆栈，遇到栈溢出时可适当调大。
+
+- `-t`：进程可占用的最大 CPU 时间，单位为秒。超时后进程会被 SIGXCPU 信号终止，可用来防止某个程序无休止地消耗 CPU。
+
+- `-u`：当前用户最多可以创建的进程数。它限制的是每个用户的进程总量，常用来防止用户无意中耗尽系统进程资源。
+
+- `-v`：shell 可用虚拟内存的最大大小，单位 KB。在 Linux 上这是限制进程地址空间、进而限制内存使用的常用手段，设得过小会导致程序连加载都失败。
+
+- `-x`：单个进程可以持有的最大文件锁数量，单位为个数。用于限制文件锁定资源。
+
+- `-b`：套接字缓冲区的最大大小，单位为 1024 字节块。
+
+- `-e`：最大调度优先级，也就是 nice 值上限，取值为优先级数值而非字节量。
+
+- `-i`：单个进程可排队的最大挂起信号数量，单位为个数。
+
+- `-q`：POSIX 消息队列中可存放的最大字节数，单位为字节。
+
+- `-r`：最大实时调度优先级，取值为优先级数值。
+
+- `-T`：单个用户可用的最大线程数，这是较新版本 Bash 才加入的选项。''',
+    examples: '''**查看当前所有资源限制**
+
+不带选项时 -a 列出软限制全貌，每行给出资源、单位和对应选项字符。输出因系统而异，下面是一台典型 Linux 主机的内容。
+
+```bash
+ulimit -a
+```
+
+输出：
+
+```
+core file size          (blocks, -c) 0
+data seg size           (kbytes, -d) unlimited
+scheduling priority             (-e) 0
+file size               (blocks, -f) unlimited
+pending signals                 (-i) 7893
+max locked memory       (kbytes, -l) 65536
+max memory size         (kbytes, -m) unlimited
+open files                      (-n) 1024
+pipe size            (512 bytes, -p) 8
+POSIX message queues     (bytes, -q) 819200
+real-time priority              (-r) 0
+stack size              (kbytes, -s) 8192
+cpu time               (seconds, -t) unlimited
+max user processes              (-u) 7893
+virtual memory          (kbytes, -v) unlimited
+file locks                      (-x) unlimited
+```
+
+注意各行的单位：core 与文件大小是 blocks（1024 字节），数据是 kbytes，管道是 512 bytes，CPU 时间是 seconds。
+
+**查看所有硬限制**
+
+加 -H 后 -a 显示的是硬限制，可以和上一条的软限制对照。
+
+```bash
+ulimit -Ha
+```
+
+输出（节选，因系统而异）：
+
+```
+core file size          (blocks, -c) unlimited
+data seg size           (kbytes, -d) unlimited
+file size               (blocks, -f) unlimited
+open files                      (-n) 1048576
+stack size              (kbytes, -s) unlimited
+cpu time               (seconds, -t) unlimited
+max user processes              (-u) 7893
+```
+
+硬限制通常比软限制宽松，这里是节选，完整输出还包括其余资源。
+
+**查看最大打开文件数**
+
+只给选项不带数值就是查询，默认显示软限制。
+
+```bash
+ulimit -n
+```
+
+输出：
+
+```
+1024
+```
+
+表示当前每个进程最多能同时打开 1024 个文件描述符。
+
+**分别查看软限制与硬限制**
+
+用 -S 和 -H 配合 -n，能清楚看到软限制和硬限制各自的值。
+
+```bash
+ulimit -Sn
+ulimit -Hn
+```
+
+输出：
+
+```
+1024
+1048576
+```
+
+第一行是软限制 1024，第二行是硬限制 1048576，普通用户只能在两者之间调整软限制。
+
+**查看文件大小限制（默认资源）**
+
+不写任何资源选项时 ulimit 默认查询 -f，这两条命令等价。
+
+```bash
+ulimit
+ulimit -f
+```
+
+输出：
+
+```
+unlimited
+unlimited
+```
+
+说明当前对写入文件大小没有限制。
+
+**禁止生成 core 文件**
+
+把 -c 设为 0，程序崩溃时不再落盘 core，避免占用大量磁盘。
+
+```bash
+ulimit -c 0
+ulimit -c
+```
+
+输出：
+
+```
+0
+```
+
+这是生产服务器上常见的设置，需要保留 core 供调试时再调大。
+
+**允许生成无限制的 core 文件**
+
+把 -c 设为 unlimited，便于事后用调试器分析崩溃现场。
+
+```bash
+ulimit -c unlimited
+ulimit -c
+```
+
+输出：
+
+```
+unlimited
+```
+
+是否能真正写出 core，还要看 /proc/sys/kernel/core_pattern 等内核设置。
+
+**限制单个文件的大小**
+
+-f 以 1024 字节块为单位，100 就代表约 100 KB。
+
+```bash
+ulimit -f 100
+ulimit -f
+```
+
+输出：
+
+```
+100
+```
+
+此后若某个程序试图写超过 100 KB 的单个文件，会收到 SIGXFSZ 信号而被终止，shell 通常提示"File size limit exceeded"。
+
+**提高打开文件数限制**
+
+把软限制调到 4096，用来支持更多并发连接。
+
+```bash
+ulimit -n 4096
+ulimit -n
+```
+
+输出：
+
+```
+4096
+```
+
+软限制不能超过硬限制，若想设得更高，需要先由管理员提高硬限制。
+
+**只设置软限制而不动硬限制**
+
+用 -S 明确只改软限制，再用 -Hn 确认硬限制未受影响。
+
+```bash
+ulimit -Sn 2048
+ulimit -Sn
+ulimit -Hn
+```
+
+输出：
+
+```
+2048
+1048576
+```
+
+第一行是修改后的软限制，第二行说明硬限制仍是原来的值。
+
+**调整栈大小**
+
+把栈限制设为 8192 KB，即 8 MB。
+
+```bash
+ulimit -s 8192
+ulimit -s
+```
+
+输出：
+
+```
+8192
+```
+
+遇到深递归导致的栈溢出时，可以适当增大这个值。
+
+**限制 CPU 时间**
+
+-t 以秒为单位，设为 1 后占用 CPU 超过 1 秒的进程会被终止。
+
+```bash
+ulimit -t 1
+bash -c \u0027while :; do :; done\u0027
+```
+
+输出：
+
+```
+Killed
+```
+
+死循环进程因超出 CPU 时间限制被 SIGXCPU 终止，这里用 Killed 表示它被信号结束。
+
+**查看虚拟内存与常驻内存限制**
+
+用 -v 和 -m 分别查看虚拟内存与常驻内存集的当前值。
+
+```bash
+ulimit -v
+ulimit -m
+```
+
+输出：
+
+```
+unlimited
+unlimited
+```
+
+在 Linux 上通常更依赖 -v 来约束进程的内存占用，-m 的限制多数情况下不生效。
+
+**查看单用户进程数与文件锁限制**
+
+-u 是每用户进程数上限，-x 是文件锁数量上限，二者都是纯数量值。
+
+```bash
+ulimit -u
+ulimit -x
+```
+
+输出：
+
+```
+7893
+unlimited
+```
+
+第一行表示当前用户最多可创建 7893 个进程，第二行表示文件锁数量不受限。
+
+**通过配置文件让限制持久生效**
+
+命令行的设置只在当前 shell 及其子进程中有效，重新登录后失效。要长期限制，可在 /etc/security/limits.conf 中按用户配置，例如下面两行把普通用户的打开文件数软、硬限制分别设为 4096 和 8192。
+
+```bash
+cat >> /etc/security/limits.conf <<\u0027EOF\u0027
+*    soft    nofile    4096
+*    hard    nofile    8192
+EOF
+```
+
+写入后没有屏幕输出。这里第一列 `*` 表示对所有用户生效，也可写成具体用户名；soft 与 hard 分别对应软限制和硬限制；nofile 是"打开文件数"的别名。该项需要系统启用 pam_limits.so，并且要重新登录才会生效。
+
+**取消某项限制**
+
+把限制值设为 unlimited 即可取消对应的约束，前提是硬限制允许。
+
+```bash
+ulimit -v unlimited
+ulimit -v
+```
+
+输出：
+
+```
+unlimited
+```
+
+若当前硬限制不是 unlimited，普通用户无法把软限制提到硬限制之上，此时需要管理员介入。''',
+  ),
+  LinuxCommand(
+    name: 'unalias',
+    category: CategoryId.shell,
+    function: '删除已经定义的命令别名',
+    basicUsage: '''```bash
+unalias [-a] [name ...]
+```
+
+unalias 用来删除已经定义的别名，让命令恢复到没有别名时的原始状态。它的用法很直接：`unalias 名字` 删掉一个别名，`unalias 名字1 名字2` 可以一次删掉多个，而 `unalias -a` 则把当前 shell 中所有已定义的别名一次性全部清除。
+
+别名只在当前 shell 会话中有效，所以 unalias 删除的也只是当前会话里的定义，并不会影响 .bashrc 这类配置文件中写好的内容：新开一个终端，那些别名还是会回来。想永久去掉某个别名，需要去编辑相应的配置文件，把定义它的那一行删掉，或者用 unalias 删掉后重新保存别名配置。
+
+删除别名时要注意，它只作用于内存中的别名表，不会去碰同名的函数或 PATH 中的外部命令。如果某个名字同时定义了别名和函数，删掉别名之后再执行这个名字，就会落到函数上去。另外，删除一个并不存在的别名会得到非零的退出状态并打印一条提示，所以在脚本里批量删除之前，可以先确认别名是否存在，或者干脆用 -a 一次清空。
+
+删除之后，原先被别名替代的命令就恢复原样了。例如取消了 ll 之后，再输入 ll 就会提示找不到命令，除非系统里恰好有一个叫 ll 的程序。如果只是想临时看看原始命令的效果而不真正删除，可以在命令前加反斜杠或用 command 前缀绕过别名，确认之后再决定要不要用 unalias 彻底清除。''',
+    options: '''- `-a`：删除当前 shell 中所有的别名，不管它们定义了什么内容。执行后 alias 不带参数将不再输出任何别名，别名表被完全清空。这个选项不能和具体的别名名字一起使用。
+
+- `name ...`：删除一个或多个指定的别名，名字之间用空格隔开。例如 `unalias ll la` 会同时删掉 ll 和 la 两个别名。只要给出的每个名字都是已定义的别名，命令就返回成功；如果其中某个名字并没有定义，那一个会产生错误提示，整个命令返回非零状态，但其他有效的别名仍会被删除。
+
+关于 unalias 的返回值和使用要点：全部删除成功时返回 0，只要有一个指定的名字不是已定义的别名就返回非零；unalias 只删除别名，不会删除同名的函数、内建命令或外部命令，删除后这些命令仍然存在并可被调用；它只影响当前 shell 会话，新开的终端不受影响，要永久生效必须修改配置文件。''',
+    examples: '''**删除单个别名**
+
+先用 alias 确认别名存在，再用 unalias 删除它。
+
+```bash
+alias ll
+unalias ll
+alias ll
+```
+
+输出：第一次显示 `alias ll=\u0027ls -alF\u0027`；删除后再次查看，提示找不到别名 ll 并返回非零状态。
+
+**一次删除多个别名**
+
+在 unalias 后面依次列出多个名字，用空格隔开。
+
+```bash
+alias ll la
+unalias ll la
+alias ll la
+```
+
+输出：删除前显示两条别名定义；删除后再次查看，两条都提示找不到，说明都被清除了。
+
+**删除全部别名**
+
+用 -a 一次性清空当前会话中的所有别名。
+
+```bash
+unalias -a
+alias
+```
+
+输出为空，说明别名表已被完全清空。
+
+**验证 -a 之后确实没有别名**
+
+清空后再查看某个以前常用的别名，会提示未定义。
+
+```bash
+unalias -a
+alias grep
+```
+
+输出提示找不到别名 grep，返回非零状态。
+
+**删除不存在的别名会报错**
+
+尝试删除一个从未定义过的别名，观察返回状态。
+
+```bash
+unalias no_such_alias
+echo \$?
+```
+
+输出类似 `bash: unalias: no_such_alias: not found` 的错误信息，随后 echo \$? 显示 1，表示命令执行失败。
+
+**部分别名不存在时的处理**
+
+批量删除时即使其中一个不存在，其他有效的别名仍会被删除。
+
+```bash
+alias ll la
+unalias ll no_such_alias la
+alias
+```
+
+输出中 ll 和 la 都被成功删除，只有 no_such_alias 产生了错误提示，别名列表里不再有 ll 和 la。
+
+**删除别名后恢复原始命令的行为**
+
+取消带颜色选项的 ls 别名后，输出不再带颜色。
+
+```bash
+alias ls=\u0027ls --color=auto\u0027
+unalias ls
+ls
+```
+
+输出为普通的目录列表，不再有颜色高亮，说明别名已经被去掉，执行的是原始的 ls。
+
+**删除别名不影响同名函数**
+
+当同一个名字既有别名又有函数时，删掉别名后函数仍然可用。
+
+```bash
+alias hi=\u0027echo 别名版\u0027
+hi() { echo "函数版"; }
+unalias hi
+hi
+```
+
+输出：
+
+```
+函数版
+```
+
+删掉别名后，同名的函数依然会被调用，说明 unalias 没有触及函数定义。
+
+**删除别名后让命令回到"未找到"状态**
+
+如果系统里没有对应的真实命令，删除别名后调用会失败。
+
+```bash
+alias ll=\u0027ls -l\u0027
+ll
+unalias ll
+ll
+```
+
+输出：删除前 ll 正常列出文件；删除后提示 `bash: ll: command not found`，因为系统里并没有叫 ll 的程序。
+
+**只删除指定别名而保留其他别名**
+
+unalias 只作用于点名的别名，不需要删一个就清空全部。
+
+```bash
+alias ll la grep
+unalias ll
+alias
+```
+
+输出中 la 和 grep 依然存在，只有 ll 被删除：
+
+```
+alias la=\u0027ls -A\u0027
+alias grep=\u0027grep --color=auto\u0027
+```
+
+**删除前先备份再决定**
+
+担心误删时，可以先用 -p 导出别名，删除后再用 source 恢复。
+
+```bash
+alias -p > ~/aliases_backup
+unalias -a
+alias
+source ~/aliases_backup
+alias
+```
+
+输出：清空后 alias 为空；source 之后别名列表恢复，说明备份文件可以完整还原被删除的别名。''',
+  ),
+  LinuxCommand(
+    name: 'unset',
+    category: CategoryId.shell,
+    function: '删除 shell 中已定义的变量或函数',
+    basicUsage: '''```bash
+unset [-fv] name [name ...]
+```
+
+unset 用来移除已经定义好的变量或函数，把它们从当前 shell 的环境中彻底清掉。删掉一个变量之后再去引用它，得到的是空值，就像它从未被赋值过一样；删掉一个函数之后，再调用它就会提示找不到命令。它是定义变量的反操作，常用来清理临时的中间变量、释放不再需要的环境项，或者在脚本结束前擦除敏感信息。
+
+默认情况下 unset 处理的是变量，你只要把变量名写在命令后面就行，一次给出多个名字就能把它们一起删掉。如果想明确表达"删的是变量"，可以加上 -v，效果和默认完全一样。要删除的是函数时则必须加 -f，因为不加 -f 时 unset 只会去找同名的变量。这里有个容易踩坑的细节：如果一个名字同时对应一个变量和一个函数，不带任何选项的 `unset 名字` 删掉的是变量，函数仍然存在，只有 `unset -f 名字` 才会把函数删掉。
+
+unset 只作用于当前 shell，不会影响别处。在一个子 shell 里 unset 某个变量，父 shell 中同名变量毫发无损；反过来也一样。对于已经导出的变量，unset 会把它连同导出属性一起移除，因此之后启动的子进程也看不到它了。
+
+有一条硬限制必须记住：只读变量删不掉。凡是经过 readonly 声明、或者被设成只读属性的变量，unset 会失败并返回错误信息，这是 bash 刻意提供的保护，防止关键配置被意外清除。如果确实需要"消失"，通常得重新开一个 shell 进程。删除一个本来就不存在的变量则不会报错，静默返回成功，所以 unset 可以放心地用于清理，不必先判断变量是否存在。''',
+    options: '''- `-v`：把后面的名字当作变量来处理，删除这些变量。这是 unset 的默认行为，加上 -v 只是让意图更明确。即使某个名字同时是函数，-v 也只删变量部分，不碰函数。
+
+- `-f`：把后面的名字当作函数来处理，删除这些函数。要清除一个自定义函数就必须加它，否则 unset 找不到同名变量时什么也不会做。这个选项可以和 -v 同时使用，例如 `unset -vf name` 表示变量和函数都删；不过当两者同名且只想删一个时，应单独使用对应的选项。
+
+只读变量不可删除：无论用 -v、-f 还是默认形式，只要目标带有只读属性，unset 就会报错并以非零状态退出，变量或函数仍然保留。这是语言层面的保护机制，没有选项可以绕过，遇到时只能避免对只读对象执行 unset，或者通过开启全新的 shell 来丢弃它。''',
+    examples: '''**删除一个普通变量**
+
+unset 之后变量就不存在了，再引用只会得到空值。
+
+```bash
+VAR="hello"
+echo "删除前: \$VAR"
+unset VAR
+echo "删除后: [\$VAR]"
+```
+
+输出：
+
+```
+删除前: hello
+删除后: []
+```
+
+方括号里空着，说明 VAR 已被清空。
+
+**一次删除多个变量**
+
+在 unset 后面依次列出多个名字即可一起删除。
+
+```bash
+A=1 B=2 C=3
+unset A B C
+echo "[\$A] [\$B] [\$C]"
+```
+
+输出：
+
+```
+[] [] []
+```
+
+**用 -v 显式删除变量**
+
+-v 是默认行为的显式写法，删的仍然是变量。
+
+```bash
+VAR="值"
+unset -v VAR
+echo "[\$VAR]"
+```
+
+输出：
+
+```
+[]
+```
+
+**删除一个函数**
+
+用 -f 才能删掉函数，这里通过 declare -F 观察删除前后的变化。
+
+```bash
+hello() { echo "hi"; }
+declare -F hello
+unset -f hello
+declare -F hello || echo "函数已删除"
+```
+
+输出：
+
+```
+hello
+函数已删除
+```
+
+第一行 hello 是 declare -F 打印出的函数名，删除后再查不到，于是执行 echo。
+
+**函数与变量同名时分别删除**
+
+同名情况下不带选项只删变量，加 -f 才删函数。
+
+```bash
+foo="变量值"
+foo() { echo "函数"; }
+unset foo
+echo "变量: [\$foo]"
+foo
+unset -f foo
+foo 2>/dev/null || echo "函数已删除"
+```
+
+输出：
+
+```
+变量: []
+函数
+函数已删除
+```
+
+可见 `unset foo` 清掉了变量，但函数仍可调用，直到用 `unset -f foo` 才被删除。
+
+**只读变量无法删除**
+
+对只读变量执行 unset 会被拒绝并报错。
+
+```bash
+readonly RO="固定值"
+unset RO
+```
+
+输出：
+
+```
+bash: unset: RO: cannot unset: readonly variable
+```
+
+变量 RO 依旧存在且值不变，这是 bash 的保护机制，没有选项能强制删除。
+
+**unset 只影响当前 shell**
+
+在子进程里 unset，不会波及父 shell 中的同名变量。
+
+```bash
+export VAR="父"
+bash -c \u0027unset VAR; echo "子进程: [\$VAR]"\u0027
+echo "父进程: \$VAR"
+```
+
+输出：
+
+```
+子进程: []
+父进程: 父
+```
+
+**删除导出变量后子进程看不到**
+
+unset 会连同导出属性一起清除，之后的子进程不再继承它。
+
+```bash
+export TOKEN="secret"
+unset TOKEN
+bash -c \u0027echo "子进程: [\$TOKEN]"\u0027
+```
+
+输出：
+
+```
+子进程: []
+```
+
+**清理不再需要的临时变量**
+
+脚本里用完临时变量后随手清掉，能避免污染后续代码。
+
+```bash
+temp_file=\$(mktemp)
+echo "创建: \$temp_file"
+unset temp_file
+```
+
+输出因环境而异，例如：
+
+```
+创建: /tmp/tmp.a1b2c3d4e5
+```
+
+**删除整个数组变量**
+
+不加下标时 unset 会删除整个数组。
+
+```bash
+arr=(a b c)
+echo "\${arr[1]}"
+unset arr
+echo "[\${arr[1]}]"
+```
+
+输出：
+
+```
+b
+[]
+```
+
+**只删除数组中的单个元素**
+
+给出带下标的名字可以只删一个元素，其余的保留。这里用引号防止方括号被当作通配符。
+
+```bash
+arr=(a b c)
+unset \u0027arr[1]\u0027
+echo "\${arr[@]}"
+```
+
+输出：
+
+```
+a c
+```
+
+原来的 b 被删掉，剩下的元素仍按原顺序排列。
+
+**删除不存在的变量不会报错**
+
+unset 对不存在的名字保持静默，返回成功状态。
+
+```bash
+unset NOT_EXIST
+echo "退出码: \$?"
+```
+
+输出：
+
+```
+退出码: 0
+```
+
+**在函数内部清理全局临时变量**
+
+函数里也能用 unset 删除全局变量，常用于收尾清理。
+
+```bash
+cleanup() { unset TMP; echo "已清理"; }
+TMP="临时"
+cleanup
+echo "TMP=[\$TMP]"
+```
+
+输出：
+
+```
+已清理
+TMP=[]
+```
+
+**一次删除多个函数**
+
+-f 后面同样可以列出多个函数名。
+
+```bash
+f1() { :; }
+f2() { :; }
+unset -f f1 f2
+declare -F f1 f2 2>/dev/null || echo "两个函数都已删除"
+```
+
+输出：
+
+```
+两个函数都已删除
+```''',
+  ),
+  LinuxCommand(
+    name: 'xargs',
+    category: CategoryId.shell,
+    function: '从标准输入读取条目并构建命令行执行命令',
+    basicUsage: '''```bash
+xargs [-0prtx] [-d 分隔符] [-E 结束串] [-I 替换串] [-L 行数] [-n 参数数] [-P 并行数] [-s 字符数] [-a 文件] [命令 [初始参数...]]
+```
+
+xargs 做的事情是把标准输入读进来的条目拼成命令行，然后拿这些命令去执行。它默认以空白和换行作为条目之间的分隔，双引号、单引号和反斜杠可以用来保护空白，空行会被忽略；如果不指定要执行的命令，它默认调用 echo。最简单的例子是把一串名字通过管道送进来，xargs 就把它们变成 echo 的参数打印出来。它直接把构造好的参数交给程序执行，不经过 shell 去解释，因此参数里的特殊字符不会被当成 shell 语法。
+
+它真正发挥作用的场景，是把别的命令产出的清单当成参数批量交给另一个命令。比如先用 find 找出一批文件，再用 xargs 把这些文件路径交给 rm、grep、chmod 去做批量处理；又比如先生成一串编号，再逐个传给某个程序。默认情况下它会尽量把很多条目攒到一条命令里，直到接近系统允许的命令行长度上限，从而减少进程启动次数。想控制攒多少，可以用 -n 按参数个数分批、用 -L 按输入行数分批、用 -I 把每个条目替换到命令模板的指定位置执行。需要同时跑多个任务时，-P 能开启并行，显著缩短批量任务的耗时。
+
+有一个必须牢记的安全点：默认按空白分词的方式，对文件名并不安全，因为文件名本身可以含空格甚至换行，那样一个名字会被错误拆成好几个参数。稳妥的做法是让 find 用 -print0 以 NUL 字符输出文件名，再让 xargs 用 -0 按 NUL 读取，这样空格、引号、反斜杠都只是普通字符。若输入是用别的字符分隔的，可以用 -d 指定分隔符。此外，被执行的命令若以退出码 255 结束，xargs 会立刻停止继续读取输入。
+
+还有几个行为细节值得留意。默认情况下，即使输入为空，xargs 也会把命令执行一次，想让空输入时不执行就加 -r；执行前想看清到底会跑什么命令，可以用 -t 打印出来，或用 -p 逐条询问确认。-L、-I、-n 如果同时出现，通常是最后指定的那个生效，早先的同类选项会被重置。命令行能有多长、并行数上限是多少，可以用 --show-limits 查看。''',
+    options: '''- `-n 参数数`：指定每条命令行最多携带多少个输入条目。例如 -n 2 会把输入每两个分成一批，分别执行一次命令。若同时受 -s 的长度限制约束，未加 -x 时会用少于指定数的参数执行，加了 -x 则直接报错退出。
+
+- `-I 替换串`：把初始参数中出现的替换串替换为从输入读到的条目，每读到一个条目就执行一次命令。它会把分隔符改为换行，并隐含 -x 和 -L 1，也就是一次处理一行、每项单独执行。常见写法是 `xargs -I {} command {}`，让条目出现在参数的任意位置，比如同时作为源和目标。若用 -i 而不写替换串，等价于 -I {}，但 -i 已被废弃，应优先用 -I。
+
+- `-0`：告诉 xargs 输入条目以 NUL 字符（\\0）结尾，而不是空白。开启后引号和反斜杠都不再有特殊含义，所有字符按字面处理。它是配合 find -print0 处理含空格、换行、引号文件名的最佳方式，同时也会关闭逻辑 EOF 字符串。
+
+- `-d 分隔符`：用指定的字符作为输入条目的结束符，代替默认的空白。分隔符可以是单个字符，也可以是 \\n、八进制或十六进制这类转义写法。处理时引号和反斜杠不特殊，并且会关闭逻辑 EOF 字符串；只要条件允许，通常更推荐用 -0。
+
+- `-p`：交互模式，每条命令执行前先把要运行的命令行打印出来并等待确认，只有回答以 y 或 Y 开头才真正执行，否则跳过。它隐含 -t，适合在批量删除这类危险操作前逐一把关。
+
+- `-t`：执行命令之前，把实际构造出的命令行打印到标准错误输出。它不改变执行行为，纯粹用于调试和观察 xargs 到底把输入分成了几批、每批带了哪些参数。
+
+- `-r`：输入中没有任何非空白内容时，不执行命令。默认情况下就算输入为空，命令也会被调用一次，加上 -r 可以避免这种空跑，常和 find 一起使用以防没找到文件时误执行。
+
+- `-L 行数`：每条命令行最多使用指定行数的非空输入行。行尾若留有空白，该行会被视作延续到下一行。它隐含 -x，适合按原始的每一行来分批，而不是按词数。-l 是它的废弃同义词，应优先用 -L。
+
+- `-s 字符数`：设置单条命令行的最大字符数，包含命令名、初始参数以及每个参数结尾的终止符。实际能设的上限受系统限制，通常不超过命令行长度上限减去环境变量占用再留出余量。参数太多放不下时，xargs 会分批执行。
+
+- `-P 并行数`：同时运行的进程最大数量，默认值为 1，设为 0 时表示尽可能多地并发。它应与 -n 或 -L 之类的分批选项配合使用，否则可能只执行一次。运行中还可以给 xargs 进程发 SIGUSR1 增加并发、发 SIGUSR2 减少并发；并行进程若都往标准输出写，输出顺序和内容是交错的，需要自行处理同步。
+
+- `-E 结束串`：设置一个逻辑结束字符串，当输入的某一行正好等于该字符串时，其后的输入都会被忽略。GNU 版 xargs 默认没有逻辑结束串，写 `-E \u0027\u0027`（空串）可明确禁用它，以兼容其他实现。-e 是它的废弃同义词。
+
+- `-a 文件`：从指定文件而不是标准输入读取条目。使用 -a 时，命令运行期间标准输入保持不变；不加 -a 时，xargs 会把执行命令的标准输入重定向到 /dev/null。
+
+- `-x`：当命令行长度超过 -s 规定的大小时直接退出，而不是像默认那样拆成更少的参数来分批。-I 和 -L 都会隐含 -x。
+
+- `--show-limits`：显示系统和 xargs 本身对命令行长度、参数范围、并行数的限制，不做其他操作。排查"参数过多"问题时用它查看当前环境的实际上限。
+
+- `--`：结束选项解析，其后的内容即使以减号开头也被当作命令名或参数，而不是选项。''',
+    examples: '''**把输入作为默认命令 echo 的参数**
+
+不指定命令时 xargs 调用 echo，把读到的条目拼成一行打印。
+
+```bash
+printf \u0027a b c d\\n\u0027 | xargs
+```
+
+输出：
+
+```
+a b c d
+```
+
+**用 -n 控制每批参数个数**
+
+-n 2 让输入每两个分成一批，echo 因此被调用三次。
+
+```bash
+printf \u0027a b c d e\\n\u0027 | xargs -n 2 echo
+```
+
+输出：
+
+```
+a b
+c d
+e
+```
+
+最后一批不足两个参数，只剩一个 e。
+
+**用 -I 逐条替换到模板中**
+
+-I 把每读到的一个条目替换到 {} 的位置，每条执行一次。
+
+```bash
+printf \u0027file1\\nfile2\\n\u0027 | xargs -I {} echo "正在处理 {}"
+```
+
+输出：
+
+```
+正在处理 file1
+正在处理 file2
+```
+
+**用 -I 把同一条目放到参数的多个位置**
+
+替换串可以在模板里出现多次，每处都会被替换，适合源和目标同名衍生的场景。
+
+```bash
+printf \u0027a\\nb\\n\u0027 | xargs -I ITEM echo "源=ITEM 目标=ITEM.bak"
+```
+
+输出：
+
+```
+源=a 目标=a.bak
+源=b 目标=b.bak
+```
+
+**用 -0 配合 find -print0 处理含空格的文件名**
+
+find -print0 以 NUL 分隔文件名，xargs -0 按 NUL 读取，含空格的名字不会被拆开。这里用 -t 顺带显示实际执行的命令。
+
+```bash
+find . -maxdepth 1 -name \u0027*.txt\u0027 -print0 | xargs -0 -t echo
+```
+
+输出（因目录内容而异，假设有两个 txt 文件，其中一个名字含空格）：
+
+```
+echo ./my note.txt ./readme.txt
+./my note.txt ./readme.txt
+```
+
+第一行是 -t 打印到标准错误、即将执行的命令，第二行是 echo 的标准输出。可以看到 `./my note.txt` 中的空格没有导致它被拆成两个参数。
+
+**用 -d 指定分隔字符**
+
+输入用冒号分隔时，用 -d \u0027:\u0027 让 xargs 按冒号切分。
+
+```bash
+printf \u0027a:b:c:\u0027 | xargs -d \u0027:\u0027 echo
+```
+
+输出：
+
+```
+a b c
+```
+
+**用 -p 执行前逐条确认**
+
+-p 会把要执行的命令打印出来等待确认，输入以 y 开头才执行。这条需要终端交互。
+
+```bash
+printf \u0027a b\\n\u0027 | xargs -p echo
+```
+
+输出（终端交互，回答 y）：
+
+```
+echo a b ?...y
+a b
+```
+
+`echo a b ?...` 是确认提示，敲入 y 回车后才出现第二行的执行结果。
+
+**用 -t 查看每条将要执行的命令**
+
+-t 把实际命令行打印到标准错误，配合 -n 1 能清楚看到每次只带一个参数。
+
+```bash
+printf \u0027a b c\\n\u0027 | xargs -n 1 -t echo
+```
+
+输出：
+
+```
+echo a
+echo b
+echo c
+a
+b
+c
+```
+
+前三行 echo a、echo b、echo c 是 -t 写到标准错误的命令行，后三行是命令本身写到标准输出的正常结果。
+
+**用 -r 避免空输入时的空跑**
+
+默认情况下输入为空仍执行一次，加 -r 后则不执行。这里用带初始参数"标记"的 echo 让差异可见。
+
+```bash
+printf \u0027\u0027 | xargs echo "标记"
+printf \u0027\u0027 | xargs -r echo "标记"
+```
+
+输出：
+
+```
+标记
+```
+
+第一条即使没有输入也执行了 echo，打印出"标记"；第二条因 -r 而没有执行，没有产生输出，所以整体只看到一行。
+
+**用 -L 按输入行分批**
+
+-L 1 让每一行作为一批参数执行一次，与按词数的 -n 区分开。
+
+```bash
+printf \u0027a b\\nc d\\n\u0027 | xargs -L 1 echo
+```
+
+输出：
+
+```
+a b
+c d
+```
+
+两行输入各成一批，而不是把四个词混在一条命令里。
+
+**用 -s 限制命令行长度**
+
+-s 限制单条命令行的字符数，超出时 xargs 自动分批。这里用 -t 展示分批结果，具体分批取决于系统上限。
+
+```bash
+printf \u0027a b c d e\\n\u0027 | xargs -s 20 -t echo
+```
+
+输出（示意）：
+
+```
+echo a b c
+echo d e
+a b c
+d e
+```
+
+前两行是 -t 打印的实际分批命令，后两行是各自的执行结果；达到 -s 上限后剩下的参数另起一批。
+
+**用 -P 并行执行多个任务**
+
+-P 4 让最多四个任务同时跑。这里每个任务休眠 1 秒，四个并行时总耗时约 1 秒。
+
+```bash
+printf \u00271 2 3 4\\n\u0027 | xargs -P 4 -I {} sh -c \u0027sleep 1; echo "任务 {} 完成"\u0027
+```
+
+输出（顺序不固定）：
+
+```
+任务 1 完成
+任务 3 完成
+任务 2 完成
+任务 4 完成
+```
+
+四个任务几乎同时开始、约 1 秒后几乎同时结束，因此实际看到的完成顺序是不确定的，可能与上面不同。
+
+**用 -E 指定逻辑结束串**
+
+-E STOP 表示读到内容为 STOP 的那一行后，后面的输入全部忽略。
+
+```bash
+printf \u0027a\\nb\\nSTOP\\nc\\nd\\n\u0027 | xargs -E STOP echo
+```
+
+输出：
+
+```
+a b
+```
+
+STOP 之后的 c、d 没有进入命令行。
+
+**用 -a 从文件读取参数**
+
+-a 让 xargs 从文件而不是标准输入取参数，此时命令的标准输入保持不变。
+
+```bash
+printf \u0027x y z\\n\u0027 > args.txt
+xargs -a args.txt echo
+```
+
+输出：
+
+```
+x y z
+```
+
+第二条命令没有经过管道，参数直接来自 args.txt 文件。
+
+**在管道中配合 find 批量处理文件**
+
+这是最常见的工作流：find 找出文件，xargs 逐个交给后续命令。这里用 basename 只取文件名。
+
+```bash
+find . -maxdepth 1 -type f -name \u0027*.md\u0027 | xargs -n 1 basename
+```
+
+输出（因目录内容而异）：
+
+```
+read.md
+ulimit.md
+xargs.md
+```
+
+find 的输出通过管道成为 xargs 的输入，-n 1 保证每个文件路径单独调用一次 basename。
+
+**用 --show-limits 查看命令行长度限制**
+
+--show-limits 打印当前系统对参数长度和并行数的各种上限，排查参数过多问题时很有用。
+
+```bash
+xargs --show-limits -r < /dev/null
+```
+
+输出（因系统而异）：
+
+```
+Your environment variables take up 3582 bytes
+POSIX upper limit on argument length (this system): 2093054
+POSIX smallest allowable upper limit on argument length (all systems): 4096
+Maximum length of command we could actually use: 2089472
+Size of command buffer we are actually using: 131072
+Maximum parallelism (--max-procs must be no greater): 2147483647
+```
+
+逐行来看：第一行是环境变量占用的字节数，第二行是本系统单次命令行参数长度的上限，第三行是 POSIX 要求所有系统至少支持的最小值，第四行是当前实际可用的命令长度，第五行是 xargs 本次选用的命令缓冲区大小，最后一行是并行数的最大可取范围。这里从 /dev/null 重定向输入，让它不做任何实际执行。''',
   ),
 ];

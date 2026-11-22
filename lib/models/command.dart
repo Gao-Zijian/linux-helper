@@ -1,7 +1,7 @@
 /// Linux 命令数据模型
 library;
 
-/// 命令的常用选项
+/// 命令的常用选项（渲染时从 Markdown 列表解析）
 class CommandOption {
   final String flag; // 选项，如 "-l" / "--all"
   final String desc; // 选项说明
@@ -9,30 +9,22 @@ class CommandOption {
   const CommandOption(this.flag, this.desc);
 }
 
-/// 命令的常用用法示例
-class CommandExample {
-  final String cmd; // 示例命令
-  final String desc; // 示例说明
-
-  const CommandExample(this.cmd, this.desc);
-}
-
 /// 一条 Linux 命令的完整教程信息
 class LinuxCommand {
   final String name; // 命令名，如 "ls"
   final String category; // 所属功能分类 id（对应 CategoryId）
   final String function; // 一句话功能描述
-  final String basicUsage; // 详细介绍（散文式，含历史渊源、用法说明）
-  final List<CommandOption> options; // 常用选项说明
-  final List<CommandExample> examples; // 常用用法示例
+  final String basicUsage; // 基本用法（Markdown 格式）
+  final String options; // 常用选项（Markdown 格式）
+  final String examples; // 常用用法示例（Markdown 格式）
 
   const LinuxCommand({
     required this.name,
     required this.category,
     required this.function,
     required this.basicUsage,
-    this.options = const [],
-    this.examples = const [],
+    this.options = '',
+    this.examples = '',
   });
 }
 

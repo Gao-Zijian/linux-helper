@@ -54,7 +54,11 @@ class _HomePageState extends State<HomePage> {
 
   void _openDrawer() {
     _scaffoldKey.currentState?.openDrawer();
-    // 按钮打开：抽屉动画结束（约 250ms）后定位到当前命令
+    _scheduleScrollAfterOpen();
+  }
+
+  /// 抽屉打开动画（约 250ms）结束后再定位到当前命令
+  void _scheduleScrollAfterOpen() {
     Future.delayed(const Duration(milliseconds: 350), () {
       if (mounted && _pendingScrollToCurrent) _onDrawerOpened();
     });
@@ -97,9 +101,40 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
-      body: _current == null
-          ? _buildWelcome(context)
-          : CommandDetailView(command: _current!),
+      // 左侧 1/3 屏宽为手势热区：从这里任意位置右划都划出命令列表。
+      // translucent 不拦截点击/竖向滚动，仅接管水平右划手势。
+      body: Stack(
+        children: [
+          _current == null
+              ? _buildWelcome(context)
+              : CommandDetailView(command: _current!),
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = MediaQuery.sizeOf(context).width / 3;
+                return SizedBox(
+                  width: width,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onHorizontalDragEnd: (details) {
+                      final v = details.primaryVelocity ?? 0;
+                      if (v > 200) {
+                        // 右划速度超过阈值：打开抽屉并定位到当前命令
+                        _pendingScrollToCurrent = _current != null;
+                        _scaffoldKey.currentState?.openDrawer();
+                        _scheduleScrollAfterOpen();
+                      }
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -461,7 +496,7 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 8),
             Text(
-              '共收录 $totalCommands 条常用 Linux 命令，支持离线查阅。\n从左侧划出命令列表，点击任意命令查看详情。',
+              '共收录 $totalCommands 条常用 Linux 命令，支持离线查阅。\n从屏幕左侧 1/3 区域右划，或点左上角菜单打开命令列表。',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/command.dart';
+import '../widgets/markdown_block.dart';
 
 /// 命令详情内容（嵌入主 Scaffold 的 body 中，不单独建路由，
 /// 从而保证左侧抽屉命令列表在任意界面都能划出）
@@ -64,73 +65,127 @@ class CommandDetailView extends StatelessWidget {
           ),
         ),
 
-        // 基本用法（详细介绍，自动分段）
-        _sectionTitle(context, '基本用法'),
-        _card(
-          context,
-          Text(
-            _paragraphify(command.basicUsage),
-            style: TextStyle(
-              fontSize: 15,
-              height: 1.75,
-              color: scheme.onSurface,
-            ),
+        // 基本用法（Markdown）
+        if (command.basicUsage.isNotEmpty) ...[
+          _sectionTitle(context, '基本用法'),
+          _card(
+            context,
+            MarkdownBlock(text: command.basicUsage),
           ),
-        ),
+        ],
 
-        // 常用选项
+        // 常用选项（Markdown 列表 → flag chip + 说明）
         if (command.options.isNotEmpty) ...[
           _sectionTitle(context, '常用选项'),
           _card(
             context,
-            Column(
-              children: [
-                for (final o in command.options) _optionRow(context, o),
-              ],
-            ),
+            _buildOptions(context, command.options),
           ),
         ],
 
-        // 常用用法示例
+        // 常用用法示例（Markdown）
         if (command.examples.isNotEmpty) ...[
           _sectionTitle(context, '常用用法示例'),
           _card(
             context,
-            Column(
-              children: [
-                for (final e in command.examples) _exampleRow(context, e),
-              ],
-            ),
+            MarkdownBlock(text: command.examples),
           ),
         ],
       ],
     );
   }
 
-  // 把长段介绍按句号拆成段落，每 2 句一段，便于阅读
-  String _paragraphify(String text) {
-    final sentences = <String>[];
-    final buffer = StringBuffer();
-    for (final ch in text.split('')) {
-      buffer.write(ch);
-      if (ch == '。') {
-        sentences.add(buffer.toString());
-        buffer.clear();
-      }
-    }
-    if (buffer.isNotEmpty) sentences.add(buffer.toString());
+  // ---------------- 选项区：解析 Markdown 列表 ----------------
+  Widget _buildOptions(BuildContext context, String markdown) {
+    final widgets = <Widget>[];
+    final lines = markdown.split('\n');
+    var i = 0;
 
-    if (sentences.length <= 3) return text;
+    while (i < lines.length) {
+      final trimmed = lines[i].trim();
 
-    final out = StringBuffer();
-    for (var i = 0; i < sentences.length; i++) {
-      out.write(sentences[i]);
-      if ((i + 1) % 2 == 0 && i + 1 < sentences.length) {
-        out.write('\n\n');
+      // 列表项：- `flag`：desc
+      if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+        final itemText = trimmed.substring(2);
+        final match =
+            RegExp(r'^`([^`]+)`\s*[：:]\s*([\s\S]+)$').firstMatch(itemText);
+        if (match != null) {
+          widgets.add(_optionRow(context, match.group(1)!, match.group(2)!));
+        } else {
+          // 没有 flag 格式的列表项，按普通行渲染
+          widgets.add(Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: MarkdownBlock.inlineRichText(context, itemText,
+                fontSize: 14, height: 1.5),
+          ));
+        }
+        i++;
+        continue;
       }
+
+      // 空行跳过
+      if (trimmed.isEmpty) {
+        i++;
+        continue;
+      }
+
+      // 普通段落（选项区尾注等）
+      final para = <String>[];
+      while (i < lines.length &&
+          lines[i].trim().isNotEmpty &&
+          !lines[i].trim().startsWith('- ') &&
+          !lines[i].trim().startsWith('* ')) {
+        para.add(lines[i]);
+        i++;
+      }
+      widgets.add(Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: MarkdownBlock.inlineRichText(context, para.join('\n'),
+            fontSize: 14, height: 1.6),
+      ));
     }
-    return out.toString();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: widgets,
+    );
   }
+
+  Widget _optionRow(BuildContext context, String flag, String desc) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            constraints: const BoxConstraints(minWidth: 90),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              flag,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: scheme.primary,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: MarkdownBlock.inlineRichText(context, desc,
+                fontSize: 14, height: 1.5),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------- 通用组件 ----------------
 
   Widget _sectionTitle(BuildContext context, String title) {
     final scheme = Theme.of(context).colorScheme;
@@ -166,98 +221,6 @@ class CommandDetailView extends StatelessWidget {
         border: Border.all(color: const Color(0xFFE8EAF0)),
       ),
       child: child,
-    );
-  }
-
-  Widget _optionRow(BuildContext context, CommandOption o) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            constraints: const BoxConstraints(minWidth: 90),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              o.flag,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: scheme.primary,
-                fontFamily: 'monospace',
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              o.desc,
-              style: TextStyle(
-                fontSize: 14,
-                height: 1.5,
-                color: scheme.onSurface,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // 示例：功能/说明在上，命令（黑白代码块）在下
-  Widget _exampleRow(BuildContext context, CommandExample e) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // 功能 / 说明
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(Icons.arrow_right, size: 18, color: scheme.primary),
-              const SizedBox(width: 2),
-              Expanded(
-                child: Text(
-                  e.desc,
-                  style: TextStyle(
-                    fontSize: 13.5,
-                    height: 1.5,
-                    fontWeight: FontWeight.w500,
-                    color: scheme.onSurface,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          // 命令（黑白风格代码块）
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF7F7F7),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: const Color(0xFFD9D9D9)),
-            ),
-            child: SelectableText(
-              e.cmd,
-              style: const TextStyle(
-                fontSize: 14,
-                fontFamily: 'monospace',
-                color: Color(0xFF1A1A1A),
-                height: 1.4,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

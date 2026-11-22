@@ -1,376 +1,6097 @@
 import '../models/command.dart';
 
-/// 进程管理命令
-const List<LinuxCommand> processCommands = [
-  LinuxCommand(
-    name: 'ps',
-    category: CategoryId.process,
-    function: '显示当前进程快照',
-    basicUsage:
-        'ps 是 process status 的缩写，显示某一时刻系统的进程快照，是排查"现在有哪些程序在跑"的核心工具。ps 的命令行选项有一个著名的历史包袱：它同时支持 Unix 风格（带单横线，如 -ef）、BSD 风格（不带横线，如 aux）和 GNU 长选项（双横线），三种风格语法不同甚至含义相反——Unix 的 -e 等价于 BSD 的 a，都表示"所有进程"。这是 Unix 家族在 1980 年代标准化的过程中，BSD 和 System V 两条分支各自发展出不同 ps，后来合并到 Linux 时两种语法都被保留了下来，至今仍让初学者困惑。最常用的两个组合是 ps aux 和 ps -ef：aux 显示所有用户的全部进程，列包含用户、PID、CPU/内存占用、启动命令等；-ef 则用完整格式列出进程，包含 PPID（父进程）和启动时间，便于梳理进程的父子关系。ps 的输出常和 grep 组合过滤（ps aux | grep nginx），也常和 kill 组合，先查 PID 再终止。理解各列含义很有价值：PID 是进程号，PPID 是父进程号，%CPU/%MEM 是资源占用，STAT 是状态码（R 运行、S 睡眠、Z 僵尸、T 停止），TIME 是累计 CPU 时间。ps 本身只给瞬时快照，要看实时动态则用 top 或 htop。',
-    options: [
-      CommandOption('aux', 'BSD 风格：显示所有用户的所有进程'),
-      CommandOption('-ef', 'Unix 风格：完整格式显示所有进程'),
-      CommandOption('-e, -A', '显示所有进程'),
-      CommandOption('-f', '完整格式，含 PPID、启动时间等'),
-      CommandOption('-l', '长格式，含优先级 NI、状态等字段'),
-      CommandOption('-a', '显示除会话领导外的所有进程'),
-      CommandOption('-x', '显示没有控制终端的进程（常与 -a 连用）'),
-      CommandOption('-u <用户>', '按用户名过滤进程'),
-      CommandOption('-p <PID>', '只显示指定 PID 列表'),
-      CommandOption('-C <命令名>', '按可执行文件名选择进程'),
-      CommandOption('--ppid <PID>', '按父进程 PID 过滤'),
-      CommandOption('-T', '显示线程'),
-      CommandOption('-L', '显示线程（含 LWP/TID）'),
-      CommandOption('-H', '显示进程层级（树状）'),
-      CommandOption('-w / -ww', '不截断行宽 / 完全显示命令行'),
-      CommandOption('--sort=<列>', '按指定列排序，如 --sort=-%mem'),
-      CommandOption('-o <格式>', '自定义输出列，如 -o pid,ppid,cmd'),
-      CommandOption('--forest', '以树状显示进程父子关系'),
-    ],
-    examples: [
-      CommandExample('ps aux', '查看所有进程的详细信息'),
-      CommandExample('ps -ef', '完整格式查看进程及父进程'),
-      CommandExample('ps -eLf', '查看所有进程的线程'),
-      CommandExample('ps -C sshd', '查看名为 sshd 的进程'),
-      CommandExample('ps -p 1234 -o pid,ppid,%cpu,%mem,cmd', '查看指定进程的关键指标'),
-      CommandExample('ps aux | grep nginx', '查找 nginx 相关进程'),
-      CommandExample('ps aux --sort=-%cpu | head', '按 CPU 占用降序排列'),
-      CommandExample('ps aux --sort=-%mem | head', '按内存占用排序'),
-      CommandExample('ps -ef --forest', '树状查看进程父子关系'),
-      CommandExample('ps -eo pid,ppid,stat,cmd --sort=-%cpu', '自定义列并按 CPU 排序'),
-      CommandExample('ps -T -p 1234', '查看某个进程的所有线程'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'top',
-    category: CategoryId.process,
-    function: '实时显示进程和系统负载',
-    basicUsage:
-        'top 是一个交互式的实时监控工具，动态刷新显示系统负载、CPU/内存使用率，以及按资源占用排序的进程列表。启动后界面顶部是系统概览（运行时间、负载、CPU 核数使用情况、内存和 swap），下面是最占资源的进程表。它支持丰富的交互按键：P 按 CPU 排序、M 按内存排序、T 按运行时间排序，k 输入 PID 终止进程，r 调整进程优先级，q 退出，1 展开显示每个 CPU 核的使用率，c 切换显示完整命令。top 是运维人员的日常装备，系统变慢时第一反应就是开个 top 看是谁在吃 CPU 或内存。它比 ps 更适合持续观察，比 htop 更轻量、几乎所有系统都自带。',
-    options: [
-      CommandOption('-d <秒>', '指定刷新间隔'),
-      CommandOption('-p <PID>', '只监控指定进程'),
-      CommandOption('-u <用户>', '只显示指定用户的进程'),
-      CommandOption('-b', '批处理模式，用于脚本'),
-      CommandOption('-n <次数>', '批处理模式下刷新 N 次后退出'),
-      CommandOption('-H', '显示线程'),
-      CommandOption('-c', '显示完整的命令行'),
-      CommandOption('-o <字段>', '按指定字段排序，如 -o %MEM'),
-    ],
-    examples: [
-      CommandExample('top', '启动实时监控'),
-      CommandExample('top -d 2', '每 2 秒刷新一次'),
-      CommandExample('top -c', '显示完整命令行'),
-      CommandExample('top -o %MEM', '按内存占用排序'),
-      CommandExample('top -u root', '只监控 root 的进程'),
-      CommandExample('top -p 1234', '只监控指定 PID'),
-      CommandExample('top -b -n 1', '输出一次快照后退出'),
-      CommandExample('top -b -n 1 > top.txt', '把快照保存到文件'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'htop',
-    category: CategoryId.process,
-    function: '增强版的交互式进程监控',
-    basicUsage:
-        'htop 是 top 的增强替代品，提供彩色的界面、更直观的 CPU/内存条形图，以及完全鼠标可点击的交互。相比 top，它最大的便利是支持方向键和鼠标直接选择进程，可以用 F 键按各种列排序，F9 杀死进程，F5 切换进程树视图，F2 进入设置，还能上下滚动查看所有进程（top 默认只显示一屏）。它的输出经过精心配色，一眼就能看出哪个进程在狂吃资源。htop 不是默认安装的，需要 apt install htop 或 yum install htop。如果你觉得 top 的操作方式太反人类，htop 会是更舒服的选择。',
-    options: [
-      CommandOption('-u <用户>', '只显示指定用户的进程'),
-      CommandOption('-p <PID>', '只监控指定进程'),
-      CommandOption('-d <秒>', '指定刷新间隔'),
-      CommandOption('-t', '树状显示进程'),
-      CommandOption('-s <列>', '按指定列排序'),
-    ],
-    examples: [
-      CommandExample('htop', '启动增强版监控'),
-      CommandExample('htop -u www-data', '只监控指定用户'),
-      CommandExample('htop -p 100,200', '监控多个指定进程'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'kill',
-    category: CategoryId.process,
-    function: '向进程发送信号',
-    basicUsage:
-        'kill 的名称有误导性——它其实不是"杀死进程"这么简单，而是向进程发送一个信号（signal）。默认发送的是 SIGTERM（15），礼貌地请求进程自行退出，进程可以捕获并做清理工作。只有 SIGKILL（9）才是无法被捕获和忽略的强制终止，由内核直接结束进程。用法 kill PID，kill -9 PID 则是常见的强制手段。kill -l 会列出所有可用信号。值得注意的是 kill 只接收 PID，要按进程名杀进程用 pkill 或 killall。实践中推荐的顺序是先用 kill（SIGTERM）给进程留出保存状态的机会，实在不退出再上 kill -9。另外 kill 默认只能对自己拥有的进程生效，杀别人的进程需要相应权限。',
-    options: [
-      CommandOption('-l, --list', '列出所有信号'),
-      CommandOption('-9, -KILL', '发送 SIGKILL 强制终止'),
-      CommandOption('-15, -TERM', '发送 SIGTERM 请求退出（默认）'),
-      CommandOption('-1, -HUP', '发送 SIGHUP 重新加载配置'),
-      CommandOption('-2, -INT', '发送 SIGINT（等价 Ctrl+C）'),
-      CommandOption('-STOP / -CONT', '暂停进程 / 恢复进程'),
-    ],
-    examples: [
-      CommandExample('kill 1234', '礼貌地终止 PID 1234 的进程'),
-      CommandExample('kill -TERM 1234', '发送终止信号（默认）'),
-      CommandExample('kill -9 1234', '强制杀死进程'),
-      CommandExample('kill -HUP 1234', '让进程重载配置'),
-      CommandExample('kill -STOP 1234', '暂停进程（可用 CONT 恢复）'),
-      CommandExample('kill -CONT 1234', '恢复被暂停的进程'),
-      CommandExample('kill -l', '列出所有信号'),
-      CommandExample('kill -9 \$(pgrep name)', '按名字找到 PID 后强杀'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'killall',
-    category: CategoryId.process,
-    function: '按名称终止进程',
-    basicUsage:
-        'killall 按进程名称而非 PID 来终止进程，killall firefox 会向所有名为 firefox 的进程发送信号，比"先 ps 查 PID 再 kill"省一步。默认发送 SIGTERM，-9 强制终止。-i 交互模式每个进程都询问确认，-u 限定只处理某用户的进程，-w 等待进程真正结束。它适合快速关掉所有同名的进程实例。注意 killall 是按名字精确匹配的，且不同系统行为略有差异（Solaris 上的 killall 曾是个危险命令，会杀死所有进程，但 Linux 上不存在这个问题）。',
-    options: [
-      CommandOption('-9', '强制终止'),
-      CommandOption('-i, --interactive', '逐个询问确认'),
-      CommandOption('-u <用户>', '只处理指定用户的进程'),
-      CommandOption('-w, --wait', '等待进程真正退出'),
-      CommandOption('-I, --ignore-case', '忽略大小写'),
-    ],
-    examples: [
-      CommandExample('killall firefox', '终止所有 firefox 进程'),
-      CommandExample('killall -9 nginx', '强制终止所有 nginx'),
-      CommandExample('killall -i java', '逐个确认终止 java 进程'),
-      CommandExample('killall -u tom', '终止 tom 用户的所有进程'),
-      CommandExample('killall -w firefox', '终止并等待进程退出'),
-      CommandExample('killall -I FIREFOX', '忽略大小写匹配进程名'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'pkill',
-    category: CategoryId.process,
-    function: '按名称或模式匹配并终止进程',
-    basicUsage:
-        'pkill 和 killall 类似，也是按名字杀进程，但它支持正则表达式匹配，灵活性更高。pkill nginx 匹配所有名字含 nginx 的进程，pkill -f 匹配完整的命令行（而不只是进程名），这是它最常用的杀手锏——例如 pkill -f "python app.py" 能精确命中用特定参数启动的进程。它还有 -u 按用户、-t 按终端过滤，默认发送 SIGTERM，-9 强制。pkill 与 pgrep 出自同一套 procps 工具，pgrep 只查找并打印 PID，pkill 则直接发信号，两者选项几乎一致，通常先用 pgrep 确认要杀的目标无误，再换成 pkill 执行。',
-    options: [
-      CommandOption('-f, --full', '匹配完整命令行'),
-      CommandOption('-9', '强制终止'),
-      CommandOption('-u <用户>', '只匹配指定用户的进程'),
-      CommandOption('-t <终端>', '只匹配指定终端'),
-      CommandOption('-x, --exact', '精确匹配进程名'),
-    ],
-    examples: [
-      CommandExample('pkill nginx', '终止名字匹配 nginx 的进程'),
-      CommandExample('pkill -x sshd', '精确匹配进程名终止'),
-      CommandExample('pkill -f "python app.py"', '匹配完整命令行终止'),
-      CommandExample('pkill -f "node server.js"', '按完整命令匹配 node 服务'),
-      CommandExample('pkill -9 -u tom', '强制终止 tom 用户的所有进程'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'pgrep',
-    category: CategoryId.process,
-    function: '按名称查找进程 PID',
-    basicUsage:
-        'pgrep 按名字或模式查找进程，输出匹配的 PID，只查不杀。它和 pkill 是同一对工具的两面：先用 pgrep 确认目标，再用 pkill 动手。pgrep nginx 输出所有 nginx 进程的 PID，-f 匹配完整命令行，-l 同时显示进程名，-u 按用户过滤，-a 显示完整命令行。它的价值在于脚本化——把 pgrep 的结果喂给其它命令，或判断某进程是否存在（pgrep -x nginx && echo running）。相比 ps | grep 的老办法，pgrep 不会把 grep 自己匹配进去，结果更干净。',
-    options: [
-      CommandOption('-f, --full', '匹配完整命令行'),
-      CommandOption('-l, --list-name', '同时显示进程名'),
-      CommandOption('-a', '显示完整命令行'),
-      CommandOption('-u <用户>', '按用户过滤'),
-      CommandOption('-x, --exact', '精确匹配进程名'),
-    ],
-    examples: [
-      CommandExample('pgrep nginx', '查找 nginx 的 PID'),
-      CommandExample('pgrep -l nginx', '查找并显示进程名'),
-      CommandExample('pgrep -af python', '查找 python 进程及完整命令'),
-      CommandExample('pgrep -u root', '查找 root 的所有进程'),
-      CommandExample('pgrep -x sshd', '精确查找 sshd 进程'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'jobs',
-    category: CategoryId.process,
-    function: '查看当前 shell 的后台任务',
-    basicUsage:
-        'jobs 是 shell 内建命令，列出当前 shell 会话里的后台任务及其状态（运行中 Running、已停止 Stopped）。后台任务的产生方式是在命令末尾加 &（如 sleep 100 &），或用 Ctrl+Z 把前台任务挂起。jobs 输出每个任务的编号、状态和命令，配合 fg 把任务调回前台、bg 让任务继续在后台运行。jobs -l 会额外显示每个后台任务的 PID。这些作业控制（job control）机制让你在一个终端里同时管理多个任务。',
-    options: [
-      CommandOption('-l', '同时显示后台任务的 PID'),
-      CommandOption('-p', '只显示 PID'),
-      CommandOption('-r', '只显示运行中的任务'),
-      CommandOption('-s', '只显示已停止的任务'),
-    ],
-    examples: [
-      CommandExample('jobs', '查看后台任务列表'),
-      CommandExample('jobs -l', '查看任务及 PID'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'fg',
-    category: CategoryId.process,
-    function: '把后台任务调回前台',
-    basicUsage:
-        'fg 是 foreground 的缩写，把后台运行或已挂起的任务调回前台继续执行。用法 fg 或 fg %1（%1 是 jobs 里显示的任务编号）。典型场景是：你运行了一个耗时命令后发现要交互，用 Ctrl+Z 挂起它，处理完别的再用 fg 恢复；或者把一个 & 启动的后台任务重新拉回前台看它的输出。它和 bg 是一对，共同构成作业控制的核心操作。',
-    options: [
-      CommandOption('fg %<任务号>', '把指定后台任务调回前台'),
-      CommandOption('fg', '把最近的后台任务调回前台'),
-    ],
-    examples: [
-      CommandExample('fg', '恢复最近的任务到前台'),
-      CommandExample('fg %2', '恢复 2 号任务到前台'),
-    ],
-  ),
+final List<LinuxCommand> processCommands = [
   LinuxCommand(
     name: 'bg',
     category: CategoryId.process,
-    function: '让挂起的任务在后台继续运行',
-    basicUsage:
-        'bg 是 background 的缩写，让一个被 Ctrl+Z 挂起（Stopped）的任务转到后台继续运行，相当于给这个任务加上 & 的效果。用法 bg 或 bg %任务号。典型场景：前台任务占着终端不放，用 Ctrl+Z 挂起，然后 bg 把它丢到后台跑，终端就空出来干别的了。它和 fg 配合完成前台与后台之间的切换。',
-    options: [
-      CommandOption('bg %<任务号>', '让指定任务在后台继续'),
-      CommandOption('bg', '让最近挂起的任务在后台继续'),
-    ],
-    examples: [
-      CommandExample('bg', '让最近挂起的任务后台运行'),
-      CommandExample('bg %1', '让 1 号任务后台运行'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'nice',
-    category: CategoryId.process,
-    function: '以指定优先级启动进程',
-    basicUsage:
-        'nice 在启动一个进程时设置它的调度优先级（nice 值）。nice 值范围从 -20（最高优先级）到 19（最低优先级），默认是 0，数字越大进程越"谦让"，把 CPU 让给别的进程。普通用户只能把 nice 值调大（降低优先级），只有 root 能调到负值。用法 nice -n 10 command，例如 nice -n 19 tar -czf big.tar.gz dir 会让这个吃 CPU 的压缩任务以最低优先级运行，避免拖慢系统。相关的 renice 用于调整一个已在运行的进程的优先级。',
-    options: [
-      CommandOption('-n <优先级>', '设置 nice 值，范围 -20 到 19'),
-      CommandOption('--adjustment=<值>', '等价 -n'),
-    ],
-    examples: [
-      CommandExample('nice -n 10 command', '以较低优先级启动命令'),
-      CommandExample('nice -n -5 ./important', '以较高优先级启动（需 root）'),
-      CommandExample('nice -n 19 tar -czf big.tar.gz dir', '低优先级执行压缩'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'renice',
-    category: CategoryId.process,
-    function: '调整运行中进程的优先级',
-    basicUsage:
-        'renice 修改一个已经在运行的进程的 nice 值，是 nice 的运行时版本。用法 renice -n 值 -p PID 或 renice 值 PID，例如 renice 19 -p 1234 把该进程降到最低优先级。普通用户只能调大自己进程的 nice 值，调小或改别人的进程需要 root 权限。发现某个进程正在狂占 CPU 影响其它任务时，可以用 renice 给它降级，比直接 kill 更温和。',
-    options: [
-      CommandOption('-n <优先级>', '设置新的 nice 值'),
-      CommandOption('-p <PID>', '指定要调整的进程'),
-      CommandOption('-u <用户>', '调整某用户的所有进程'),
-      CommandOption('-g <组>', '调整某进程组'),
-    ],
-    examples: [
-      CommandExample('renice 19 -p 1234', '把进程降到最低优先级'),
-      CommandExample('sudo renice -5 -p 5678', '提高进程优先级'),
-      CommandExample('renice 10 -u tom', '降低 tom 所有进程的优先级'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'nohup',
-    category: CategoryId.process,
-    function: '让命令忽略挂断信号持续运行',
-    basicUsage:
-        'nohup 是 no hang up 的缩写，让命令在终端关闭或 SSH 断开后继续运行。当终端关闭时，系统会向它上面的进程发送 SIGHUP（挂断）信号，默认会终止这些进程；nohup 让命令忽略这个信号，从而"免疫"终端断开。典型用法 nohup command &，输出默认重定向到 nohup.out 文件。它常和 & 配合，用于启动长时间运行的服务或脚本，例如 nohup ./long_task.sh > task.log 2>&1 &。现代场景里 systemd 服务或 tmux/screen 是更完善的方案，但 nohup 因其简单依然是快速后台化的首选。',
-    options: [
-      CommandOption('（无选项）', 'nohup command & 让命令忽略挂断信号'),
-      CommandOption('> file 2>&1', '重定向输出到文件'),
-    ],
-    examples: [
-      CommandExample('nohup ./server &', '让服务忽略挂断信号后台运行'),
-      CommandExample('nohup python app.py > app.log 2>&1 &', '后台运行并记录日志'),
-      CommandExample('nohup npm start &', '让 npm 服务后台持续运行'),
-      CommandExample('nohup ./long.sh > out.log 2>&1 &', '脚本后台运行并落盘输出'),
-    ],
+    function: '把后台暂停的作业恢复为继续运行',
+    basicUsage: '''```bash
+bg [作业指定...]
+```
+
+bg 用来把一个被暂停的作业重新激活，并让它在后台继续运行。它的典型搭档是 Ctrl+Z：当你在前台运行一条命令，中途想让它退到后台时，先按 Ctrl+Z 把程序暂停，这时 shell 会把它变成一个 Stopped 状态的作业并打印作业号；接着输入 bg，这个作业就会在后台恢复执行，你又能继续在终端里敲别的命令。换句话说，Ctrl+Z 负责"按下暂停键"，bg 负责"在后台按下继续键"。
+
+bg 后面可以接一个或多个作业指定，用来指明要恢复哪些作业。最常用的是 %n 形式，例如 bg %2 表示恢复 2 号作业；%string 表示命令行以 string 开头的作业，只要前缀唯一即可；%% 或 %+ 指当前作业，%- 指上一个作业。当你完全不带参数时，bg 默认操作 shell 认定的"当前作业"，也就是 jobs 输出里带 + 号的那个。这让你在只暂停了一个任务时，可以连作业号都不用记，直接敲一个 bg 就搞定。
+
+恢复成功后，shell 会重新打印该作业，并在命令行末尾补上一个 & 号，表示它现在是在后台运行。你可以紧接着用 jobs 或 jobs -l 查看，确认状态已经从 Stopped 变成 Running。需要提醒的是，bg 让作业在后台运行，但它的标准输出仍然连着你的终端。如果这个任务不停往屏幕打印内容，仍会干扰你输入；这种情况最好在启动它时就把输出重定向到文件。
+
+还要注意，有些程序存在的原因就是需要跟终端打交道，比如 vim、less 这种全屏或交互式程序。把它们用 bg 丢到后台后，一旦试图读取终端输入，就会立刻被系统再次暂停（Stopped）。所以对这类程序，bg 往往不是合适的选择，老老实实用 fg 调回前台操作才是正途。bg 适合的是那些不需要终端输入、自己闷头干活的任务，例如编译、循环处理、sleep 等待等。
+
+最后，bg 依赖 shell 的作业控制功能。交互式 bash 默认开启作业控制，所以日常使用没问题；但在关闭了作业控制的非交互脚本里，bg 会报错失败。另外它只作用于当前 shell 的作业表，你在别的终端里启动的任务，这边是看不到也恢复不了的。''',
+    options: '''bg 本身没有命令行选项，它的全部行为都由可选的"作业指定"参数决定。下面说明它接受的各种作业指定写法，这些写法同样适用于 fg、wait、kill 等接受作业号的命令。
+
+- `作业指定（省略时）`：不带任何参数时，bg 操作当前作业，也就是 jobs 输出中带 + 号的那个。这是只暂停了一个任务时最省事的用法，直接输入 bg 即可。
+
+- `%n`：按作业号指定作业，例如 bg %2 恢复 2 号作业。作业号来自 jobs 的输出，只在当前 shell 会话内有效。
+
+- `%string`：按启动命令的前缀匹配作业，例如 bg %sleep 恢复命令行以 sleep 开头的作业。前缀必须能唯一匹配，否则会报"作业指定不明确"的错误。
+
+- `%%` 或 `%+`：指当前作业，效果等同于不带参数。例如 bg %% 明确表示恢复带 + 号的那个作业。
+
+- `%-`：指上一个作业，也就是 jobs 输出中带 - 号的那个。当当前作业结束后，上一个作业会自动补位成为当前作业，%- 的指向随之变化。''',
+    examples: '''**最典型的流程：Ctrl+Z 暂停后用 bg 恢复**
+
+这是 bg 最经典的使用方式，展示从前台运行到暂停再到后台恢复的完整过程。
+
+```bash
+sleep 300
+```
+
+命令在前台运行，此时按 Ctrl+Z（下面用 ^Z 表示）暂停它：
+
+```
+^Z
+[1]+  Stopped                 sleep 300
+```
+
+接着输入 bg 让它在后台继续：
+
+```bash
+bg
+```
+
+输出：
+
+```
+[1]+ sleep 300 &
+```
+
+说明：^Z 是按下 Ctrl+Z 后终端的回显，shell 报告 [1] 号作业被 Stopped；bg 之后，[1] 被重新放到后台运行，命令行末尾自动加上了 & 号。
+
+**恢复前后的 jobs 状态对比**
+
+通过对比 bg 前后的 jobs -l 输出，看清状态的变化。
+
+恢复前，作业处于暂停状态：
+
+```bash
+jobs -l
+```
+
+输出：
+
+```
+[1]+ 24680 Stopped                 sleep 300
+```
+
+执行 bg 之后再看：
+
+```bash
+bg
+jobs -l
+```
+
+输出：
+
+```
+[1]+ sleep 300 &
+[1]+ 24680 Running                 sleep 300 &
+```
+
+说明：[1] 号作业的 PID 始终是 24680，没有变化；变化的是状态——从 Stopped 变成 Running，并且命令行末尾多了 &。第一行的 `[1]+ sleep 300 &` 是 bg 命令本身的回显，第二行才是 jobs -l 的结果。
+
+**不带参数恢复当前作业**
+
+当只有一个暂停的任务时，直接敲 bg 最方便。
+
+```bash
+sleep 200
+```
+
+按 Ctrl+Z 暂停后：
+
+```
+^Z
+[1]+  Stopped                 sleep 200
+```
+
+直接输入 bg，不带任何参数：
+
+```bash
+bg
+```
+
+输出：
+
+```
+[1]+ sleep 200 &
+```
+
+说明：不带参数时 bg 自动选中带 + 号的当前作业 [1]，无需手动输入作业号。
+
+**用 %n 指定要恢复的作业**
+
+当有多个暂停作业时，用 %n 精确指定目标。
+
+```bash
+jobs -l
+```
+
+先查看当前作业（假设有两个暂停作业）：
+
+```
+[1]  24680 Stopped                 sleep 100
+[2]+ 24681 Stopped                 sleep 200
+```
+
+只恢复 1 号作业：
+
+```bash
+bg %1
+```
+
+输出：
+
+```
+[1] sleep 100 &
+```
+
+说明：只有 [1] 被恢复，[2] 仍然保持 Stopped。注意 [2] 带 + 是当前作业，但这里通过 %1 明确指定了恢复对象，所以 bg 操作的是 [1] 而非当前作业。
+
+**用 %% 恢复当前作业**
+
+%% 是"当前作业"的另一种写法，效果与省略参数相同。
+
+```bash
+bg %%
+```
+
+输出（假设当前作业是 [2]）：
+
+```
+[2]+ sleep 200 &
+```
+
+说明：%% 明确指向带 + 号的当前作业 [2]，把它恢复到后台运行。
+
+**用 %- 恢复上一个作业**
+
+%- 指向带 - 号的上一个作业。
+
+```bash
+jobs
+```
+
+输出：
+
+```
+[1]-  Stopped                 sleep 100
+[2]+  Stopped                 sleep 200
+```
+
+恢复上一个作业：
+
+```bash
+bg %-
+```
+
+输出：
+
+```
+[1] sleep 100 &
+```
+
+说明：带 - 号的上一个作业是 [1]，所以 %- 恢复的是它，带 + 号的 [2] 不受影响。
+
+**用命令前缀 %string 恢复作业**
+
+当作业的命令名有辨识度时，可以用前缀匹配。
+
+```bash
+sleep 999 &
+jobs
+```
+
+输出：
+
+```
+[1]+  Running                 sleep 999
+```
+
+先暂停它：
+
+```bash
+fg
+```
+
+按 Ctrl+Z 后：
+
+```
+^Z
+[1]+  Stopped                 sleep 999
+```
+
+用前缀恢复：
+
+```bash
+bg %sleep
+```
+
+输出：
+
+```
+[1]+ sleep 999 &
+```
+
+说明：%sleep 匹配到命令行以 sleep 开头的作业 [1]，将其恢复。若同时存在多个以 sleep 开头的作业，此写法会因不唯一而报错。
+
+**一次恢复多个作业**
+
+bg 支持同时接多个作业指定，批量恢复。
+
+```bash
+bg %1 %2 %3
+```
+
+输出：
+
+```
+[1] sleep 100 &
+[2] sleep 200 &
+[3] sleep 300 &
+```
+
+说明：三个暂停作业被一次性全部恢复到后台运行，每个都会打印一行回显。
+
+**恢复后确认作业都在运行**
+
+用 jobs 验证批量恢复的结果。
+
+```bash
+jobs -l
+```
+
+输出：
+
+```
+[1]  24680 Running                 sleep 100 &
+[2]  24681 Running                 sleep 200 &
+[3]+ 24682 Running                 sleep 300 &
+```
+
+说明：三个作业状态都变成了 Running；[3] 带 + 是因为它最近被操作过，成了当前作业。
+
+**把编译任务暂停后放到后台**
+
+实际工作中，常把一个耗时编译任务临时挪到后台。
+
+```bash
+make -j4
+```
+
+编译进行中按 Ctrl+Z 暂停：
+
+```
+^Z
+[1]+  Stopped                 make -j4
+```
+
+让它在后台继续：
+
+```bash
+bg
+jobs -l
+```
+
+输出：
+
+```
+[1]+ make -j4 &
+[1]+ 24690 Running                 make -j4 &
+```
+
+说明：make 在后台继续编译，你可以继续在终端做别的事。想看它进度时用 jobs 查看状态，想让它回到前台看输出时用 fg。
+
+**输出重定向避免后台任务刷屏**
+
+后台任务的输出仍会显示到终端，用重定向把它存进文件。
+
+```bash
+ping 8.8.8.8 > ping.log
+```
+
+按 Ctrl+Z 暂停后用 bg 恢复：
+
+```bash
+bg
+```
+
+输出：
+
+```
+[1]+ ping 8.8.8.8 > ping.log &
+```
+
+说明：ping 的输出被写入 ping.log，不会在终端刷屏。后台运行期间可以随时用 tail -f ping.log 查看进展。
+
+**交互式程序在后台会被再次暂停**
+
+说明为什么 vim 这类程序不适合用 bg。
+
+```bash
+vim notes.txt
+```
+
+按 Ctrl+Z 暂停，再用 bg 恢复：
+
+```bash
+bg
+```
+
+输出：
+
+```
+[1]+ vim notes.txt &
+```
+
+此时若 vim 试图读取终端输入，shell 会再次报告：
+
+```
+[1]+  Stopped                 vim notes.txt
+```
+
+说明：vim 需要终端输入，一旦在后台尝试读取，就会因收到 SIGTTIN 信号而再次被暂停。这类程序应改用 fg 调回前台操作。
+
+**没有可恢复作业时的报错**
+
+当作业表里没有当前作业时，bg 会给出提示。
+
+```bash
+bg
+```
+
+输出：
+
+```
+bash: bg: current: no such job
+```
+
+说明：没有暂停作业或当前作业不存在时，bg 打印"no such job"并以失败状态退出。先用 jobs 确认有哪些作业再操作。
+
+**作业控制关闭时 bg 失败**
+
+在关闭作业控制的环境里，bg 无法工作。
+
+```bash
+set +m
+sleep 100 &
+bg
+```
+
+输出：
+
+```
+bash: bg: job control turned off
+```
+
+说明：set +m 关闭了作业监控模式，此时 bg 报错。交互式 bash 默认开启作业控制，所以正常终端里通常不会遇到这个问题。若要恢复，用 set -m 重新开启。''',
   ),
   LinuxCommand(
     name: 'disown',
     category: CategoryId.process,
-    function: '把后台任务从 shell 的任务列表中移除',
-    basicUsage:
-        'disown 是 bash 内建命令，把某个后台任务从 shell 的作业列表里摘除，这样即使退出 shell，该任务也不会收到 SIGHUP 而被终止。用法是先用 Ctrl+Z 挂起或 & 启动任务，然后 disown %任务号（或 disown -h 保留任务但忽略挂断信号）。它的效果和 nohup 有相似之处，但操作路径不同：nohup 是在启动时就防护，disown 是事后补救——命令已经在跑，你突然要关终端又不想让它死，disown 就能救场。',
-    options: [
-      CommandOption('-h', '保留任务但标记为忽略 SIGHUP'),
-      CommandOption('-a', '对所有任务生效'),
-      CommandOption('-r', '只对运行中的任务生效'),
-    ],
-    examples: [
-      CommandExample('disown %1', '把 1 号任务移出作业列表'),
-      CommandExample('disown -h %2', '让 2 号任务忽略挂断信号'),
-    ],
+    function: '从作业表中移除作业使其脱离当前 shell',
+    basicUsage: '''```bash
+disown [-h] [-ar] [作业指定... | PID...]
+```
+
+disown 用来把作业从当前 shell 的作业表中"除名"，让它脱离与这个 shell 的附属关系。这件事最直接的意义在于：当终端关闭或连接断开时，shell 会收到 SIGHUP（挂断信号），并把它转发给作业表里记录的所有任务，导致那些后台任务跟着一起被终止。一旦某个作业被 disown，shell 就不再认为它是自己的作业，自然也不会在收到 SIGHUP 时通知它，于是这个任务就能在你退出终端后继续独立运行。
+
+最典型的使用节奏是：先启动一个后台任务，比如 `sleep 10000 &`，然后你临时决定要关闭终端，但希望它继续跑。这时输入 disown（默认操作当前作业），或在有多个作业时用 disown %n 指定目标，把任务从作业表移除。之后再关闭终端，这个任务就不会因为 shell 的退出而被挂断。你也可以在启动任务的同时就用 nohup 达到类似目的，但 disown 的优势是"事后补救"——任务已经跑起来了才想起来要脱离，也能处理。
+
+不带任何参数时，disown 操作当前作业，也就是 jobs 输出里带 + 号的那个。你可以接作业指定来点名，写法和其他作业命令一致：%n 指第 n 号作业，%string 按命令前缀匹配，%% 或 %+ 指当前作业，%- 指上一个作业。除了作业号，disown 还能直接接受进程号 PID 作为参数，这在某些情况下更方便。
+
+三个选项决定了它的具体行为。-a 表示操作所有作业，-r 表示只针对正在运行的作业（暂停的作业不受影响），两者可以组合成 -ar 表示移除所有运行中的作业。-h 的含义则完全不同：它并不把作业从作业表里删除，只是给作业打一个标记，告诉 shell"即使我收到 SIGHUP，也不要发给这个作业"。换句话说，普通的 disown 是彻底除名，你再用 jobs 就看不到它了；而 disown -h 是保留在表里、但免疫挂断信号，你仍然能用 jobs 看到它、用 fg/bg 操作它。这个区别很重要：如果你只是想让任务在退出后存活，却还想继续管理它，就该用 -h。
+
+要注意几个实际细节。disown 只改变 shell 对作业的态度，它不会给进程本身做任何"脱离终端"的改造；进程依然持有原来的标准输入输出，如果它往终端写东西，终端关闭时可能遇到写入错误。它同样依赖作业控制，只对当前 shell 的作业表有效。还有一点关于退出时机：交互式 shell 正常输入 exit 退出时，默认不一定给作业发 SIGHUP（取决于 huponexit 选项），但终端连接断开时几乎一定会；disown 的价值在这类"被动挂断"的场景里体现得最明显。''',
+    options: '''- `-h`：给指定的作业打上"忽略 SIGHUP"的标记，但不把它从作业表里删除。这样 shell 收到挂断信号时不会转发给这些作业，而它们仍保留在 jobs 列表中，你可以继续用 fg、bg、jobs 查看和操作。适合"想让它退出后继续跑，同时又想继续管理它"的场景。
+
+- `-a`：操作所有作业。不带作业指定时，把所有作业都从作业表中移除；若与 -h 合用（disown -ah），则给所有作业打上忽略 SIGHUP 的标记而保留在表里。这是"一次性处理全部任务"的快捷方式。
+
+- `-r`：只针对正在运行的作业。不带作业指定时，只移除处于 Running 状态的作业，暂停（Stopped）的作业不受影响；若与 -a 组合成 -ar，则移除所有运行中的作业。与 -h 合用时，只标记运行中的作业。
+
+- `作业指定或 PID`：disown 可以点名处理特定作业，支持 %n（第 n 号）、%string（命令前缀）、%% 或 %+（当前作业）、%-（上一个作业）等写法，也可以直接给出进程号 PID。省略时默认操作当前作业。''',
+    examples: '''**最典型的流程：后台任务 + disown 后关闭终端**
+
+展示如何启动一个任务并让它在你退出终端后继续运行。
+
+```bash
+sleep 10000 &
+jobs -l
+```
+
+输出：
+
+```
+[1] 24680
+[1]+ 24680 Running                 sleep 10000
+```
+
+执行 disown 后：
+
+```bash
+disown
+jobs -l
+```
+
+输出为空（没有任何作业）。
+
+说明：disown 默认移除当前作业 [1]，之后 jobs 再也看不到它。此时关闭终端，shell 不会向 PID 24680 的进程发送 SIGHUP，sleep 任务得以继续运行，直到时间到或被系统回收。
+
+**用 %n 移除指定作业**
+
+有多个作业时，用 %n 精确指定要脱离的任务。
+
+```bash
+jobs
+```
+
+输出：
+
+```
+[1]-  Running                 sleep 100
+[2]+  Running                 sleep 200
+```
+
+只移除 1 号作业：
+
+```bash
+disown %1
+jobs
+```
+
+输出：
+
+```
+[2]+  Running                 sleep 200
+```
+
+说明：[1] 被从作业表移除，jobs 里只剩 [2]。注意作业号不会重新编号，剩下的仍是 [2]。
+
+**不带参数移除当前作业**
+
+只有一个任务时，直接敲 disown 最省事。
+
+```bash
+sleep 300 &
+disown
+jobs
+```
+
+后台启动输出 `[1] 24680`，disown 后 jobs 无输出。
+
+说明：disown 不带参数时操作带 + 号的当前作业 [1]，把它从作业表移除，所以 jobs 看不到任何作业。
+
+**用 %% 移除当前作业**
+
+%% 是"当前作业"的等价写法。
+
+```bash
+sleep 300 &
+disown %%
+jobs
+```
+
+说明：%% 明确指向当前作业 [1]，效果与直接 disown 相同，作业被移除后 jobs 为空。
+
+**用进程号 PID 移除作业**
+
+disown 也接受 PID 作为参数。
+
+```bash
+sleep 300 &
+jobs -l
+```
+
+输出：
+
+```
+[1]+ 24680 Running                 sleep 300
+```
+
+用 PID 移除：
+
+```bash
+disown 24680
+jobs
+```
+
+输出为空。
+
+说明：disown 24680 把 PID 为 24680 的作业从作业表移除。当你手里只有 PID（比如从其他工具拿到）时，这种写法很方便。
+
+**disown -h 标记忽略 SIGHUP 但保留在作业表**
+
+对比普通 disown 与 -h 的关键区别。
+
+```bash
+sleep 300 &
+disown -h
+jobs -l
+```
+
+输出：
+
+```
+[1]+ 24680 Running                 sleep 300
+```
+
+说明：与直接 disown 不同，disown -h 之后 jobs 里仍然能看到 [1]。区别是 shell 已经给它打了标记，收到 SIGHUP 时不会转发给它。也就是说任务既留在作业表里方便你继续管理，又能在你退出终端后存活。
+
+**对比：disown 与 disown -h 后 jobs 的差异**
+
+把两种行为放在一起看，区别一目了然。
+
+```bash
+sleep 100 &
+sleep 200 &
+disown %1
+disown -h %2
+jobs
+```
+
+输出：
+
+```
+[2]+  Running                 sleep 200
+```
+
+说明：%1 被普通 disown 彻底移除，jobs 里消失了；%2 被 -h 标记后仍然保留在作业表中。若此时关闭终端，[1] 和 [2] 都不会被 SIGHUP 终止，但只有 [2] 还能被你继续用 fg/bg 操作。
+
+**用 -a 移除所有作业**
+
+一次性把全部作业从作业表移除。
+
+```bash
+sleep 100 &
+sleep 200 &
+sleep 300 &
+disown -a
+jobs
+```
+
+说明：三条后台作业被 disown -a 全部移除，jobs 输出为空。适合退出终端前统一处理所有任务。
+
+**用 -ar 移除所有运行中的作业**
+
+-a 与 -r 组合，只移除运行态的全部作业。
+
+```bash
+sleep 100 &
+sleep 200 &
+```
+
+把其中一个暂停：
+
+```bash
+fg %2
+```
+
+按 Ctrl+Z 暂停后回到 shell，再执行：
+
+```bash
+disown -ar
+jobs
+```
+
+输出：
+
+```
+[2]+  Stopped                 sleep 200
+```
+
+说明：sleep 100 是 Running，被 -ar 移除；sleep 200 已被 Ctrl+Z 暂停成 Stopped，不符合 -r 的条件，因而保留在作业表里。这正是 -r 与 -a 组合的价值——只清理正在跑的任务。
+
+**用 -r 只处理运行中的作业（不带 -a）**
+
+-r 单独使用时，只移除当前作业中处于运行态的那个。
+
+```bash
+sleep 100 &
+disown -r
+jobs
+```
+
+说明：当前作业 [1] 处于 Running，符合 -r 条件，被移除，jobs 为空。如果当前作业是 Stopped 状态，disown -r 则不会移除它。
+
+**用 -ah 标记所有作业忽略 SIGHUP**
+
+-a 与 -h 组合，给所有作业打标记但保留在表里。
+
+```bash
+sleep 100 &
+sleep 200 &
+disown -ah
+jobs
+```
+
+输出：
+
+```
+[1]-  Running                 sleep 100
+[2]+  Running                 sleep 200
+```
+
+说明：两个作业都获得了忽略 SIGHUP 的标记，但仍然出现在 jobs 中。这适合"我要退出终端让它们继续跑，但以后在同一个 shell 会话里还想查看它们"的场景。
+
+**与 nohup 的区别：启动前预防 vs 启动后补救**
+
+说明 disown 与 nohup 的定位差异。
+
+```bash
+nohup sleep 10000 > /dev/null 2>&1 &
+```
+
+这是 nohup 的做法——它在任务启动时就让进程忽略 SIGHUP，属于"预防"。而 disown 是任务已经在跑了才执行：
+
+```bash
+sleep 10000 &
+disown
+```
+
+说明：两者目的相同，都是让任务在终端关闭后存活。nohup 必须在启动命令时加上，是对进程的直接改造，并且通常会把输出重定向到 nohup.out；disown 则是对已经存在的作业做事后处理，不需要重启任务。如果你已经敲下命令并运行起来了，再用 nohup 已经来不及，这时 disown 是唯一的补救手段。
+
+**对已结束或不存在的作业执行 disown**
+
+当指定的作业已经不在作业表里时，disown 会报错。
+
+```bash
+disown %5
+```
+
+输出：
+
+```
+bash: disown: %5: no such job
+```
+
+说明：5 号作业不存在（或已结束被清理），disown 打印"no such job"并以失败状态退出。执行前用 jobs 确认目标作业是否还在。
+
+**在退出终端前批量脱离所有作业**
+
+一个贴近真实使用的收尾场景。
+
+```bash
+sleep 100 &
+ping 8.8.8.8 > /dev/null &
+jobs -l
+```
+
+输出：
+
+```
+[1]  24680 Running                 sleep 100
+[2]+ 24681 Running                 ping 8.8.8.8 > /dev/null
+```
+
+一次性脱离全部：
+
+```bash
+disown -a
+jobs
+```
+
+说明：disown -a 把两个作业都从作业表移除，jobs 为空。此时放心关闭终端，这些任务不会因为 shell 收到 SIGHUP 而被一起终止。''',
   ),
   LinuxCommand(
-    name: 'watch',
+    name: 'fg',
     category: CategoryId.process,
-    function: '周期性重复执行命令并显示结果',
-    basicUsage:
-        'watch 每隔固定时间（默认 2 秒）重新执行一条命令，并全屏刷新显示最新结果，让你持续观察某个值的变化。例如 watch -n 1 "ls -l file" 每秒刷新文件状态，watch df -h 持续观察磁盘空间，watch -n 5 "ps aux --sort=-%mem | head" 追踪内存大户。选项 -n 指定间隔，-d 高亮显示两次输出之间变化的部分，非常醒目。它相当于把"手动反复敲同一条命令"自动化了，观察实时变化的场景特别实用。按 Ctrl+C 退出。',
-    options: [
-      CommandOption('-n <秒>', '指定刷新间隔，如 -n 1'),
-      CommandOption('-d, --differences', '高亮显示变化的部分'),
-      CommandOption('-t', '不显示标题栏'),
-      CommandOption('-g', '两次变化时退出'),
-    ],
-    examples: [
-      CommandExample('watch df -h', '每 2 秒刷新磁盘空间'),
-      CommandExample('watch -n 1 date', '每秒刷新时间'),
-      CommandExample('watch -d "netstat -t"', '高亮网络连接的变化'),
-    ],
+    function: '把后台作业调到前台运行',
+    basicUsage: '''```bash
+fg [作业指定]
+```
+
+fg 用来把一个后台或暂停的作业调回前台，让它重新占据终端、直接和你交互。前台的含义是：这个任务接管键盘输入，你的敲击都会送给它，而且它会一直运行到你主动结束它（例如按 Ctrl+C）或把它再次暂停（按 Ctrl+Z）为止。在它被调到前台期间，你不能在同一条终端里输入别的 shell 命令，得等它结束或暂停后才能继续。
+
+fg 最常见的搭档是 Ctrl+Z。设想你正在前台运行一条命令，突然想先去干别的事：按 Ctrl+Z 把它暂停，shell 会把它变成一个 Stopped 状态的作业并给出作业号；等你忙完回来，输入 fg 就能把它原样唤回前台，从暂停的位置接着执行。这个"暂停—离开—唤回"的循环是终端里非常自然的工作节奏，尤其适合 vim、less 这类交互式程序，或者临时想中断一下的长任务。
+
+fg 后面可以接一个作业指定来点名要调回的任务。%n 表示第 n 号作业，例如 fg %2；%string 表示命令行以 string 开头的作业，前缀唯一匹配即可；%% 或 %+ 指当前作业，%- 指上一个作业。如果省略参数，fg 默认操作 shell 认定的当前作业，也就是 jobs 输出里带 + 号的那个。因此当你只暂停了一个任务时，直接敲 fg 就能把它唤回来，不必记作业号。
+
+把作业调到前台后，shell 会先把它的命令行重新打印出来，然后该任务开始运行。和 bg 不同，fg 不会在命令行末尾加 & 号，因为它现在是前台任务。你可以用 jobs 观察状态变化：被 fg 调回前台并正在运行的作业，在后台视角下是 Running；一旦你按 Ctrl+Z 暂停，它又变回 Stopped。当作业在前台正常结束后，它会直接从作业表里消失，你也就回到了 shell 提示符。
+
+有两点需要注意。其一，fg 会"阻塞"你的终端——它会等到被调回的作业结束或再次被暂停才返回，所以别指望在它运行的同时敲别的命令。其二，和 bg 一样，fg 依赖 shell 的作业控制功能，交互式 bash 默认开启；在关闭作业控制的脚本环境里会失败。另外它只能操作当前 shell 作业表里的任务，其他终端里的作业是看不到的。''',
+    options: '''fg 本身没有命令行选项，它的行为完全由可选的"作业指定"参数决定。下面说明它接受的各种作业指定写法，这些写法与 bg、jobs、wait、kill 等命令通用。
+
+- `作业指定（省略时）`：不带参数时，fg 调回当前作业，也就是 jobs 输出中带 + 号的那个。这是只暂停了一个任务时最省事的用法，直接输入 fg 即可。
+
+- `%n`：按作业号指定作业，例如 fg %2 把 2 号作业调到前台。作业号来自 jobs 的输出，只在当前 shell 会话内有效。
+
+- `%string`：按启动命令的前缀匹配作业，例如 fg %vim 调回命令行以 vim 开头的作业。前缀必须能唯一匹配，否则报"作业指定不明确"。
+
+- `%%` 或 `%+`：指当前作业，效果与省略参数相同，例如 fg %% 明确表示调回带 + 号的那个作业。
+
+- `%-`：指上一个作业，也就是 jobs 输出中带 - 号的那个。当前作业结束后，上一个作业会自动补位成为当前作业。''',
+    examples: '''**最经典的流程：Ctrl+Z 暂停后用 fg 恢复**
+
+展示从前台运行、暂停到重新唤回前台的完整过程。
+
+```bash
+sleep 300
+```
+
+命令在前台运行，按 Ctrl+Z 暂停：
+
+```
+^Z
+[1]+  Stopped                 sleep 300
+```
+
+输入 fg 把作业调回前台：
+
+```bash
+fg
+```
+
+输出：
+
+```
+sleep 300
+```
+
+说明：^Z 是 Ctrl+Z 的回显，shell 报告 [1] 号作业被 Stopped；fg 之后，命令行被重新打印，sleep 300 在前台继续运行。此时按 Ctrl+C 才会真正终止它。
+
+**把后台作业调到前台**
+
+一个在后台运行的作业也能被 fg 唤回前台。
+
+```bash
+sleep 300 &
+```
+
+后台启动后输出：
+
+```
+[1] 24680
+```
+
+查看作业：
+
+```bash
+jobs -l
+```
+
+输出：
+
+```
+[1]+ 24680 Running                 sleep 300
+```
+
+调到前台：
+
+```bash
+fg
+```
+
+输出：
+
+```
+sleep 300
+```
+
+说明：后台作业 [1] 被 fg 调回前台，命令行重新显示，且末尾没有 & 号，表示现在是前台任务。注意：fg 会一直等待它结束或被暂停，期间你不能输入新命令。
+
+**不带参数调回当前作业**
+
+只暂停了一个任务时，直接敲 fg 最方便。
+
+```bash
+vim notes.txt
+```
+
+按 Ctrl+Z 暂停：
+
+```
+^Z
+[1]+  Stopped                 vim notes.txt
+```
+
+直接输入 fg：
+
+```bash
+fg
+```
+
+输出：
+
+```
+vim notes.txt
+```
+
+说明：不带参数时 fg 自动选中带 + 号的当前作业 [1]，把 vim 唤回前台，你可以继续编辑文件。
+
+**用 %n 指定要调回的作业**
+
+有多个作业时，用 %n 精确点名。
+
+```bash
+jobs -l
+```
+
+输出（假设有两个暂停作业）：
+
+```
+[1]  24680 Stopped                 sleep 100
+[2]+ 24681 Stopped                 sleep 200
+```
+
+只调回 1 号作业：
+
+```bash
+fg %1
+```
+
+输出：
+
+```
+sleep 100
+```
+
+说明：虽然 [2] 带 + 是当前作业，但 fg %1 明确指定了 [1]，所以被调回前台的是 sleep 100，[2] 仍保持暂停。
+
+**用 %% 调回当前作业**
+
+%% 是"当前作业"的等价写法。
+
+```bash
+fg %%
+```
+
+输出（假设当前作业是 [2]）：
+
+```
+sleep 200
+```
+
+说明：%% 指向带 + 号的当前作业 [2]，与直接输入 fg 效果相同，把 sleep 200 调到前台。
+
+**用 %- 调回上一个作业**
+
+%- 指向带 - 号的上一个作业。
+
+```bash
+jobs
+```
+
+输出：
+
+```
+[1]-  Stopped                 sleep 100
+[2]+  Stopped                 sleep 200
+```
+
+调回上一个作业：
+
+```bash
+fg %-
+```
+
+输出：
+
+```
+sleep 100
+```
+
+说明：带 - 号的上一个作业是 [1]，所以 %- 把 sleep 100 调到前台，带 + 号的 [2] 不受影响。
+
+**用命令前缀 %string 调回作业**
+
+当作业的命令名有辨识度时，用前缀匹配。注意 %string 匹配的是整条命令行的开头部分。
+
+```bash
+sleep 300 &
+vim file.txt &
+```
+
+先把 vim 暂停：用 fg %2 调回 vim 后按 Ctrl+Z，再查看作业：
+
+```bash
+jobs
+```
+
+输出：
+
+```
+[1]-  Running                 sleep 300
+[2]+  Stopped                 vim file.txt
+```
+
+用命令前缀调回 vim：
+
+```bash
+fg %vim
+```
+
+输出：
+
+```
+vim file.txt
+```
+
+说明：%vim 匹配到命令行以 vim 开头的作业 [2]，把它调到前台。因为 [1] 的命令行以 sleep 开头，不会造成混淆。若存在多个命令行都以 vim 开头的作业，%vim 会因不唯一而报错，此时改用 %n 更稳妥。
+
+**在两个任务间用 Ctrl+Z 和 fg 快速切换**
+
+这是暂停/唤回机制最实用的场景：交替干两件事。
+
+```bash
+vim code.py
+```
+
+编辑中想先查点东西，按 Ctrl+Z 暂停：
+
+```
+^Z
+[1]+  Stopped                 vim code.py
+```
+
+查完后想回到编辑：
+
+```bash
+fg
+```
+
+输出：
+
+```
+vim code.py
+```
+
+说明：Ctrl+Z 把 vim 暂停并留作 1 号作业，fg 又把它原样唤回，编辑现场完全保留。这种切换可以反复进行，是终端下的高效工作方式。
+
+**用 jobs 确认 fg 前后的状态变化**
+
+对比调用 fg 前后作业状态的改变。
+
+调回前，作业是暂停的：
+
+```bash
+jobs
+```
+
+输出：
+
+```
+[1]+  Stopped                 sleep 300
+```
+
+执行 fg 后如果在别处看到它的状态（例如从另一个角度观察），它已经是 Running。这里用 fg 后立即再按 Ctrl+Z 观察回显：
+
+```bash
+fg
+```
+
+输出：
+
+```
+sleep 300
+^Z
+[1]+  Stopped                 sleep 300
+```
+
+说明：fg 把作业调到前台运行（此时它是 Running）；再次按 Ctrl+Z 又把它暂停，shell 重新报告 Stopped。可以看到作业号始终是 [1]，状态在 Running 与 Stopped 之间来回切换。
+
+**调回作业并用 Ctrl+C 终止它**
+
+fg 调到前台后，就可以用 Ctrl+C 直接结束它。
+
+```bash
+ping 8.8.8.8 > /dev/null &
+```
+
+后台启动输出：
+
+```
+[1] 24690
+```
+
+调到前台：
+
+```bash
+fg
+```
+
+输出：
+
+```
+ping 8.8.8.8 > /dev/null
+```
+
+此时按 Ctrl+C 终止：
+
+```
+^C
+```
+
+说明：ping 在前台不断运行，按 Ctrl+C 后收到 SIGINT 而终止，作业随之从作业表消失，你回到 shell 提示符。对后台作业是不方便直接发 Ctrl+C 的，调到前台后就可以了。
+
+**fg 会等待前台作业结束**
+
+说明 fg 的阻塞特性。
+
+```bash
+sleep 5 &
+fg
+```
+
+输出：
+
+```
+sleep 5
+```
+
+需要等 5 秒，提示符才会回来。
+
+说明：fg 把 sleep 5 调到前台，在它结束前 fg 不会返回，你的终端被占用。想一边运行一边继续输入，应该让它留在后台而不是 fg 到前台。
+
+**对交互式程序使用 fg**
+
+fg 最适合需要终端交互的程序。
+
+```bash
+top &
+```
+
+后台启动输出（top 在后台因需要终端而停止）：
+
+```
+[1]+  Stopped                 top
+```
+
+调回前台：
+
+```bash
+fg
+```
+
+输出：
+
+```
+top
+```
+
+说明：top 这类全屏程序在后台会因试图读取终端而被暂停，只有用 fg 调回前台才能正常显示和操作。按 q 退出 top 后，作业结束，回到 shell。
+
+**没有可调回作业时的报错**
+
+作业表里没有当前作业时，fg 给出提示。
+
+```bash
+fg
+```
+
+输出：
+
+```
+bash: fg: current: no such job
+```
+
+说明：没有暂停作业或当前作业不存在时，fg 打印"no such job"并以失败状态退出。先用 jobs 确认有哪些作业再操作。
+
+**作业控制关闭时 fg 失败**
+
+在关闭作业控制的环境里，fg 无法工作。
+
+```bash
+set +m
+sleep 100 &
+fg
+```
+
+输出：
+
+```
+bash: fg: job control turned off
+```
+
+说明：set +m 关闭了作业监控模式，fg 报错退出。交互式 bash 默认开启作业控制，正常终端里通常不会遇到；若要恢复，用 set -m 重新开启。''',
   ),
   LinuxCommand(
-    name: 'time',
+    name: '用左右方向键滚动进程列表，或按 p 切换显示完整路径',
     category: CategoryId.process,
-    function: '统计命令执行耗时',
-    basicUsage:
-        'time 在命令执行结束后报告它消耗的资源，输出三类时间：real（真实经过的墙钟时间）、user（进程在用户态消耗的 CPU 时间）、sys（在内核态消耗的 CPU 时间）。user 和 sys 之和是纯 CPU 时间，real 是实际等待时间；如果 real 远大于 user+sys，说明命令大量时间在等待 IO 或网络。time 是性能分析的基础工具，用来量化"这条命令到底快不快"。注意 shell 内建的 time 和 /usr/bin/time 是两回事，后者功能更丰富（-v 显示更多统计）。',
-    options: [
-      CommandOption('（内建无选项）', 'time command 输出三类耗时'),
-      CommandOption('-v', '（外部 /usr/bin/time）详细统计'),
-      CommandOption('-o <文件>', '（外部）结果写入文件'),
-    ],
-    examples: [
-      CommandExample('time ls -R /', '统计递归列目录的耗时'),
-      CommandExample('time ./compile.sh', '统计编译耗时'),
-      CommandExample('/usr/bin/time -v curl example.com', '查看详细资源统计'),
-    ],
+    function: '以彩色全屏界面交互式地查看和管理进程及系统资源',
+    basicUsage: '''```bash
+htop [选项]
+```
+
+htop 是一个全屏的交互式进程查看器。启动后终端会被整个界面占满：顶部是一排排彩色的进度条，分别显示每个 CPU 核心的使用率、物理内存和交换分区的占用；中间是任务数量、系统负载和运行时间；下面是一张可以上下滚动的进程表。与一次性输出的文本工具不同，htop 会持续刷新，让你看到资源占用随时间变化的过程。
+
+进程表的每一行代表一个进程，默认按 CPU 占用从高到低排列，最上面就是当前最忙的那个。列表里可以直接用方向键或鼠标选中进程，用功能键发信号、改优先级、看打开的文件，也可以在设置里切换成树形视图，把父子进程关系一层层展开。界面底部常年显示一排 F1 到 F10 的功能键提示，忘了按键含义时抬头看一眼就行。
+
+htop 支持用命令行选项预设启动状态。可以只盯住某几个 PID，也可以只显示某个用户的进程，还可以指定刷新间隔、排序字段和配色。它还能按命令行关键字过滤进程，适合在进程数量很多时快速缩小范围。这些选项可以和交互操作混用：先用选项把范围缩小，进入界面后再用按键继续调整。
+
+htop 默认支持鼠标操作，点击进程行即可选中，顶部的柱形图和底部的按钮也能用鼠标点，这对刚接触键盘快捷键的人很友好。如果终端不支持鼠标，或者担心误点，可以用 -M 禁用鼠标。要注意 htop 的不少按键是切换式的，按一次开、再按一次关，而且不同版本之间键位可能略有差异，拿不准时按 F1 查看当前版本自带的帮助最可靠。''',
+    options: '''- `-d 十分之一秒`：设置刷新间隔，单位是十分之一秒。例如 -d 10 表示 1 秒，-d 2 表示 0.2 秒。小于 1 的值会被提升到 1（0.1 秒），大于 100 的值会被降到 100（10 秒）。--delay 是长选项形式。
+
+- `-p PID列表`：只显示指定 PID 的进程，多个 PID 用逗号分隔，例如 -p 1,2048。--pid 是长选项形式。
+
+- `-u [用户名]`：只显示指定用户或 UID 的进程；省略参数时只显示当前用户自己的进程。--user 是长选项形式。
+
+- `-s 列名`：按指定列排序，是控制启动排序方式的选项。列名可用 -s help 或 --sort-key help 查到，例如 -s PERCENT_CPU 按 CPU 占用排、-s PERCENT_MEM 按内存占用排。它默认强制使用列表视图，除非同时指定 -t。--sort-key 是长选项形式。注意 htop 没有 --sort 这个选项，排序要写 -s 或 --sort-key，也可以在界面里按 F6 选。
+
+- `-C`：以单色模式启动，不使用彩色。--no-color 和 --no-colour 是等价的长选项形式，在不支持颜色的终端或需要把输出录成纯文本时有用。
+
+- `-F 关键字`：按命令行内容过滤进程，匹配不区分大小写，且按固定字符串匹配而不是正则表达式。多个关键字可以用竖线 | 分隔。--filter 是长选项形式。
+
+- `-t [模式]`：以树形视图启动，按父子关系组织进程。可选模式有 0/classic、1/soft/stable、2/hard/STABLE，soft 模式尽量让当前 PID 行保持在屏幕上的视觉位置稳定。--tree 是长选项形式；进入界面后按 F5 或 t 也能切换。
+
+- `-U`：图形仪表使用 ASCII 字符而不是 Unicode 字符绘制。在不支持 Unicode 线条字符的终端上使用。--no-unicode 是长选项形式。
+
+- `-M`：禁用鼠标控制支持。终端会拦截鼠标事件、或误点会触发操作时使用。--no-mouse 是长选项形式。
+
+- `--no-function-bar`：隐藏屏幕底部的功能键提示栏，适合屏幕行数很少的终端。
+
+- `--no-meters`：隐藏顶部的彩色图形仪表，给进程列表腾出更多行。
+
+- `--readonly`：禁用所有修改系统和进程的功能，例如发信号、改优先级、杀进程，适合把 htop 作为只读监视器使用。
+
+- `-H 延迟值`：高亮显示新出现和刚消失的进程，参数是高亮持续的时间。--highlight-changes 是长选项形式；注意它与交互键 H 的含义不同。
+
+- `--drop-capabilities[=off|basic|strict]`：仅 Linux 有效，丢弃进程不需要的 capabilities。strict 模式下杀进程、改优先级等功能会失效。
+
+- `-h`：显示帮助信息后退出。--help 是长选项形式。
+
+- `-V`：输出版本信息后退出。--version 是长选项形式。''',
+    examples: '''**启动交互式进程监视器**
+
+不带参数启动，进入全屏彩色界面，默认按 CPU 占用排序，按 F10 或 q 退出。
+
+```bash
+htop
+```
+
+进入后的界面结构与逐项解释见后面的"读懂 htop 界面"示例。
+
+**设置刷新间隔**
+
+-d 的单位是十分之一秒，所以 -d 10 表示每 1 秒刷新一次。
+
+```bash
+htop -d 10
+```
+
+进入界面后仍可用 F2 设置里的刷新间隔选项继续调整。
+
+**只监控指定进程**
+
+用 -p 盯住一个或多个 PID，界面里只列出这些进程。
+
+```bash
+htop -p 1,2048
+```
+
+界面片段：
+
+```
+  PID USER      PRI  NI  VIRT   RES   SHR S CPU% MEM%   TIME+  Command
+    1 root       20   0  165M 11.2M 7.7M S  0.0  0.1   0:07 /sbin/init splash
+ 2048 root       20   0  175M 15.8M 8.9M S  0.0  0.2   0:03 /usr/sbin/sshd -D
+```
+
+**只显示某个用户的进程**
+
+```bash
+htop -u mysql
+```
+
+界面片段：
+
+```
+  PID USER      PRI  NI  VIRT   RES   SHR S CPU% MEM%   TIME+  Command
+ 1024 mysql      20   0 1781M  334M 28.3M S  0.3  4.2   2:31 /usr/sbin/mysqld
+```
+
+省略参数只写 htop -u 时，显示当前登录用户自己的进程。
+
+**以单色模式启动**
+
+-C / --no-color 关闭彩色，适合不支持颜色的终端。
+
+```bash
+htop -C
+```
+
+等价写法是 htop --no-color 或 htop --no-colour。
+
+**启动时按指定列排序**
+
+用 -s 指定排序列，列名可用 -s help 查询。
+
+```bash
+htop -s PERCENT_MEM
+```
+
+界面片段：
+
+```
+  PID USER      PRI  NI  VIRT   RES   SHR S CPU% MEM%   TIME+  Command
+ 1024 mysql      20   0 1781M  334M 28.3M S  0.3  4.2   2:31 /usr/sbin/mysqld
+ 1180 www-data   20   0  259M 87.6M 11.0M S  0.1  1.1   0:45 nginx: worker process
+ 3012 root       20   0  240M 40.2M 18.5M S  0.0  0.5   0:12 -bash
+```
+
+要反转排序方向，可在进入界面后按大写 I；htop 没有 --sort 选项，别把它写进命令。
+
+**以树形视图启动**
+
+-t 让进程按父子关系缩进排列，进入后按 F5 可随时切回列表视图。
+
+```bash
+htop -t
+```
+
+界面片段：
+
+```
+  PID USER      PRI  NI  VIRT   RES   SHR S CPU% MEM%   TIME+  Command
+    1 root       20   0  165M 11.2M 7.7M S  0.0  0.1   0:07 /sbin/init splash
+ 2048 root       20   0  175M 15.8M 8.9M S  0.0  0.2   0:03 ├─/usr/sbin/sshd -D
+ 3012 root       20   0  240M 40.2M 18.5M S  0.0  0.5   0:12 │  └─-bash
+ 3105 root       20   0  110M  948K 720K R  0.0  0.0   0:00 │     └─htop -t
+ 1024 mysql      20   0 1781M  334M 28.3M S  0.3  4.2   2:31 └─/usr/sbin/mysqld
+```
+
+**按命令行关键字过滤**
+
+-F 在启动时就过滤，只显示命令行里包含指定字符串的进程，不区分大小写。
+
+```bash
+htop -F nginx
+```
+
+界面片段：
+
+```
+  PID USER      PRI  NI  VIRT   RES   SHR S CPU% MEM%   TIME+  Command
+ 1180 www-data   20   0  259M 87.6M 11.0M S  0.1  1.1   0:45 nginx: worker process
+ 1181 www-data   20   0  259M 87.1M 10.9M S  0.0  1.1   0:44 nginx: worker process
+```
+
+**禁用鼠标或使用 ASCII 图形**
+
+-M 关闭鼠标支持，-U 让顶部图形改用 ASCII 字符绘制，适合终端环境比较特殊的情况。
+
+```bash
+htop -M -U
+```
+
+**只读模式启动**
+
+--readonly 禁止所有会改变系统状态的操作，适合把 htop 当作纯监视器交给别人查看。
+
+```bash
+htop --readonly
+```
+
+进入后按 F7、F8、F9 等修改类功能键不会生效。
+
+**读懂 htop 界面**
+
+下面是 htop 运行时的典型界面。顶部是彩色进度条和仪表，中间是任务与负载摘要，下面是进程表头和数据行。
+
+```bash
+htop
+```
+
+界面文本（因主题和终端而异）：
+
+```
+  1  [|||||||||          28.4%]   3  [|||||              14.2%]
+  2  [|||||||            22.1%]   4  [||||||||           26.7%]
+  Mem[|||||||||||||||||  3.42G/7.80G]   Swp[||            0.12G/2.00G]
+
+  Tasks: 213, 342 thr; 1 running
+  Load average: 0.15 0.08 0.03
+  Uptime: 3 days, 06:22:41
+
+  PID USER      PRI  NI  VIRT   RES   SHR S CPU% MEM%   TIME+  Command
+ 4200 root       20   0  305M 66.7M 12.1M R 95.2  0.8 142:33 python3 train.py
+ 1024 mysql      20   0 1781M  334M 28.3M S  0.3  4.2   2:31 /usr/sbin/mysqld
+ 1180 www-data   20   0  259M 87.6M 11.0M S  0.1  1.1   0:45 nginx: worker process
+    1 root       20   0  165M 11.2M 7.7M S  0.0  0.1   0:07 /sbin/init splash
+    3 root        0 -20    0    0    0  I  0.0  0.0   0:00 [rcu_gp]
+```
+
+逐项解释界面内容：
+
+顶部的 `1`、`2`、`3`、`4` 是 CPU 核心编号，每个核心后面跟着一条方括号包围的进度条和百分比，例如 `28.4%` 表示核心 1 当前有 28.4% 的时间在处理任务。进度条里的竖线越多表示占用越高，条内的颜色用来区分时间去向：常见的配色里绿色表示用户进程占用、红色表示内核占用、蓝色表示低优先级（nice 值为正）进程占用、黄色或橙色表示中断和等待 I/O 之类，具体颜色取决于当前主题，可以在 F2 设置里修改，不必死记。
+
+`Mem[||||||||||||||||| 3.42G/7.80G]` 是物理内存条，左边是已用部分的柱形，右边的 3.42G/7.80G 表示已用 3.42 GiB、总量 7.80 GiB。柱形里通常会分出绿色（进程实际占用）、蓝色（缓冲区）和黄色（页缓存）等段落，页缓存部分在内存紧张时可以被回收。`Swp[|| 0.12G/2.00G]` 是交换分区条，表示已用 0.12 GiB、总量 2.00 GiB，这一项持续增长说明物理内存不够用了。htop 的内存按 1024 进制显示，K 代表 KiB、M 代表 MiB、G 代表 GiB。
+
+`Tasks: 213, 342 thr; 1 running` 表示当前有 213 个任务（进程），一共 342 个线程，其中 1 个正在运行。`Load average: 0.15 0.08 0.03` 分别是过去 1 分钟、5 分钟、15 分钟的平均负载，三个数呈上升趋势说明系统越来越忙。`Uptime: 3 days, 06:22:41` 表示系统已经连续运行 3 天 6 小时 22 分 41 秒。
+
+进程表各列含义：PID 是进程 ID；USER 是进程所属用户，具有提升权限的进程会用特殊颜色标出；PRI 是优先级，数值越小越优先；NI 是 nice 值，负值表示更高优先级、正值表示更礼让；VIRT 是虚拟内存总量；RES 是常驻内存，也就是进程实际占用的物理内存；SHR 是共享内存，比如共享库占用的部分；S 是进程状态，R 运行、S 睡眠、D 不可中断睡眠、I 空闲内核线程；CPU% 是进程占用 CPU 的百分比，多核环境下可超过 100%；MEM% 是占用物理内存的百分比；TIME+ 是累计占用 CPU 的时间；Command 是进程对应的命令及其参数。命令列的颜色也有含义：洋红色通常是普通进程，粗体蓝色是用户态线程，粗体灰色是内核线程或无命令名的进程。
+
+结合这份界面看：python3 的 CPU% 高达 95.2、状态是 R，说明它几乎占满一个核心；mysqld 的 MEM% 是 4.2、RES 有 334M，是内存占用最高的进程；PID 3 的 NI 是 -20、状态是 I，说明它是高优先级的空闲内核线程，不计入负载。
+
+**F1 到 F10 功能键逐个讲清**
+
+启动 htop 后按对应功能键即可调用，界面底部常年显示 F1 到 F10 的提示。
+
+```bash
+htop
+```
+
+它们的作用如下。
+
+F1 打开帮助界面，列出当前版本所有快捷键及含义，按 F1、h 或 ? 都能进入，看完按 Esc 或 F10 返回；这是确认键位最权威的地方。
+
+F2 打开设置界面，可以配置顶部显示哪些仪表、显示选项、配色方案和进程列及其顺序，改完要选界面里的 Save 才会保存到配置文件；有些版本也支持按 Ctrl+S 保存。
+
+F3 增量搜索进程的命令行，输入字符串时匹配项会实时高亮，反复按 F3 跳到下一个匹配，Shift+F3 反向查找，也可直接用 / 代替 F3。
+
+F4 增量过滤进程，输入命令行的一部分后只显示匹配的进程，等价于按 \\；要取消过滤再进 Filter 按 Esc 清空，或按回车确认。它和 F3 的区别是搜索只高亮、过滤会隐藏其他行。
+
+F5 切换树形视图，按父子关系组织进程，再按一次回到之前的排序视图；等价快捷键是 t。选择排序视图会自动退出树形模式。
+
+F6 选择排序字段，会弹出列选择菜单，当前排序列在表头高亮；等价键是 < 或 >。排好序后按大写 I 可以反转升降序。
+
+F7 提高选中进程的优先级，也就是把 nice 值减小 1，等价于 ]；只有超级用户能把优先级提到默认值以上。Shift+F7（}）提高进程的 autogroup 优先级。
+
+F8 降低选中进程的优先级，也就是把 nice 值增加 1，等价于 [；让进程更"礼让"，把 CPU 让给其他任务。Shift+F8（{）降低 autogroup 优先级。
+
+F9 给进程发信号，会弹出信号菜单，选中 SIGTERM（15）是温和地终止，SIGKILL（9）是强制杀死，SIGHUP（1）常被守护进程用来重新加载配置，SIGSTOP（19）和 SIGCONT（18）分别暂停和恢复进程。如果之前用空格标记了多个进程，信号会作用于所有标记进程，否则只作用于当前选中的那一个。等价键是 k。
+
+F10 退出 htop，等价键是 q。F9 和 F10 挨在一起，发信号时要看清别误按退出。
+
+**常用快捷键逐个讲清**
+
+在 htop 界面中直接按单键即可触发，无需打开菜单，下面按用途分述。
+
+```bash
+htop
+```
+
+进入界面后即可使用这些快捷键。
+
+标记与批量操作：按空格标记或取消标记当前进程，标记后发信号、改优先级等操作会作用于所有标记进程；按 c 标记当前进程及其所有子进程；按 U 取消所有标记；按 F 打开 Follow 跟随模式，当排序导致选中进程在列表里移动时，高亮会跟着它走，适合持续盯住某个进程。
+
+用户过滤：按 u 打开用户选择界面，选某个用户后只显示他的进程；按 H 显示或隐藏用户线程，按 K 显示或隐藏内核线程，这两个都是切换键，按一次开再按一次关。注意命令行选项 -H 是"高亮变化的进程"，和交互键 H 不是一回事。
+
+程序名与路径：按 p 在运行中程序的程序名和完整路径之间切换，想看进程到底从哪个目录启动时用它。
+
+查看进程细节：按 l 打开选中进程当前打开的文件列表，需要系统里安装了 lsof；按 s 用 strace 跟踪选中进程的系统调用，需要安装 strace；按 w 在单独界面完整显示选中进程的命令行并按屏幕宽度换行；按 x 查看选中进程持有的文件锁。关于 w 要特别说明：在 man page 中它的定义是显示完整命令行，保存配置请走 F2 设置界面里的 Save（部分版本也支持 Ctrl+S），不要误以为按 w 就能保存。
+
+优先级与亲和性：按 a 设置进程的 CPU 亲和性，也就是指定这个进程允许跑在哪些核心上，在多核机器上做性能调优时有用。关于 I/O 优先级，部分旧版资料把小写 i 作为调整进程 I/O 优先级（ionice）的快捷键；但在当前手册版本中并没有把小写 i 列为独立快捷键，反转排序用的是大写 I。不同版本键位存在差异，以界面底部提示和 F1 帮助为准。
+
+排序快捷键：按 P 按 CPU 占用排序、按 M 按内存占用排序、按 T 按累计时间排序、按 N 按 PID 排序，这几个与 top 的键位保持一致；按大写 I 反转当前排序顺序；按 F6 或 <、> 选择排序字段。
+
+视图与刷新：按 t 或 F5 切换树形视图；按 Z 暂停或恢复进程数据更新，方便看清某一瞬间；按 Ctrl+L 强制刷新并重绘屏幕；按 O 显示或隐藏容器化进程；按 m 合并 exe、comm、cmdline 的显示；按 Ctrl+S 在部分版本中保存当前配置。
+
+树形视图专用：按 + 展开选中进程的子树，按 - 折叠子树，折叠的节点左侧会显示加号；按 * 展开或折叠所有无父进程的根节点的子树。
+
+导航：上下方向键（或 Alt+k、Alt+j）在进程间移动，左右方向键横向滚动列表，PgUp、PgDn 翻页，Home、End 跳到列表首尾，Ctrl+A、Ctrl+E 跳到当前行首行尾。
+
+**鼠标操作与柱形图含义**
+
+默认启动的 htop 就带鼠标支持和顶部彩色仪表，可以直接观察这些元素。
+
+```bash
+htop
+```
+
+htop 支持鼠标操作，可以直接点击进程行来选中它，点击顶部仪表或底部功能键栏也能触发相应操作，选中进程后还能按住拖动来滚动列表。滚轮用于上下滚动进程列表。如果不希望启用鼠标，用 -M 启动即可；不同主题和版本对鼠标手势的支持略有差异，实际效果以当前界面为准。
+
+顶部柱形图的含义前面已经逐项解释：每个 CPU 核心一条，柱形填充比例就是使用率，颜色区分用户态、内核态、低优先级等不同时间去向；Mem 条显示物理内存已用量和总量，Swp 条显示交换分区用量。进程列表里的 CPU% 和 MEM% 有时也会以细条的形式画在数值旁边，条越长表示占用越高。要隐藏这些图形给列表腾地方，可以用 --no-meters 启动，或在 F2 设置里移除顶部仪表。
+
+**与 top 的主要区别**
+
+两个命令分别启动即可对比它们的界面和使用方式。
+
+```bash
+top
+htop
+```
+
+htop 界面是彩色的、分栏的，能用鼠标操作，进程列表可横向滚动查看完整命令行，还能用 F4 实时过滤、用树形视图看父子关系，这些都是它比 top 直观的地方。top 默认是纯文本单行摘要加表格，几乎不依赖终端的彩色能力，在极其简陋的终端环境里更稳妥。
+
+操作方式上，htop 把常用功能映射到底部一排 F1 到 F10 功能键，界面上有提示，不容易忘；top 主要靠单键快捷键，功能键提示需要先进帮助页查。两者有一批互通的键位，比如 P、M、T、N 分别按 CPU、内存、时间、PID 排序，k 发信号，q 退出；但 htop 用 F9 发信号、F10 退出，top 用 k 和 q，切换使用时要注意别按错。
+
+功能侧重上，htop 擅长交互式排查：标记多个进程批量操作、搜索过滤、看进程打开的文件、跟踪系统调用、设置 CPU 亲和性都很方便；top 擅长批处理，用 -b 加 -n 把快照写进脚本或日志很顺手，这是 htop 不擅长的场景。两者并不互斥，日常排障用 htop 看细节，写自动化脚本时用 top 取数据，是比较常见的搭配。
+
+**用空格标记后批量终止进程**
+
+先用 F4 过滤出目标进程，再用空格逐个标记，最后用 F9 统一发信号。
+
+```bash
+htop
+```
+
+提示：标记后底部会显示已标记的数量，F9 会作用于所有标记进程；确认标记无误再发信号，避免误杀。
+
+**用 F2 调整顶部仪表**
+
+按 F2 进入设置，在 Meters 一栏增删或调整顶部的 CPU、内存、交换分区仪表，改完选 Save 保存。
+
+```bash
+htop
+```
+
+下次启动时界面布局就会按这次的配置显示。
+
+**用 F3 搜索进程**
+
+按 F3 或 / 打开搜索框，输入关键字后匹配项高亮，反复按 F3 在匹配项间循环。
+
+```bash
+htop
+```
+
+界面效果：命令行中含 python 的进程会被高亮，按 F3 跳到下一个。搜索不会隐藏其他进程，这是它与 F4 过滤的本质区别。
+
+**用 P、M、T 快速排序**
+
+htop 保留了与 top 一致的单键排序快捷键，按完立刻重排，当前排序列会在表头高亮。
+
+```bash
+htop
+```
+
+**用方向键配合鼠标查看长命令行**
+
+当命令行太长被截断时，可以用左右方向键横向滚动，也可以直接用鼠标拖动列表。
+
+```bash
+htop
+```
+
+按 p 能在程序名和完整路径之间切换，适合确认进程到底运行的是哪个目录下的可执行文件。
+
+**用 --no-meters 给列表腾地方**
+
+屏幕行数很少时隐藏顶部仪表，可以让进程表多显示几行。
+
+```bash
+htop --no-meters
+```
+
+**用 --readonly 做只读监视**
+
+--readonly 会禁用所有修改类操作，适合把 htop 留在一个公共终端上供查看。
+
+```bash
+htop --readonly
+```''',
   ),
   LinuxCommand(
-    name: 'timeout',
+    name: 'jobs',
     category: CategoryId.process,
-    function: '限制命令运行的最长时间',
-    basicUsage:
-        'timeout 让命令运行超过指定时长后自动终止，防止某个命令无限挂起。用法 timeout 秒数 command，例如 timeout 10 curl url 让请求最多跑 10 秒。时间支持 s/m/h/d 后缀。-k 指定发送 KILL 前的宽限期，-s 指定发送的信号（默认 SIGTERM）。脚本里调用可能卡死的外部命令时，timeout 是必备的保险。',
-    options: [
-      CommandOption('-k <时间>', 'TERM 后再等多久发 KILL'),
-      CommandOption('-s <信号>', '指定超时后发送的信号'),
-      CommandOption('-v, --verbose', '超时终止时打印提示'),
-    ],
-    examples: [
-      CommandExample('timeout 10 curl example.com', '最多允许请求 10 秒'),
-      CommandExample('timeout 5m ./script.sh', '限制脚本最多跑 5 分钟'),
-      CommandExample('timeout -k 5 30 ./job', '30 秒超时，再等 5 秒强杀'),
-    ],
+    function: '显示当前 shell 中所有作业的状态',
+    basicUsage: '''```bash
+jobs [-lnprs] [作业指定...]
+jobs -x 命令 [参数...]
+```
+
+jobs 用来查看当前 shell 记住的"作业"。所谓作业，就是你在这一条命令行里启动的一个任务——通常是一条命令或一个管道线。当你在命令末尾加上 & 让它到后台运行时，或者在前台用 Ctrl+Z 把一个正在运行的程序暂停下来时，这个任务就成了一个作业，shell 会给它分配一个从 1 开始的作业号，并一直记着它的状态，直到它结束或被移出作业表。jobs 就是把这份"作业清单"打印出来给你看。
+
+不带任何选项直接输入 jobs，会列出所有仍然活跃（还在运行或处于暂停状态）的作业。每一行通常包含方括号括起来的作业号、作业当前的状态，以及启动它的命令行。刚结束时，作业会短暂地以 Done 状态出现一次，随后就从列表里消失。这是日常中最常用的查看方式：当你记不清自己后台丢了多少任务、某个下载或编译还在不在跑时，敲一下 jobs 就一目了然。
+
+如果想知道每个作业对应的进程号，加上 -l，它会在作业号后面多打印一列 PID。这里要分清作业号和 PID 的区别：作业号只是当前这个 shell 内部给任务编的序号，换一个终端、换一个 shell 就重新从 1 开始编号，而且只在当前会话里有效；PID 则是操作系统层面全局唯一的进程标识，在整个系统范围内都能用它来定位进程（例如用 kill 发信号）。两者不能混用，kill %1 和 kill 12345 用的是两套完全不同的编号体系。
+
+输出里你还会注意到某个作业号后面跟着一个 + 号，另一个跟着 - 号。带 + 的是"当前作业"，也就是 shell 认为你最近操作或最近放到后台的那个作业；带 - 的是"上一个作业"。当当前作业结束消失后，原来的上一个作业会自动顶上来成为新的当前作业。这个标记非常实用，因为 bg、fg 这类命令在你不指定参数时，默认操作的就是带 + 号的当前作业。
+
+要引用某个具体作业，有一套以百分号开头的语法。%n 表示第 n 号作业，例如 %2 指 2 号作业；%string 表示命令行以 string 开头的作业，只要前缀能唯一匹配即可；%% 指当前作业，等同于 %+；%- 指上一个作业。正因为有这套语法，你才能把 jobs 查到的作业号喂给 fg、bg、kill、wait 等命令，对指定的任务做精确的暂停、恢复或等待。
+
+jobs 还能按状态或信息类型做筛选。-r 只显示正在运行的作业，-s 只显示被暂停的作业，-n 只显示自上次通知以来状态发生过变化的作业，-p 则只打印 PID、不打印其他信息，方便你把结果直接传给别的命令。此外还有一个 -x 用法：它会把你给出的作业指定先替换成对应进程组长的 PID，然后执行后面跟的命令，这在某些需要把作业号转换成实际 PID 的脚本场景里很有价值。
+
+有几点值得留意。作业控制本身需要 shell 支持并开启，交互式 bash 默认开启；在非交互脚本里作业控制可能关闭，此时作业表的行为会不一样。另外，每个 shell 只维护自己的作业表，你在 A 终端启动的作业，在 B 终端敲 jobs 是看不到的。最后，jobs 看到的是任务"当前"的快照，状态会随着时间变化，需要持续观察时可以配合 sleep 反复查看，或用 -n 只关注发生变化的部分。''',
+    options: '''- `-l`：在常规信息之外，额外列出每个作业的进程号 PID。这是查看"作业号对应哪个真实进程"的常用手段，输出形如 `[1]  12345 Running sleep 300`，中间的 12345 就是 PID。注意 PID 是系统级编号，而作业号只在当前 shell 内有效。
+
+- `-n`：只列出自上一次状态通知以来，状态发生改变的作业。比如某个作业刚从 Running 变成 Stopped，或者刚刚结束，用 -n 就能快速定位这些"有新动态"的任务，而不被一堆一直稳定运行、毫无变化的作业干扰。
+
+- `-p`：只打印作业的进程号 PID，每行一个，不显示作业号、状态和命令行。因为输出干净，特别适合命令替换或管道，例如把 PID 列表交给其他命令批量处理。当同时用 -p 和其他选项时，通常只输出 PID。
+
+- `-r`：把输出限制为正在运行的作业，过滤掉所有暂停和已完成的作业。当你只关心"哪些任务还在真正干活"时很有用。
+
+- `-s`：把输出限制为被暂停的作业。常用来快速找出那些被 Ctrl+Z 挂起、等待你用 bg 恢复或 fg 唤回前台的任务。
+
+- `-x`：特殊用法，形式必须是 `jobs -x 命令 [参数...]`。它会把参数中出现的所有作业指定（如 %1、%2）替换成对应作业进程组长的 PID，然后执行指定的命令。这样命令拿到的就是真实 PID 而不是 %n 这类记号。若作业指定无效则命令不会被执行。
+
+- `作业指定`：jobs 可以只列出你点名的作业，支持 %n（第 n 号）、%string（命令行以 string 开头）、%% 或 %+（当前作业）、%-（上一个作业）等写法。不带任何作业指定时列出全部活跃作业。''',
+    examples: '''**查看所有后台作业**
+
+不带选项直接运行 jobs，列出当前 shell 中所有活跃的作业。
+
+```bash
+sleep 300 &
+sleep 200 &
+sleep 100 &
+jobs
+```
+
+每条命令后台启动时会先打印作业号和 PID，随后 jobs 输出：
+
+```
+[1]   Running                 sleep 300
+[2]   Running                 sleep 200
+[3]+  Running                 sleep 100
+```
+
+说明：方括号里的 [1]、[2]、[3] 是作业号；[3] 后面的 + 表示它是当前作业（最近启动的那个）；Running 是状态；最后一列是对应的命令行。这三条任务都在后台正常运行。
+
+**jobs -l 显示 PID 并逐字段解释**
+
+加 -l 后多出一列 PID，这是理解作业输出最关键的例子。
+
+```bash
+jobs -l
+```
+
+输出：
+
+```
+[1]  12345 Running                 sleep 300
+[2]  12346 Running                 sleep 200
+[3]+ 12347 Running                 sleep 100
+```
+
+逐字段解释这一行 `[3]+ 12347 Running sleep 100`：
+
+- `[3]`：作业号，由当前 shell 分配，仅在本会话内有效，换一个 shell 会重新从 1 编号。
+- `+`：当前作业标记，表示这是最近操作的作业，bg、fg 不带参数时默认操作它。
+- `12347`：进程号 PID，由操作系统分配，全局唯一，可用于 kill、wait 等系统级操作。
+- `Running`：作业状态，表示进程正在运行。
+- `sleep 100`：启动该作业的命令行。
+
+由此可见，作业号（3）和 PID（12347）是两套独立的编号：前者是 shell 的"内部编号"，后者是内核的"进程身份证"，用途不同、不能互换。
+
+**当前作业 + 与上一个作业 - 标记**
+
+当有多个作业时，+ 和 - 分别标出当前作业和上一个作业。
+
+```bash
+sleep 300 &
+sleep 200 &
+jobs
+```
+
+先启动两个后台作业，输出：
+
+```
+[1]-  Running                 sleep 300
+[2]+  Running                 sleep 200
+```
+
+说明：最后启动的 [2] 带 + 是当前作业，[1] 带 - 是上一个作业。此时直接输入 fg（不带参数）会把 [2] 调到前台；等 [2] 结束后，[1] 的 - 会自动变成 +，成为新的当前作业。
+
+**只列出正在运行的作业**
+
+用 -r 过滤掉暂停的任务，只看还在跑的。
+
+```bash
+jobs -r
+```
+
+输出：
+
+```
+[1]   Running                 sleep 300
+[3]+  Running                 sleep 100
+```
+
+说明：假设 2 号作业此前被 Ctrl+Z 暂停了，它就不会出现在 -r 的结果里，只剩下两个 Running 的作业。
+
+**只列出被暂停的作业**
+
+用 -s 找出所有挂起、等待恢复的任务。
+
+```bash
+sleep 500 &
+fg
+```
+
+在 fg 唤回前台后按 Ctrl+Z 暂停，再查看：
+
+```bash
+jobs -s
+```
+
+输出：
+
+```
+[2]+  Stopped                 sleep 500
+```
+
+说明：Stopped 表示该进程已被信号暂停（通常是 SIGTSTP），并未结束，可以用 bg 让它在后台继续，或用 fg 调回前台。
+
+**只打印 PID**
+
+用 -p 得到干净的 PID 列表，便于脚本处理。
+
+```bash
+jobs -p
+```
+
+输出：
+
+```
+12345
+12346
+12347
+```
+
+说明：每行只有一个 PID，没有任何其他字段。可以直接用于命令替换，例如 `kill \$(jobs -p)` 一次性给所有作业的进程发信号。
+
+**查看状态发生变化的作业**
+
+用 -n 只关注最近有动静的作业。
+
+```bash
+jobs -n
+```
+
+输出（假设 3 号作业刚被暂停）：
+
+```
+[3]+  Stopped                 sleep 100
+```
+
+说明：如果自上次通知以来没有任何作业状态改变，-n 可能什么都不输出。它适合在脚本里轮询，及时发现哪些任务刚结束或刚被暂停。
+
+**查看指定的某个作业**
+
+在 jobs 后面接作业指定，只列出那一个作业。
+
+```bash
+jobs %2
+```
+
+输出：
+
+```
+[2]   Running                 sleep 200
+```
+
+说明：%2 精确指向 2 号作业，其他作业都不会显示。
+
+**用命令名前缀引用作业**
+
+%string 形式的作业指定，按启动命令的前缀匹配。
+
+```bash
+jobs %sleep
+```
+
+输出（若多个作业都以 sleep 开头且无法唯一匹配）：
+
+```
+jobs: ambiguous job spec: %sleep
+```
+
+说明：当有多个作业的命令都以 sleep 开头时，%sleep 无法唯一确定目标，会报"作业指定不明确"的错误。前缀必须能唯一匹配某个作业才行；想精确指定还是用 %n 最稳妥。
+
+**用 %% 引用当前作业**
+
+%% 和 %+ 都代表当前作业。
+
+```bash
+jobs %%
+```
+
+输出：
+
+```
+[3]+  Running                 sleep 100
+```
+
+说明：这里 %% 指向带 + 号的当前作业，也就是 [3]。这种写法常作为 fg、bg、kill 的参数，表示"就操作当前这个作业"。
+
+**用 %- 引用上一个作业**
+
+%- 代表上一个作业，也就是带 - 号的那个。
+
+```bash
+jobs %-
+```
+
+输出：
+
+```
+[2]-  Running                 sleep 200
+```
+
+说明：这里 %- 指向带 - 号的上一个作业 [2]。当当前作业结束消失后，上一个作业会补位成为当前作业，%- 的指向也随之改变。
+
+**认识三种作业状态**
+
+通过一次完整的操作观察 Running、Stopped、Done 三种状态的演变。
+
+```bash
+sleep 300 &
+jobs
+fg
+```
+
+先用 Ctrl+Z 暂停被 fg 调回前台的作业，再用 kill 结束它，然后观察：
+
+```bash
+jobs
+```
+
+输出依次为：
+
+```
+[1]+  Stopped                 sleep 300
+[1]+  Done                    sleep 300
+```
+
+说明：Running 表示进程正在运行；Stopped 表示被暂停（如 Ctrl+Z）；Done 表示作业刚刚正常结束。Done 通常只短暂显示一次，下一次 jobs 时该作业就彻底从列表里消失。
+
+**jobs -x 把作业号转换成 PID**
+
+用 -x 把参数里的作业指定替换为 PID 后再执行命令。
+
+```bash
+jobs -x echo %1 %2
+```
+
+输出：
+
+```
+12345 12346
+```
+
+说明：%1 和 %2 被替换成了对应作业组长的 PID（这里是 12345、12346），然后执行 echo 打印出来。这样下游命令拿到的是真实 PID 而非 %n 记号。
+
+**组合选项：只看运行态作业的 PID**
+
+把 -r 和 -p 组合，得到正在运行的作业的 PID 列表。
+
+```bash
+jobs -rp
+```
+
+输出：
+
+```
+12345
+12347
+```
+
+说明：先按 -r 过滤出运行态作业，再按 -p 只输出它们的 PID。注意无论怎么组合，-p 都保证输出是每行一个纯 PID，便于管道处理。''',
+  ),
+  LinuxCommand(
+    name: 'kill',
+    category: CategoryId.process,
+    function: '向指定进程或进程组发送信号以控制其运行',
+    basicUsage: '''```bash
+kill [-s 信号 | -信号 | --signal 信号] PID...
+kill -l [信号]
+kill -L
+```
+
+kill 名字里带"杀"，但它真正做的事情是发送信号，终止进程只是信号带来的一种效果。它把信号投递给列出的进程 ID，进程收到信号后如何反应，取决于信号种类以及进程自己有没有安排应对办法。默认不指定信号时发送的是 SIGTERM（编号 15），这是一条"请正常退出"的请求，进程可以捕获它，在退出前保存数据、关闭文件、释放资源，因此它比直接强杀温和得多。想用 kill 结束一个进程，通常先用 ps、pgrep 或 jobs 找到目标 PID，再把 PID 作为参数交给它，例如 kill 3268。发送信号需要权限，普通用户只能给自己的进程发信号，给别人的进程发信号会被拒绝，root 则不受这个限制。
+
+信号的写法很灵活，可以写编号，也可以写名字，名字带不带 SIG 前缀都行，-9、-SIGKILL、-KILL 三种写法完全等价。更规范的方式是用 -s 或 --signal 后跟信号名或编号，这样即使目标参数里出现负数也不会产生歧义。除了按 PID 操作，kill 还能处理进程组和 shell 作业：在 PID 前面加负号表示整个进程组，例如 kill -TERM -1234 是给进程组 1234 里的所有进程发信号，这里必须先写信号再写负 PID，否则命令无法分辨这个负号到底代表信号还是进程组；在 shell 里用百分号加作业号，例如 kill %1，表示终止当前 shell 启动的第 1 号后台作业，这是作业控制里最常用的形式。
+
+不同信号带来的效果差别很大，理解它们的区别才能用对。SIGHUP（1）传统上表示终端挂断，很多守护进程把它当作"重新读取配置文件"的指令；SIGINT（2）相当于在终端按 Ctrl+C；SIGQUIT（3）相当于 Ctrl+\\，默认还会生成 core 文件；SIGCONT（18）让被停止的进程继续运行；SIGSTOP（19）强制暂停进程；SIGTSTP（20）是终端发出的暂停请求，相当于 Ctrl+Z。其中最需要记住的是 SIGTERM 可以被进程捕获、阻塞或忽略，所以有些程序收到后不会立刻退出，而 SIGKILL（9）由内核强制执行，不能捕获、不能阻塞、也不能忽略，是最后的强制手段，代价是进程来不及清理现场，可能造成数据丢失；SIGSTOP 同样不能捕获、阻塞或忽略，只能靠 SIGCONT 恢复。信号 0 是个特例，它不发送任何信号，只用来检查目标是否存在以及自己是否有权限给它发信号，常用于脚本里的预先判断。
+
+kill 还提供查看信号的方法：kill -l 列出所有信号的编号与名称，kill -l 9 可以把编号翻译成名称或反过来，kill -L 则以表格形式输出更详细的信息。最后要注意，已经变成僵尸状态的进程对信号不再有反应，需要由它的父进程回收，这时用 SIGKILL 也解决不了问题。''',
+    options: '''- `-l [信号]`（`--list [信号]`）：不带参数时列出所有可用信号的编号和名称，一行显示多个；带上参数时把信号名转换成编号，或把编号转换成信号名。例如 kill -l 9 输出 SIGKILL，kill -l KILL 输出 9。
+
+- `-L`（`--table`）：以表格形式列出信号，每行包含编号、信号名、十六进制信号掩码和简短英文描述，比 -l 的信息更完整，便于查看每个信号的含义。
+
+- `-s 信号`（`--signal 信号`）：显式指定要发送的信号，信号可以用名称或编号。当后面的目标需要写成负数（进程组）时，用这种写法最安全，因为信号和目标的位置一目了然，不会产生歧义。
+
+- `-信号`、`-SIG`、`-信号编号`：把信号直接写成紧跟在 kill 后面的短横线形式，例如 -9、-KILL、-SIGKILL 三者等价。这是最简洁的写法，但要注意 -1 到 -64 这类纯数字既可能是信号编号，也可能是进程组，必要时改用 -s 明确区分。
+
+- `-q 值`（`--queue 值`）：使用 sigqueue 而不是普通的 kill 系统调用来发送信号，并额外携带一个整数值。接收方如果为这个信号安装了带 SA_SIGINFO 标志的处理函数，就能通过 siginfo_t 结构的 si_value 字段读取这个值，适用于需要传递附加数据的场合。
+
+- 不写任何信号选项时默认发送 SIGTERM（15），这是最常用也最安全的终止请求，给进程留下清理的机会。''',
+    examples: '''**列出全部信号的编号与名称**
+
+kill -l 不带参数时输出系统支持的全部信号，每行按"编号) 名称"排列。
+
+```bash
+kill -l
+```
+
+输出：
+
+```
+ 1) SIGHUP       2) SIGINT       3) SIGQUIT      4) SIGILL       5) SIGTRAP
+ 6) SIGABRT      7) SIGBUS       8) SIGFPE       9) SIGKILL     10) SIGUSR1
+11) SIGSEGV     12) SIGUSR2     13) SIGPIPE     14) SIGALRM     15) SIGTERM
+16) SIGSTKFLT   17) SIGCHLD     18) SIGCONT     19) SIGSTOP     20) SIGTSTP
+21) SIGTTIN     22) SIGTTOU    23) SIGURG      24) SIGXCPU     25) SIGXFSZ
+26) SIGVTALRM   27) SIGPROF     28) SIGWINCH    29) SIGIO       30) SIGPWR
+31) SIGSYS      34) SIGRTMIN    35) SIGRTMIN+1  36) SIGRTMIN+2  37) SIGRTMIN+3
+38) SIGRTMIN+4  39) SIGRTMIN+5  40) SIGRTMIN+6  41) SIGRTMIN+7  42) SIGRTMIN+8
+43) SIGRTMIN+9  44) SIGRTMIN+10 45) SIGRTMIN+11 46) SIGRTMIN+12 47) SIGRTMIN+13
+48) SIGRTMIN+14 49) SIGRTMIN+15 50) SIGRTMAX-14 51) SIGRTMAX-13 52) SIGRTMAX-12
+53) SIGRTMAX-11 54) SIGRTMAX-10 55) SIGRTMAX-9  56) SIGRTMAX-8  57) SIGRTMAX-7
+58) SIGRTMAX-6  59) SIGRTMAX-5  60) SIGRTMAX-4  61) SIGRTMAX-3  62) SIGRTMAX-2
+63) SIGRTMAX-1  64) SIGRTMAX
+```
+
+第一行末尾是 SIGTRAP，最后一行末尾是 SIGRTMAX，编号从 1 排到 64。编号 32 和 33 被线程库内部占用，所以列表里直接跳过；34 到 64 属于实时信号，用 SIGRTMIN 和 SIGRTMAX 表示范围，具体编号在不同架构上可能略有差异。列表里最需要记住的几个信号是：SIGHUP（1）用于通知终端挂断，常被守护进程用来重载配置；SIGINT（2）对应 Ctrl+C 中断；SIGQUIT（3）对应 Ctrl+\\ 并默认生成 core 文件；SIGKILL（9）强制终止，不可捕获、不可阻塞、不可忽略；SIGTERM（15）常规终止请求，可被捕获以完成清理，是 kill 的默认信号；SIGCONT（18）继续已停止的进程；SIGSTOP（19）强制停止，同样不可捕获、不可阻塞、不可忽略，只能用 SIGCONT 唤醒；SIGTSTP（20）终端暂停请求，对应 Ctrl+Z，可以被捕获或忽略。
+
+**以表格形式查看信号**
+
+kill -L 输出的表格比 -l 更详细，包含十六进制掩码和描述。
+
+```bash
+kill -L
+```
+
+输出（节选）：
+
+```
+ 1 SIGHUP        0x00000001  Hangup
+ 2 SIGINT        0x00000002  Interrupt
+ 3 SIGQUIT       0x00000003  Quit
+ 9 SIGKILL       0x00000009  Killed
+15 SIGTERM       0x0000000f  Terminated
+18 SIGCONT       0x00000012  Continued
+19 SIGSTOP       0x00000013  Stopped (signal)
+20 SIGTSTP       0x00000014  Stopped
+```
+
+每行的四个字段依次是十进制编号、信号名、十六进制信号掩码和简短描述。例如 19 SIGSTOP 0x00000013 Stopped (signal) 表示编号 19 的 SIGSTOP 默认动作是停止进程，且无法被进程自己拦截；15 SIGTERM 的描述是 Terminated，它是默认的终止请求。
+
+**在名称和编号之间转换信号**
+
+给 kill -l 一个参数，就能把名字换成编号，或把编号换成名字。
+
+```bash
+kill -l 9
+kill -l SIGTERM
+```
+
+输出：
+
+```
+SIGKILL
+15
+```
+
+第一条把编号 9 翻译成 SIGKILL，第二条把 SIGTERM 翻译成编号 15，两个方向都支持，写参数时带不带 SIG 前缀都可以。
+
+**发送默认信号让进程正常退出**
+
+只写 PID 时，kill 发送 SIGTERM，给进程留下清理资源的机会。
+
+```bash
+ps -ef | grep vim
+kill 3268
+```
+
+输出：
+
+```
+root      3268  2884  0 16:21 pts/1    00:00:00 vim install.log
+```
+
+先用 ps 找到 vim 的 PID 是 3268，再执行 kill 3268 发出终止请求。这条命令通常没有输出，进程是否退出取决于程序自身：多数程序收到 SIGTERM 后会正常结束，但如果它捕获并忽略了这个信号，就不会退出，这时才需要考虑更强的信号。
+
+**用信号名强制终止进程**
+
+指定 SIGKILL 可以强行结束那些不响应 SIGTERM 的进程。
+
+```bash
+kill -s KILL 3268
+kill -SIGKILL 3268
+```
+
+输出：无。
+
+这两条命令效果相同，SIGKILL 不能捕获、不能阻塞、也不能忽略，内核会直接回收进程。由于进程没有机会保存数据，它应当作为最后手段，而不是第一选择。
+
+**用信号编号指定信号**
+
+数字编号是最紧凑的信号写法。
+
+```bash
+kill -9 3268
+```
+
+输出：无。
+
+-9 等价于 -KILL 和 -SIGKILL。要注意纯数字写法在遇到进程组时可能产生歧义，例如 kill 123 -9 既可以理解为给进程 123 发信号 9，也可以理解为给进程 123 和进程组 9 发默认信号，所以涉及负参数时更推荐用 -s 明确写出信号。
+
+**一次给多个进程发送信号**
+
+kill 接受多个 PID，信号会逐个投递给它们。
+
+```bash
+kill 1201 1202 1203
+```
+
+输出：无。
+
+三个进程都会收到默认的 SIGTERM。批量操作前最好先用 ps -p 或 pgrep 核对这些 PID，避免把号填错误伤其他进程。
+
+**向整个进程组发送信号**
+
+在 PID 前加负号表示进程组，适合一次停掉由同一个父进程派生的一整组进程。
+
+```bash
+ps -o pid,pgid,cmd -p 1200,1201,1202
+kill -TERM -1200
+```
+
+输出：
+
+```
+  PID  PGID CMD
+ 1200  1200 nginx: master process /usr/sbin/nginx
+ 1201  1200 nginx: worker process
+ 1202  1200 nginx: worker process
+```
+
+输出里 PGID 一列显示三个进程同属进程组 1200，kill -TERM -1200 会把 SIGTERM 发给这个组里的所有进程。这里必须先写信号再写负数，否则负号会被误解为信号编号；进程组号可以用 ps 的 PGID 列查询。
+
+**按作业号终止当前 shell 的后台任务**
+
+在交互式 shell 里，用百分号加作业号比记 PID 更方便。
+
+```bash
+jobs -l
+kill %1
+```
+
+输出：
+
+```
+[1]+  3268 Stopped                 vim install.log
+```
+
+jobs -l 的输出中，[1]+ 表示 1 号作业且它是当前作业，3268 是作业主进程的 PID，Stopped 是状态，最后是命令行。kill %1 给这个作业发默认信号，从而终止它；作业号只在当前 shell 会话内有效，换一个终端就要重新查询。
+
+**向所有有权限的进程发送信号**
+
+PID 写成 -1 是一个特殊值，表示除 kill 自身和 init 进程之外的所有进程。
+
+```bash
+kill -HUP -1
+```
+
+输出：无。
+
+这条命令会让当前用户有权限操作的所有进程都收到 SIGHUP，常被用来批量通知守护进程重载配置，但影响范围极大，必须确认意图后再执行，root 用户尤其要谨慎。
+
+**用信号 0 检查进程是否存在**
+
+信号 0 不真正发送信号，只做存在性和权限检查。
+
+```bash
+kill -0 1234
+echo \$?
+```
+
+输出：
+
+```
+0
+```
+
+echo \$? 显示上一条 kill 的退出码：0 表示进程存在且自己有权限给它发信号；非 0 表示进程不存在，或者存在但无权操作。这个技巧常用于脚本在发信号前先做判断，避免误报错误。
+
+**通知守护进程重新读取配置**
+
+很多守护进程把 SIGHUP 当作重载配置的信号，不必重启服务。
+
+```bash
+kill -HUP 1200
+```
+
+输出：无。
+
+PID 1200 是 nginx 的主进程，收到 SIGHUP 后会重新读取配置文件并平滑生效，正在处理的连接一般不中断。具体是否支持这种用法取决于程序自身，使用前应查阅对应服务的文档。
+
+**向进程发送中断信号**
+
+SIGINT 的效果等同于在终端上按 Ctrl+C。
+
+```bash
+kill -INT 3268
+```
+
+输出：无。
+
+进程收到 SIGINT 后通常会终止，但程序可以捕获它并决定如何处理，因此它比 SIGKILL 温和。对于前台进程，直接按 Ctrl+C 往往更方便；kill -INT 的优势是可以精确指定目标。
+
+**暂停并恢复进程**
+
+SIGSTOP 强制暂停进程，SIGCONT 让它继续运行，两者常配合使用。
+
+```bash
+kill -STOP 3268
+ps -o pid,stat,cmd -p 3268
+kill -CONT 3268
+```
+
+输出：
+
+```
+  PID STAT CMD
+ 3268 T    vim install.log
+```
+
+ps 的 STAT 列出现 T，表示进程已被停止。执行 kill -CONT 后进程恢复运行，STAT 会变回 S 或 R。SIGSTOP 不能捕获、不能阻塞、也不能忽略，而 SIGTSTP 是可以被程序处理的终端暂停信号，两者不要混用。
+
+**发送终端暂停信号**
+
+SIGTSTP 对应在终端按 Ctrl+Z，用于把任务挂起放入后台。
+
+```bash
+kill -TSTP 3268
+jobs -l
+```
+
+输出：
+
+```
+[1]+  3268 Stopped                 vim install.log
+```
+
+进程进入停止状态后，可以用 fg 把它放回前台，或用 bg 让它在后台继续运行。与 SIGSTOP 不同，SIGTSTP 可以被进程捕获或忽略，某些程序会借此实现自己的挂起逻辑。
+
+**与 pgrep 配合批量处理**
+
+先用 pgrep 拿到 PID 列表，再交给 kill，适合按名字或命令行筛选目标。
+
+```bash
+pgrep -f \u0027python3 worker.py\u0027
+kill \$(pgrep -f \u0027python3 worker.py\u0027)
+```
+
+输出：
+
+```
+2345
+2346
+```
+
+pgrep 输出两个匹配进程的 PID，命令替换把它们展开成 kill 的两个参数。执行前建议先单独运行 pgrep 确认匹配结果，因为一旦筛选条件过宽，kill 会把信号发给所有匹配进程。''',
+  ),
+  LinuxCommand(
+    name: 'killall',
+    category: CategoryId.process,
+    function: '按进程名向所有匹配的进程发送信号',
+    basicUsage: '''```bash
+killall [-eIgiqrvw] [-s 信号 | -信号] [-o 时间] [-y 时间] [-u 用户] 进程名...
+killall -l
+```
+
+killall 按照进程名一次选中所有匹配的进程，再把信号发给它们，省去了先用 ps 查 PID、再逐个处理的麻烦。它默认发送 SIGTERM（15），给进程机会完成清理后正常退出；需要更强硬的手段时可以指定 SIGKILL（9）。信号的写法和 kill 类似，可以直接写 -HUP、-9 这样的紧凑形式，也可以用 -s 后跟信号名或编号。如果给出的名字里包含斜杠，且没有启用正则匹配，killall 会按可执行文件本身来挑选进程，而不是只看进程名。
+
+匹配过程有几个细节值得留意。进程名默认区分大小写，超过 15 个字符的长名字可能读不全，这时 killall 会按前 15 个字符匹配，加上 -e 就会跳过这种不够精确的候选。-r 让名字按扩展正则表达式解释，功能强大但风险也高，一个写得太宽的表达式可能命中大量无关进程。-I 忽略大小写，-u 限定进程所属用户，-o 和 -y 分别按启动时间筛选更早或更晚的进程，这些选项都可以组合起来把目标范围收窄。killall 成功发信号给进程后会返回 0，一个都没匹配到则返回非 0；它不会杀掉自己，但可能杀掉别的 killall 进程。
+
+误杀是这条命令最大的风险，因为它按名字批量操作，一个不精确的名字可能同时结束系统服务和自己写的脚本。执行之前先用 pgrep 或 ps 看清究竟会匹配哪些进程，再用 -i 逐个确认、用 -v 查看发送结果，是更稳妥的做法。-q 可以 屏蔽掉"没有匹配进程"的提示，但不要让这个安静模式掩盖筛选失误。信号发出后进程未必立刻消失：它可能忽略信号，也可能停留在僵尸状态，加 -w 能让 killall 每秒检查一次并等待所有目标真正退出，不过如果信号被忽略，这个等待可能一直持续下去。最后，不同系统的 killall 行为差别很大，在 Linux 之外特别是一些 System V 系统上，同名命令的含义可能完全不同，跨系统操作前务必先确认环境。''',
+    options: '''- `-e`（`--exact`）：对很长的进程名要求精确匹配。当名字超过 15 个字符时，完整名称可能因被换出而读不到，killall 默认会按前 15 个字符匹配并杀掉所有候选；加上 -e 后这类不确定的条目会被跳过，配合 -v 还能看到每条被跳过的信息。
+
+- `-I`（`--ignore-case`）：进程名匹配时忽略大小写，例如 killall -I firefox 可以同时命中 Firefox 和 firefox。
+
+- `-i`（`--interactive`）：交互式确认，每杀一个进程前都先询问，输入 y 才继续，默认回答是否定的。生产环境里操作关键服务时，这是防止误杀的有效手段。
+
+- `-l`（`--list`）：列出所有已知的信号名，不带进程名参数单独使用，输出是一行空格分隔的名称，不带 SIG 前缀。
+
+- `-q`（`--quiet`）：静默模式，没有进程被杀掉时不输出抱怨信息。适合在脚本里避免无关提示，但退出码仍会如实反映是否匹配成功。
+
+- `-r`（`--regexp`）：把进程名参数当作 POSIX 扩展正则表达式来解释。可以一次匹配一组名字，但表达式过宽会误伤大量进程，使用前务必先用 pgrep 的正则模式预览匹配结果。
+
+- `-s 信号`（`--signal 信号`）：发送指定信号而不是默认的 SIGTERM，信号可用名称或编号。也可以直接写 -HUP、-9 这样的紧凑形式。
+
+- `-u 用户`（`--user 用户`）：只杀指定用户拥有的进程，进程名参数可选。省略进程名时，会杀掉该用户的所有进程，这个用法影响面很大，需要特别小心。
+
+- `-v`（`--verbose`）：信号成功发出后报告细节，包括进程名、PID 和信号编号，方便确认命令到底动了哪些进程。
+
+- `-w`（`--wait`）：等待所有被发信号的进程真正退出。killall 每秒检查一次，直到没有目标残留才返回；如果信号被忽略、没有效果，或进程一直处于僵尸状态，它可能永远等下去。
+
+- `-c`：Linux 上常见的 psmisc 版本并没有这个短选项，安全上下文过滤要用 -Z，写成 -c 会被当作无效选项或误解析成信号；在 FreeBSD、macOS 等系统的 killall 里，-c 后接进程名，用来追加一层进程名过滤。编写跨系统脚本时不要依赖 -c。
+
+- `-o 时间`（`--older-than 时间`）：只匹配比指定时间更早启动的进程，也就是运行时间超过该值的进程。时间写成浮点数加单位，单位有 s（秒）、m（分）、h（时）、d（天）、w（周）、M（月）、y（年）。
+
+- `-y 时间`（`--younger-than 时间`）：只匹配比指定时间更晚启动的进程，也就是运行时间不足该值的进程，时间格式与 -o 相同。
+
+- `-Z 模式`（`--context 模式`）：只杀安全上下文与给定扩展正则表达式匹配的进程，用于启用 SELinux 的系统，且必须写在其他参数之前，进程名参数可选。系统没有启用 SELinux 时该选项会被忽略并给出警告。
+
+- `-g`（`--process-group`）：杀掉匹配进程所属的整个进程组，同一个进程组只发一次信号，即使组内有多个进程被匹配到。
+
+- `-n PID`（`--ns PID`）：只匹配与给定 PID 所在 PID 命名空间相同的进程，默认匹配所有命名空间。
+
+- `-V`（`--version`）：显示版本信息并退出。''',
+    examples: '''**按名字终止所有同名进程**
+
+最典型的用法，一次结束某个服务的所有进程。
+
+```bash
+killall nginx
+```
+
+输出：无。
+
+所有名为 nginx 的进程都会收到 SIGTERM，包括主进程和工作进程；如果只想精确命中一个名字，或担心误伤其他程序，应先加上 -i 或 -e 确认。
+
+**列出所有已知信号名**
+
+单独使用 -l 可以查看可发送给进程的信号名称。
+
+```bash
+killall -l
+```
+
+输出：
+
+```
+HUP INT QUIT ILL TRAP ABRT IOT BUS FPE KILL USR1 SEGV USR2 PIPE ALRM TERM STKFLT CHLD CONT STOP TSTP TTIN TTOU URG XCPU XFSZ VTALRM PROF WINCH IO PWR SYS UNUSED
+```
+
+输出是一行空格分隔的信号名，都不带 SIG 前缀，可以直接用在 -s 后面或写成 -HUP 这样的紧凑形式。这里列出的是常规信号，实时信号没有出现在这份清单里。
+
+**用信号名通知服务重载配置**
+
+指定 SIGHUP 可以让支持它的守护进程重新读取配置。
+
+```bash
+killall -HUP nginx
+```
+
+输出：无。
+
+收到 SIGHUP 后，nginx 会重新加载配置文件而不中断现有连接；是否支持这种平滑重载取决于程序本身，不能一概而论。
+
+**用编号强制终止进程**
+
+对于不响应常规终止请求的进程，可以用 SIGKILL。
+
+```bash
+killall -9 nginx
+```
+
+输出：无。
+
+-9 等价于 -KILL 和 -s KILL。SIGKILL 不能被捕获或忽略，进程会被直接终止，来不及保存数据，因此只应在温和方式无效时使用。
+
+**用 -s 明确指定信号**
+
+-s 是指定信号的标准写法，信号名带不带 SIG 前缀均可。
+
+```bash
+killall -s STOP nginx
+```
+
+输出：无。
+
+所有 nginx 进程被暂停，可以用 killall -CONT nginx 恢复。-s 后面写 19 或 STOP 效果相同，明确写出信号可以避免紧凑写法带来的误解。
+
+**精确匹配长进程名**
+
+名字超过 15 个字符时，用 -e 跳过无法完整读取的条目。
+
+```bash
+killall -e very-long-process-name
+```
+
+输出：无。
+
+如果某个进程的名字读不全，killall 默认会按前 15 个字符匹配并可能误杀其他进程；加上 -e 后这类候选会被跳过，配合 -v 还能看到被跳过的提示。
+
+**忽略大小写匹配进程名**
+
+-I 适合名字大小写不固定的程序。
+
+```bash
+killall -I firefox
+```
+
+输出：无。
+
+无论进程名写作 Firefox 还是 firefox 都会被匹配。这在图形程序或跨平台脚本里很实用，但也让匹配范围变大，执行前最好先用 pgrep -i 看一眼候选列表。
+
+**逐个询问确认后再终止**
+
+-i 让每条待处理的进程都经过人工确认。
+
+```bash
+killall -i nginx
+```
+
+输出：
+
+```
+Kill nginx(1201) ? (y/N) y
+```
+
+提示符里的 nginx(1201) 是进程名和 PID，y/N 表示输入 y 才执行，直接按回车使用默认的 N，也就是不杀。发送的信号不是 SIGTERM 时，提示词会变成 Signal nginx(1201) ? (y/N)。这种方式最适合在关键服务上手动操作。
+
+**只终止指定用户的进程**
+
+-u 把范围限定到某个用户，避免波及系统里同名的其他实例。
+
+```bash
+killall -u mila thunderbird
+```
+
+输出：无。
+
+只有 mila 用户拥有的 thunderbird 进程会被终止，其他用户的同名进程不受影响。如果省略进程名，killall -u mila 会处理该用户的全部进程，影响面非常大。
+
+**用正则表达式批量匹配名字**
+
+-r 让进程名参数按 POSIX 扩展正则表达式解释。
+
+```bash
+killall -r \u0027^test\u0027
+```
+
+输出：无。
+
+所有进程名以 test 开头的进程都会收到信号。正则的匹配范围往往比字面名字宽得多，例如一个点号就能匹配任意字符，务必先用 pgrep -r \u0027^test\u0027 类似的预览方式核对，再执行 killall。
+
+**显示信号发送的详细情况**
+
+-v 会报告每一个被成功处理的进程。
+
+```bash
+killall -v nginx
+```
+
+输出：
+
+```
+Killed nginx(1201) with signal 15
+Killed nginx(1202) with signal 15
+```
+
+每行四个字段：动作 Killed、进程名 nginx、括号里的 PID，以及发出的信号编号。这条信息输出到标准错误，方便确认命令究竟动了哪些进程，排查误杀时很有价值。
+
+**静默处理可能不存在的进程**
+
+-q 让"没有匹配进程"不再输出提示。
+
+```bash
+killall -q php-test
+echo \$?
+```
+
+输出：
+
+```
+1
+```
+
+即使没有任何进程被匹配到，屏幕上也不会出现抱怨信息；退出码 1 说明没有成功杀掉进程，0 表示至少杀掉了一个。脚本里应检查退出码，而不是只看有没有输出。
+
+**等待进程真正退出**
+
+-w 让命令阻塞到所有目标都消失为止。
+
+```bash
+killall -w nginx
+```
+
+输出：无。
+
+命令在目标进程全部退出后才返回，适合脚本里需要确保服务已经停干净再继续下一步的场景。要注意如果进程忽略了这个信号，或者一直停留在僵尸状态，killall 会一直等下去，生产环境里最好配合超时机制使用。
+
+**终止运行时间超过指定时长的进程**
+
+-o 按启动时间筛选，适合清理长期滞留的僵尸任务。
+
+```bash
+killall -o 1d worker
+```
+
+输出：无。
+
+只有启动时间早于一天前的 worker 进程会被选中。时间由浮点数和单位组成，s、m、h、d、w、M、y 分别代表秒、分、时、天、周、月、年，例如 1.5h 表示一个半小时。
+
+**只终止最近启动的进程**
+
+-y 与 -o 相反，选中运行时间不足指定时长的进程。
+
+```bash
+killall -y 30m worker
+```
+
+输出：无。
+
+这里匹配的是启动不到 30 分钟的 worker 进程，适合处理刚启动就失控的程序。时间单位与 -o 完全一致，可以写成小数。
+
+**按进程组终止整组进程**
+
+-g 让信号作用于匹配进程所属的整个进程组。
+
+```bash
+killall -gv nginx
+```
+
+输出：
+
+```
+Killed pgid 1200 with signal 15
+```
+
+输出里 pgid 表示后面跟的是进程组号而不是 PID，1200 是进程组编号，15 是发出的 SIGTERM。同一个进程组只发送一次信号，即使组内有多个进程符合匹配条件。''',
+  ),
+  LinuxCommand(
+    name: 'nice',
+    category: CategoryId.process,
+    function: '以指定的谦让度启动命令并影响其调度优先级',
+    basicUsage: '''```bash
+nice [选项] [命令 [参数...]]
+```
+
+nice 用来以调整后的 niceness（中文常称“谦让度”或“优先级值”）运行一条命令。这个数值影响内核调度器对进程的照顾程度：数值越小，进程越“不谦让”，越容易抢到 CPU 时间；数值越大，进程越“客气”，越愿意把 CPU 让给别人。合法范围是 -20 到 19，-20 最有利，19 最不利；不指定调整值时，默认在当前基础上加 10。如果只输入 nice 而不带任何命令，它会打印出当前 shell 的 niceness，通常是 0。
+
+典型场景是让耗时又不紧急的后台任务变得礼貌一些。比如压缩大文件、跑批量计算、做全盘备份时，用 nice -n 10 把它们的谦让度调高，这样当你在终端里敲命令、浏览网页时，交互程序会优先得到响应，而不会觉得机器被明显拖慢。反过来，如果确实想让某个重要任务跑得更快，就要给它一个负的谦让度，但这属于提高优先级，普通用户做不到。
+
+这里有一条硬性规则：普通用户只能把自己的任务往更谦让的方向调，也就是只能增加 nice 值；想减小 nice 值（提高优先级）必须持有 root 权限。普通用户如果硬写 nice -n -5，在 Linux 上会看到 Permission denied 的提示，命令仍按 0 调整继续执行；而 root 或借助 sudo 则能顺利设成负数。
+
+数字的含义是“调整量”，会在待启动命令原有的 niceness 基础上累加，而不是直接把命令设成这个值。所以 nice nice 会先让第二个 nice 以 10 的谦让度运行，它再打印自己看到的值，结果就是 10；连续嵌套时调整量会叠加。填进去的数字如果越过边界，会被截到最近的端点，例如写一个巨大的正数，最终得到的是 19。
+
+习惯上还可以把 -n 省掉，直接写成 nice -10 命令，效果等同于 nice -n 10 命令；要写负数则写成 nice --5 命令。为了不让前导减号和选项解析混在一起，新脚本更稳妥的写法是始终带上 -n 或用 --adjustment=。
+
+验证效果时常用 ps 或 top 观察 NI 和 PR 两列。NI 就是 niceness，取值 -20 到 19；PR 是调度器实际使用的优先级别，在普通分时进程里两者满足 PR = 20 + NI，例如 NI 为 0 时 PR 是 20，NI 为 10 时 PR 是 30，NI 为 -5 时 PR 是 15。PR 数值越小代表越优先，因此 NI 越小、PR 越小、优先级越高。实时进程的 PR 在 top 里会显示成 rt，不走这套换算。''',
+    options: '''- `-n 调整值` / `--adjustment=调整值`：把命令的 niceness 增加指定的整数，而不是使用默认的 10。这是最常用也最推荐的写法，例如 nice -n 15 tar ... 让打包任务更谦让。若调整值为负且当前用户没有相应权限，nice 会给出警告并按 0 调整执行，不会真的提高优先级；长选项必须用等号连接数值，写成 --adjustment=15，不能写成 --adjustment 15。
+
+- `-调整值`：兼容旧写法的简写形式，把数字直接跟在减号后面，例如 nice -10 command 等价于 nice -n 10 command。注意减号后跟的数字仍被当作“增加多少”，所以 nice -10 是 +10 而不是 -10；要表达负数时写成两个减号，如 nice --5 command 得到 -5（同样需要特权）。这种写法容易和选项解析混淆，编写新脚本时建议改用 -n。
+
+- `--help`：显示命令的帮助信息并退出。帮助里会列出取值范围 -20 到 19、默认调整量 10 以及各选项写法，忘记参数格式时可以直接查它，不必去翻手册。
+
+- `--version`：输出版本信息并退出。返回的第一行包含程序名与版本号，末尾通常还有许可证和作者说明；不同发行版自带的版本可能不同，排查行为差异时先确认版本很有帮助。''',
+    examples: '''**查看当前的谦让度**
+
+不带任何命令时，nice 打印当前 shell 的 niceness，默认是 0。
+
+```bash
+nice
+```
+
+输出：
+
+```
+0
+```
+
+注意这是“查看”而不是“修改”；在脚本里直接调用 nice 可以用来确认当前环境的基础值。
+
+**用默认调整值启动命令**
+
+默认会把命令的 niceness 增加 10，这里用 nice 自身来观察结果。
+
+```bash
+nice nice
+```
+
+输出：
+
+```
+10
+```
+
+第一个 nice 把第二个 nice 以 10 的谦让度启动，第二个 nice 因为没有带命令，就打印出自己看到的 niceness，于是得到 10。
+
+**用 -n 指定调整量**
+
+```bash
+nice -n 5 nice
+```
+
+输出：
+
+```
+5
+```
+
+注意 -n 后面跟的是“增加多少”，不是“设成多少”。
+
+**用长选项 --adjustment 指定调整量**
+
+长选项的效果和 -n 完全一样，只是必须用等号连接数值。
+
+```bash
+nice --adjustment=8 nice
+```
+
+输出：
+
+```
+8
+```
+
+**用 - 简写指定调整量**
+
+旧写法允许把数字直接跟在减号后面，这里的 10 表示增加 10。
+
+```bash
+nice -10 nice
+```
+
+输出：
+
+```
+10
+```
+
+注意这种写法遇到负数要写成两个减号，例如 nice --5 nice 得到 -5（在 Linux 上需要特权）。为了减少歧义，建议新脚本统一使用 -n。
+
+**普通用户尝试提高优先级被拒绝**
+
+在 Linux 上普通用户不能减小 niceness，也就是不能提高优先级。
+
+```bash
+nice -n -5 nice
+```
+
+输出：
+
+```
+nice: cannot set niceness: Permission denied
+0
+```
+
+第一行是权限报错；第二行的 0 是内层 nice 打印出的实际 niceness，说明内核按“不调整”执行了命令，而不是按 -5。Linux 下要真正提高优先级得借助 sudo。
+
+**用 sudo 获得负的谦让度**
+
+提权之后就可以设置负值，让任务更容易抢到 CPU。
+
+```bash
+sudo nice -n -10 nice
+```
+
+输出：
+
+```
+-10
+```
+
+只有 root（或通过 sudo 提权）才能把任务设成负 niceness；这会让它明显更优先，不要对不熟悉的任务随意使用。
+
+**超出范围的值会被截断**
+
+填入边界之外的数字时，系统会把它当成最近的合法端点。
+
+```bash
+nice -n 100 nice
+```
+
+输出：
+
+```
+19
+```
+
+19 是允许的最大谦让度，任何更大的值都被当成 19；同理，小于 -20 的值会被当成 -20。
+
+**嵌套调用时调整量会累加**
+
+连续用多个 nice 时，每一层都会在前一层的 niceness 上继续增加。
+
+```bash
+nice nice -n 3 nice
+```
+
+输出：
+
+```
+13
+```
+
+最外层 nice 把第二层设成 10，第二层又把第三层再加 3，最内层打印出的就是 13。这说明调整量是相对当前值叠加的。
+
+**以较高谦让度启动任务并用 ps 验证**
+
+把任务以 15 的谦让度放到后台，再用 ps 查看它的 NI 列确认生效。
+
+```bash
+nice -n 15 yes > /dev/null &
+pid=\$!
+ps -o pid,ni,comm -p \$pid
+```
+
+输出（进程号因环境而异）：
+
+```
+  PID  NI COMMAND
+ 20431  15 yes
+```
+
+逐字段解释：PID 是进程编号，每次运行都不同；NI 是谦让度，这里正是设定的 15；COMMAND 是进程对应的命令名 yes。注意 yes 会不停输出，这里把输出重定向到 /dev/null 丢弃；验证完记得用 kill \$pid 结束它。
+
+**让压缩任务在后台低调运行**
+
+用最大的谦让度跑压缩，只有系统空闲时它才明显推进。
+
+```bash
+nice -n 19 gzip -k bigfile.log &
+```
+
+输出（进程号因环境而异）：
+
+```
+[1] 20450
+```
+
+`[1]` 是后台作业编号，20450 是进程号。输出被 `&` 放到后台，终端不会等待它结束；可以用 jobs 查看，用 fg 调回前台。
+
+**配合 nohup 让低优先级任务脱离终端**
+
+把忽略挂断信号、调整谦让度和放入后台三种手段叠加使用。
+
+```bash
+nohup nice -n 10 ./backup.sh > backup.log 2>&1 &
+```
+
+输出（进程号因环境而异）：
+
+```
+[1] 20468
+```
+
+nohup 负责忽略挂断信号并把输出存进 backup.log，nice 负责让脚本以 10 的谦让度运行，`&` 把它丢到后台；三者可以组合在一起使用。
+
+**查看帮助信息**
+
+```bash
+nice --help
+```
+
+输出（节选，因版本而异）：
+
+```
+Usage: nice [OPTION] [COMMAND [ARG]...]
+Run COMMAND with an adjusted niceness, which affects process scheduling.
+With no COMMAND, print the current niceness.  Niceness values range from
+-20 (most favorable to the process) to 19 (least favorable to the process).
+
+  -n, --adjustment=N   add integer N to the niceness (default 10)
+      --help     display this help and exit
+      --version  output version information and exit
+```
+
+帮助里再次确认了默认调整值是 10，以及取值范围是 -20 到 19。
+
+**查看版本信息**
+
+```bash
+nice --version
+```
+
+输出（因版本而异）：
+
+```
+nice (GNU coreutils) 8.32
+Copyright (C) 2020 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by David MacKenzie.
+```
+
+第一行给出程序名与版本号，末尾是作者信息；排查不同机器的行为差异时，先确认版本很有帮助。''',
+  ),
+  LinuxCommand(
+    name: '重新登录后检查',
+    category: CategoryId.process,
+    function: '忽略挂断信号运行命令并把输出保存到文件',
+    basicUsage: '''```bash
+nohup 命令 [参数...]
+nohup 选项
+```
+
+nohup 的核心作用是让一条命令忽略挂断信号（SIGHUP），从而在你退出终端、关闭 SSH 连接之后依然继续运行。正常来说，终端关闭时内核会向相关进程发出 SIGHUP，进程收到后就被终止；被 nohup 包装过的进程会把这个信号忽略掉，所以会话断开不会打断它。它常用于在远程机器上启动耗时脚本、编译任务或者需要长时间运行的服务。
+
+除了忽略信号，nohup 还会自动处理输入输出。如果标准输入来自终端，它会把输入改成不可读的来源，让进程读不到键盘输入，避免它在后台等待用户敲键而卡住。如果标准输出是终端，nohup 会把输出追加到当前目录的 nohup.out 文件；当前目录不可写时，就改写到 \$HOME/nohup.out。如果标准错误也是终端，它会被重定向到标准输出的同一去处，因此错误信息同样落进 nohup.out，不会在终端上乱跑。注意这些重定向只在对应的流确实连着终端时才会发生；如果你已经用 > 把输出重定向到别的文件，nohup 就不会再改动它。
+
+最常见的用法是在命令末尾加 &，把它丢到后台，这样终端立刻返回提示符，你可以继续做别的事甚至直接退出登录。典型形式是 nohup command > output.log 2>&1 &，其中 > 指定自己的日志文件，2>&1 把标准错误合并进去，& 负责后台运行。启动后终端会打印一个作业编号和进程号，可以用 jobs 查看后台作业，用 ps 或 pgrep 确认进程仍在，日志则随时用 tail -f 跟踪。
+
+nohup 只忽略 SIGHUP 这一种信号，SIGTERM、SIGKILL 等其他信号照样能终止进程，所以 kill 仍然对它有效。另外，nohup 并不会把进程从当前 shell 的作业表里移除，也不会切断它与控制终端的联系；它只是让进程忽略一种信号，并顺手把输入输出安排好。这些差别决定了它和纯粹调整作业表、或者创建新会话的手段并不等价，具体选择要结合场景判断。''',
+    options: '''- `--help`：显示帮助信息并退出。帮助中会说明忽略挂断信号、输入输出重定向规则，以及推荐的文件保存写法，忘记默认日志文件时可以直接查它。
+
+- `--version`：输出版本信息并退出。返回的第一行包含程序名与版本号，后面是许可证和作者说明；不同发行版自带的版本可能不同，排查行为差异时先确认版本很有帮助。
+
+nohup 只有上面这两个选项，而且都没有短选项形式；其余行为通过命令参数和 shell 的重定向语法控制，例如用 > 指定日志文件、用 & 放入后台。''',
+    examples: '''**让命令忽略挂断信号**
+
+直接用 nohup 启动脚本，脚本的输出会被写进 nohup.out 而不是显示在终端上。
+
+```bash
+nohup ./long_task.sh
+```
+
+终端提示（因环境而异）：
+
+```
+nohup: ignoring input and appending output to \u0027nohup.out\u0027
+```
+
+这行提示说明标准输入已被忽略、输出正在追加到 nohup.out。此时命令仍在前台运行，终端会一直等待；按 Ctrl+C 仍可终止它。
+
+**配合 & 放到后台运行**
+
+加上 & 后终端立即返回，可以同时做别的事情。
+
+```bash
+nohup ./long_task.sh &
+```
+
+输出（作业编号与进程号因环境而异）：
+
+```
+[1] 20480
+nohup: ignoring input and appending output to \u0027nohup.out\u0027
+```
+
+`[1]` 是 shell 分配的作业编号，20480 是进程号；后面的提示来自 nohup，说明输出去了 nohup.out。两行出现的先后顺序可能因终端而异。
+
+**用 jobs 查看后台作业**
+
+jobs 能列出当前 shell 里还没有结束的后台作业。
+
+```bash
+jobs
+```
+
+输出：
+
+```
+[1]+  Running                 nohup ./long_task.sh &
+```
+
+逐字段解释：`[1]` 是作业编号，末尾的 `+` 表示这是最近放到后台的作业；Running 是作业当前状态，不再是 Running 时可能显示 Stopped 或 Done；最后一列是启动时的完整命令行。注意 jobs 只认识当前 shell 启动的作业，换一个终端窗口就看不到它了。
+
+**用 ps 确认进程仍在运行**
+
+要跨终端、跨会话确认进程，用系统级工具更可靠；先用 pgrep 找到进程号，再用 ps 查看它的状态。
+
+```bash
+pgrep -af long_task
+ps -p 20480 -o pid,stat,etime,cmd
+```
+
+输出（进程号与运行时长因环境而异）：
+
+```
+20480 /bin/bash ./long_task.sh
+  PID STAT  ELAPSED CMD
+20480 S       02:15 /bin/bash ./long_task.sh
+```
+
+第一行来自 pgrep：前面的数字是进程号，后面是完整命令行，`-a` 表示同时显示命令行。第二组来自 ps，逐字段解释：PID 是进程号；STAT 是状态，S 表示正在睡眠等待，说明进程活着；ELAPSED 是已经运行的时间；CMD 是对应的命令行。两者搜索的都是整个系统的进程表，不受当前 shell 的作业表限制。
+
+**把输出保存到指定文件**
+
+自己指定日志文件，便于分类管理和后续分析。
+
+```bash
+nohup ./backup.sh > backup.log 2>&1 &
+```
+
+输出（进程号因环境而异）：
+
+```
+[1] 20495
+```
+
+这里没有出现“appending output to \u0027nohup.out\u0027”的提示，因为标准输出已经被 > 重定向到 backup.log，nohup 不再接管它。`2>&1` 把标准错误合并到同一文件；随后可以用 tail -f backup.log 实时跟踪进度。
+
+**让标准错误和标准输出进入同一个文件**
+
+显式演示 2>&1 的合并效果，错误信息不会漏掉。
+
+```bash
+nohup sh -c \u0027echo "普通输出"; echo "错误信息" >&2\u0027 > both.log 2>&1
+cat both.log
+```
+
+输出：
+
+```
+普通输出
+错误信息
+```
+
+第一行来自标准输出，第二行来自标准错误；因为 2>&1 把错误流指向了标准输出的同一目标，两条信息都落在 both.log 里。如果去掉 2>&1，错误信息就会留在终端上。
+
+**观察默认的 nohup.out 文件**
+
+当标准输出是终端且没有自己指定文件时，nohup 会自动创建 nohup.out。
+
+```bash
+nohup echo "hello nohup"
+cat nohup.out
+```
+
+终端提示：
+
+```
+nohup: ignoring input and appending output to \u0027nohup.out\u0027
+```
+
+cat 的输出：
+
+```
+hello nohup
+```
+
+注意 echo 的结果并没有直接显示在终端上，而是先进入 nohup.out。再次用 nohup 运行时，新内容会追加到这个文件末尾，不会覆盖旧内容。
+
+**当前目录不可写时写入家目录**
+
+nohup 会先尝试当前目录，失败后退回 \$HOME/nohup.out。
+
+```bash
+cd /etc
+nohup ./some_job.sh
+```
+
+终端提示（路径因用户而异）：
+
+```
+nohup: ignoring input and appending output to \u0027/home/alice/nohup.out\u0027
+```
+
+提示里的路径变成了家目录下的 nohup.out，说明当前目录没有写权限。如果家目录也不可写，nohup 会启动失败并报错。
+
+**关闭 SSH 连接后任务继续运行**
+
+这是 nohup 最典型的使用场景：远程启动任务后放心退出登录。
+
+```bash
+ssh user@server
+nohup ./deploy.sh > deploy.log 2>&1 &
+exit
+pgrep -af deploy.sh
+```
+
+输出（进程号因环境而异）：
+
+```
+30812 /bin/bash ./deploy.sh
+```
+
+进程仍然存在，说明断开连接没有终止它。检查时也可以看 ps 输出：PPID 变成 1 表示原 shell 退出后由系统进程接管，TTY 列显示为 ? 表示已经没有控制终端。
+
+**验证 nohup 只忽略 SIGHUP**
+
+信号不被忽略的部分依然有效，用 kill 可以正常终止任务。
+
+```bash
+nohup sleep 300 > /dev/null 2>&1 &
+pid=\$!
+kill \$pid
+ps -p \$pid -o pid,cmd
+```
+
+输出：
+
+```
+  PID CMD
+```
+
+ps 只打印了表头、没有进程行，说明进程已经被 kill 发出的 SIGTERM 终止。nohup 只针对 SIGHUP，SIGTERM 和 SIGKILL 仍然能结束它；这正是停止一个 nohup 任务的正确方式。
+
+**与 disown 的区别**
+
+disown 是 shell 内建命令，作用是把自己从 shell 的作业表里摘掉。
+
+```bash
+sleep 300 > /dev/null 2>&1 &
+disown %1
+```
+
+这条命令没有输出。disown 之后，shell 退出时不会再向该作业发送 SIGHUP，但进程本身并没有“忽略”这个信号——如果有人直接对它发送 SIGHUP，它仍会被终止；而且 disown 不会帮你重定向输出，必须自己写 > 和 < /dev/null。nohup 则是在进程层面忽略 SIGHUP，并自动安排输入输出，两者作用的层次不同。
+
+**与 setsid 的区别**
+
+setsid 让进程进入一个全新的会话，彻底脱离控制终端。
+
+```bash
+setsid ./long_task.sh > task.log 2>&1 < /dev/null &
+```
+
+这条命令没有标准输出。setsid 创建新的会话和进程组，进程不再拥有原来的控制终端，因此终端产生的 SIGHUP 根本不会发给它；nohup 只是让进程忽略 SIGHUP，进程与控制终端的联系仍然存在。若脚本会读标准输入，记得加上 < /dev/null，否则它可能在后台等待输入。
+
+**查看帮助信息**
+
+```bash
+nohup --help
+```
+
+输出（因版本而异）：
+
+```
+Usage: nohup COMMAND [ARG]...
+  or:  nohup OPTION
+Run COMMAND, ignoring hangup signals.
+
+      --help     display this help and exit
+      --version  output version information and exit
+
+If standard input is a terminal, redirect it from an unreadable file.
+If standard output is a terminal, append output to \u0027nohup.out\u0027 if possible,
+\u0027\$HOME/nohup.out\u0027 otherwise.
+If standard error is a terminal, redirect it to standard output.
+To save output to FILE, use \u0027nohup COMMAND > FILE\u0027.
+```
+
+帮助里完整列出了输入、输出、错误三类流的处理规则，以及保存输出到文件的推荐写法。
+
+**查看版本信息**
+
+```bash
+nohup --version
+```
+
+输出（因版本而异）：
+
+```
+nohup (GNU coreutils) 8.32
+Copyright (C) 2020 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by Jim Meyering.
+```
+
+第一行给出程序名与版本号，末尾是作者信息；排查不同机器上的行为差异时，先确认版本很有帮助。''',
+  ),
+  LinuxCommand(
+    name: 'pgrep',
+    category: CategoryId.process,
+    function: '按进程属性查找匹配进程并列出其进程号',
+    basicUsage: '''```bash
+pgrep [选项] 模式
+```
+
+pgrep 在当前运行的进程里按条件筛选，把匹配进程的 PID 逐行列到标准输出，只负责查找，不会向进程发送任何信号。最简单的用法是 pgrep nginx，输出所有名字里含 nginx 的进程号。模式参数是扩展正则表达式，默认只针对进程名匹配，而进程名取自 /proc 中长度受限的字段，最多约 15 个字符；想按完整命令行查找要加 -f，想让模式匹配整条名字而不是一部分要加 -x，想忽略大小写要加 -i。
+
+筛选条件可以叠加：-u 按有效用户、-U 按真实用户、-P 按父进程、-g 按进程组、-s 按会话、-t 按控制终端、-n 只取最新启动的一个、-o 只取最旧的一个。多个不同条件是"与"的关系，必须同时满足；同一选项里用逗号列出多个值则是"或"的关系，例如 pgrep -u root,daemon 会列出属于其中任一用户的进程。输出格式也能调整：-l 在 PID 后附上进程名，-a 附上完整命令行，-c 只输出匹配数量，-d 指定 PID 之间的分隔符，默认每个 PID 单独占一行。
+
+pgrep 自己永远不会把自己列为匹配结果，因此把它的输出通过命令替换交给其他命令是很常见的做法，例如 kill \$(pgrep nginx) 或 renice +5 \$(pgrep chrome)。命令的退出码反映了查找结果：0 表示至少匹配到一个进程，1 表示一个都没匹配到，2 表示命令行语法错误，3 表示内存不足等严重错误。脚本里应检查退出码，因为一个都没匹配到时输出是空的，仅凭输出无法区分"没有进程"和"命令出错"。''',
+    options: '''- `-f`（`--full`）：用完整命令行而不是进程名来匹配。进程名有长度限制，长命令很容易被截断，按完整命令行匹配更可靠，也能按启动参数区分同名进程。
+
+- `-i`（`--ignore-case`）：匹配时忽略大小写，例如 pgrep -i FIREFOX 能同时命中 Firefox 和 firefox。
+
+- `-n`（`--newest`）：只输出匹配进程中启动时间最新的那个。同一服务有多个实例时，可据此找到最近启动的一个。
+
+- `-o`（`--oldest`）：只输出匹配进程中启动时间最旧的那个。适合找出长期运行、可能需要轮换的旧实例。-n、-o 不能与 -v 同时使用，同一时钟周期内启动的多个进程也可能无法准确区分先后。
+
+- `-P 父进程`（`--parent 父进程`）：只输出父进程 ID 在列表中的进程，也就是指定进程的直接子进程。
+
+- `-s 会话`（`--session 会话`）：只输出会话 ID 在列表中的进程，会话号 0 表示 pgrep 自己所在的会话。注意这里的 -s 是 session，不是信号，pgrep 不发送信号。
+
+- `-t 终端`（`--terminal 终端`）：只输出控制终端在列表中的进程，终端名不带 /dev/ 前缀，例如 -t pts/0。
+
+- `-u 用户`（`--euid 用户`）：只输出有效用户 ID 在列表中的进程，用户可写名字或数字，多个值用逗号分隔。
+
+- `-U 用户`（`--uid 用户`）：只输出真实用户 ID 在列表中的进程，格式与 -u 相同。进程通过 setuid 改变有效身份时，-u 与 -U 的结果会不同。
+
+- `-x`（`--exact`）：要求进程名（或启用 -f 后的完整命令行）与模式完全一致，而不是部分匹配。
+
+- `-w`（`--lightweight`）：显示所有线程 ID 而不是进程 ID。对多线程进程，输出条数会明显多于进程数；pkill 模式下这个选项不可用。
+
+- `-l`（`--list-name`）：在 PID 后面同时显示进程名，格式为"PID 进程名"，便于确认查到的到底是哪个程序。
+
+- `-a`（`--list-full`）：在 PID 后面显示完整命令行，格式为"PID 命令行"，比 -l 提供的信息更详细。
+
+- `-c`（`--count`）：不输出 PID 列表，只输出匹配进程的数量，输出是一个整数加换行。没有任何匹配时输出 0 并返回非零退出码。
+
+- `-d 分隔符`（`--delimiter 分隔符`）：指定 PID 之间的分隔符，默认是换行。例如 -d, 会把所有 PID 用逗号连成一行，方便直接作为某些命令的参数。
+
+- 其他可用选项还包括 -g 按进程组、-p 按 PID、-G 按真实组 ID、-r 按运行状态、-O 按运行时长下限、-v 反转匹配、-F 从 pidfile 读取 PID、-A 忽略调用者的祖先进程，以及 --cgroup、--env、--ns 等更细的筛选条件。''',
+    examples: '''**按进程名查找 PID**
+
+最基本的用法，输出所有匹配进程的编号。
+
+```bash
+pgrep nginx
+```
+
+输出：
+
+```
+1200
+1201
+1202
+```
+
+每行一个 PID，分别对应 nginx 的主进程和两个工作进程。默认匹配的是进程名中任意位置出现的模式，而且进程名可能被截断到约 15 个字符，因此查到的结果最好再用 ps 核对一次。
+
+**同时显示进程名**
+
+-l 让输出的每一行带上进程名，便于确认结果。
+
+```bash
+pgrep -l nginx
+```
+
+输出：
+
+```
+1200 nginx
+1201 nginx
+1202 nginx
+```
+
+每行两个字段：左边是 PID，右边是进程名。进程名来自 /proc 中长度受限的字段，超过约 15 字符时可能被截断；需要看完整命令行时改用 -a。
+
+**显示完整命令行**
+
+-a 在 PID 后列出启动命令及其参数。
+
+```bash
+pgrep -a nginx
+```
+
+输出：
+
+```
+1200 nginx: master process /usr/sbin/nginx
+1201 nginx: worker process
+1202 nginx: worker process
+```
+
+每行以空格分隔，第一个字段是 PID，后面是完整命令行。通过第一行可以看出 PID 1200 是主进程，启动路径是 /usr/sbin/nginx；1201 和 1202 是它派生的worker 进程。
+
+**按完整命令行匹配**
+
+-f 让模式作用于整条命令行，而不只是进程名。
+
+```bash
+pgrep -f \u0027python3 /opt/app/worker.py\u0027
+```
+
+输出：
+
+```
+2345
+2346
+```
+
+两个进程的命令行里都包含给定的路径和脚本名。由于命令行包含启动参数，按它匹配比按短进程名更精确，但表达式写得太宽仍可能命中无关进程。
+
+**精确匹配整个进程名**
+
+-x 要求名字与模式完全一致，而不是包含关系。
+
+```bash
+pgrep -x bash
+```
+
+输出：
+
+```
+3011
+```
+
+只有进程名恰好是 bash 的进程被列出，像 bashdb、rbash 这类名字里含 bash 的进程不会出现。若同时用了 -f，-x 要求的是完整命令行完全一致。
+
+**忽略大小写匹配**
+
+-i 适合名字大小写不固定的程序。
+
+```bash
+pgrep -i FIREFOX
+```
+
+输出：
+
+```
+4102
+4103
+```
+
+无论进程名是 Firefox、firefox 还是 FIREFOX 都会被列出。大小写不敏感会扩大匹配范围，必要时可再叠加 -u 等条件收窄。
+
+**多个条件必须同时满足**
+
+不同选项之间是"与"的关系。
+
+```bash
+pgrep -u root sshd
+```
+
+输出：
+
+```
+890
+```
+
+这里列出的是名字含 sshd 且有效用户为 root 的进程。只写 sshd 可能匹配到多个用户的相关进程，加上 -u root 后范围被限定，PID 890 就是同时满足两个条件的那个进程。若改按真实用户筛选可用 -U，两者在进程通过 setuid 改变身份时结果会不同。
+
+**同一选项的多个值取并集**
+
+逗号分隔的值表示"或"的关系。
+
+```bash
+pgrep -u root,daemon
+```
+
+输出：
+
+```
+1
+890
+1200
+```
+
+这次没有写模式，所以列出有效用户为 root 或 daemon 的全部进程。PID 1 通常是系统初始化进程，890 是 sshd，1200 是 nginx；同一选项内的多个值只要满足其中一个就会被列出，这与不同选项之间的"与"关系正好相反。
+
+**按父进程查找子进程**
+
+-P 只匹配指定进程的直接子进程。
+
+```bash
+pgrep -P 1200
+```
+
+输出：
+
+```
+1201
+1202
+```
+
+这两个 PID 的父进程都是 1200，也就是 nginx 主进程派生出的工作进程。父进程本身不会被列出，想查看父子关系可以用 ps -o pid,ppid,cmd。
+
+**按控制终端筛选**
+
+-t 把结果限定在挂接某个终端的进程上。
+
+```bash
+pgrep -t pts/0
+```
+
+输出：
+
+```
+3011
+4102
+```
+
+列出控制终端为 pts/0 的进程，例如当前终端里的 shell 和浏览器。终端名不带 /dev/ 前缀；不写模式时会匹配该终端上的所有进程。
+
+**按会话筛选**
+
+-s 指定会话 ID，而不是信号。
+
+```bash
+pgrep -s 1000 -x bash
+```
+
+输出：
+
+```
+3011
+```
+
+这里 -s 1000 是筛选条件，表示会话 ID 为 1000，后面的 -x bash 是要匹配的名字。会话号 0 表示 pgrep 自己所在的会话，可用来查看当前会话里的进程。
+
+**按进程组筛选**
+
+-g 依据进程组 ID 筛选目标。
+
+```bash
+pgrep -g 1200
+```
+
+输出：
+
+```
+1200
+1201
+1202
+```
+
+三个进程都属于进程组 1200，因此都被列出。进程组号可以通过 ps -o pid,pgid,cmd 查看；组号 0 表示 pgrep 自己所在的进程组。
+
+**只取最新或最旧的实例**
+
+-n 和 -o 把结果缩到一个进程。
+
+```bash
+pgrep -n nginx
+pgrep -o nginx
+```
+
+输出：
+
+```
+1202
+1200
+```
+
+-n 输出启动时间最新的 1202，-o 输出启动时间最旧的 1200。如果同一时钟周期内有多个进程启动，这两个选项可能无法准确区分先后；此外它们不能与 -v 反转匹配同时使用。
+
+**只统计匹配数量**
+
+-c 把 PID 列表换成数量。
+
+```bash
+pgrep -c nginx
+```
+
+输出：
+
+```
+3
+```
+
+输出 3 表示有 3 个进程符合当前条件。没有任何匹配时会输出 0 并返回非零退出码，脚本中应据此判断，而不要只看输出是否为空。
+
+**指定输出分隔符**
+
+-d 改变 PID 之间的分隔方式，默认是换行。
+
+```bash
+pgrep -d, -x bash
+```
+
+输出：
+
+```
+3011,
+```
+
+逗号作为分隔符把 PID 连在一行，末尾仍以换行结束。若匹配到多个进程，会输出类似 3011,3200, 的形式。用 -d, 生成的列表可以直接作为接受逗号分隔参数的命令的输入。
+
+**显示线程 ID**
+
+-w 用线程 ID 代替进程 ID，适合多线程程序。
+
+```bash
+pgrep -w -l java
+```
+
+输出：
+
+```
+2210 java
+2211 java
+2212 java
+```
+
+每行左边是线程 ID，右边是进程名。同一个多线程进程会对应多个 TID，因此输出条数通常多于实际进程数；只看进程层面时应去掉 -w。''',
+  ),
+  LinuxCommand(
+    name: 'pkill',
+    category: CategoryId.process,
+    function: '按进程属性匹配并向匹配进程发送信号',
+    basicUsage: '''```bash
+pkill [选项] [-信号 | --signal 信号] 模式
+```
+
+pkill 先按给定条件在当前运行的进程里做筛选，再把信号发给所有符合条件的进程，默认信号是 SIGTERM（15）。它和"查 PID 再逐个处理"的繁琐步骤不同，一条命令就能完成筛选与投递，因此特别适合批量结束服务进程。模式参数是一个扩展正则表达式，默认只针对进程名匹配；进程名取自 /proc 中长度受限的字段，最多约 15 个字符，想按完整命令行匹配需要加 -f，例如 pkill -f \u0027python3 worker.py\u0027。
+
+可以叠加的条件很多：-u 按有效用户、-U 按真实用户、-P 按父进程、-g 按进程组、-s 按会话、-t 按控制终端、-x 要求精确匹配、-i 忽略大小写、-n 和 -o 分别只选最新和最旧的那个。多个条件默认是"与"的关系，必须同时满足；同一选项里用逗号列出多个值则是"或"的关系，例如 -u root,daemon 匹配其中任一个用户。这种组合能力让 pkill 可以把目标限定得很窄，但模式写得过宽仍会波及大量进程，执行前先用 pgrep 加同样的条件预览一遍是稳妥的习惯。
+
+默认匹配进程名时，模式其实是正则而不是普通字符串，所以像点号、星号这类字符都有特殊含义，写字面名字时要留意。pkill 自身永远不会把自己列为匹配目标，避免命令把自己杀掉；命令结束后可用退出码判断结果：0 表示匹配到并且信号已发出，1 表示没有匹配或没能发出信号，2 表示命令行语法错误，3 表示内存不足等严重错误。需要注意 -s 在这个命令里表示会话而不是信号，指定信号要写 -HUP、-9 这样的紧凑形式，或用 --signal 长选项。''',
+    options: '''- `-f`（`--full`）：用完整命令行而不是仅用进程名来做匹配。进程名只有约 15 个字符，长命令很容易截断，按完整命令行匹配更精确，例如 pkill -f \u0027python3 /opt/app/worker.py\u0027。
+
+- `-u 用户`（`--euid 用户`）：只匹配有效用户 ID 在列表中的进程，用户可写名字或数字，多个值用逗号分隔。按权限判断时常用它，因为进程实际以谁的身份运行决定了它能做什么。
+
+- `-U 用户`（`--uid 用户`）：只匹配真实用户 ID 在列表中的进程，同样支持名字、数字和逗号分隔。与 -u 的区别在于一个是登录时的真实身份，一个是执行时生效的身份。
+
+- `-g 进程组`（`--pgroup 进程组`）：只匹配指定进程组 ID 中的进程，组号 0 表示 pkill 自己所在的进程组。适合一次停掉由同一个父进程派生的一整组任务。
+
+- `-P 父进程`（`--parent 父进程`）：只匹配父进程 ID 在列表中的进程，也就是指定进程的直接子进程。常用于杀掉某个服务派生的全部工作进程，而不动服务本身。
+
+- `-t 终端`（`--terminal 终端`）：只匹配控制终端在列表中的进程，终端名不带 /dev/ 前缀，例如 -t pts/1。可用来清理挂在某个终端会话上的所有任务。
+
+- `-x`（`--exact`）：要求进程名（或启用 -f 后的完整命令行）与模式完全相同，而不是部分匹配。想精确结束 bash 而不误伤 bashdb 之类的进程时用它。
+
+- `-n`（`--newest`）：只选匹配进程中启动时间最新的一个。适合同一服务存在多个实例时，只处理最近启动的那个。
+
+- `-o`（`--oldest`）：只选匹配进程中启动时间最旧的一个。与 -n 相反，适合处理长期滞留的旧实例。
+
+- `-l`（`--list-name`）、`-a`（`--list-full`）：这两个是 pgrep 专用的输出选项，用于列出 PID 加进程名、或 PID 加完整命令行；pkill 本身不会输出被匹配的列表。想在发信号前看清目标，应使用相同条件的 pgrep -l 或 pgrep -a。
+
+- `-c`（`--count`）：不输出常规结果，改为打印匹配进程的数量。对 pkill 而言，进程仍会被发信号，输出的数字是"匹配到的数量"，不一定等于"成功收到信号的数量"。
+
+- `-e`（`--echo`）：显示每个被处理进程的名字和 PID，格式为"进程名 killed (pid 编号)"，便于确认到底动了哪些进程。
+
+- `-i`（`--ignore-case`）：匹配时忽略大小写，例如 pkill -i FIREFOX 也能命中进程名 firefox。
+
+- `-s 会话`（`--session 会话`）：只匹配指定会话 ID 的进程，会话号 0 表示 pkill 自己所在的会话。注意这里的 -s 是 session，不是 signal，指定信号请看下面的写法。
+
+- `-信号`、`-SIG`、`--signal 信号`：指定要发送的信号，名称或编号均可，例如 -HUP、-SIGKILL、-9，或者 --signal TERM。这是 pkill 里指定信号的正确方式，因为短选项 -s 已经被会话占用。
+
+- `-v`（`--inverse`）：反转匹配条件，选择不满足条件的进程。短选项形式在 pkill 中被禁用以防误用，长选项仍可用于按条件筛选的场景。
+
+- `-w`（`--lightweight`）：pgrep 模式下显示线程 ID 而不是进程 ID；pkill 模式下短选项被禁用。
+
+- 其他可用的筛选选项还包括 -r 按运行状态匹配、-O 按运行时长下限匹配、-p 按 PID 匹配、-F 从 pidfile 读取 PID、-A 忽略调用者的祖先进程、-H 只匹配安装了指定信号处理函数的进程，以及 --cgroup、--env、--ns 等更细粒度的条件。''',
+    examples: '''**按进程名终止所有匹配进程**
+
+最基本的用法，直接用进程名作为模式。
+
+```bash
+pkill nginx
+```
+
+输出：无。
+
+所有名字里含 nginx 的进程都会收到默认的 SIGTERM；由于模式是正则且默认只匹配部分内容，执行前最好先运行 pgrep nginx 看一眼会命中哪些进程。
+
+**发送指定信号让服务重载配置**
+
+把信号写成紧凑的 -HUP 形式，通知守护进程重新读配置。
+
+```bash
+pkill -HUP syslogd
+```
+
+输出：无。
+
+syslogd 收到 SIGHUP 后会重新加载配置文件。这里 -HUP 是信号，不是筛选条件；程序是否支持平滑重载取决于它自身。
+
+**用 --signal 明确指定信号**
+
+长选项写法在脚本里更清晰易读。
+
+```bash
+pkill --signal KILL nginx
+```
+
+输出：无。
+
+所有匹配的 nginx 进程收到 SIGKILL，会被内核直接终止。--signal 后面写名称或编号都可以，写成 --signal 9 效果相同。
+
+**用信号编号强制终止**
+
+数字编号是最短的写法。
+
+```bash
+pkill -9 nginx
+```
+
+输出：无。
+
+-9 等价于 -KILL 和 -SIGKILL。强制终止不给进程清理数据的机会，应当在 SIGTERM 无效后再使用。
+
+**按完整命令行匹配目标**
+
+-f 让模式作用于完整命令行，适合区分同名但参数不同的进程。
+
+```bash
+pkill -f \u0027python3 /opt/app/worker.py\u0027
+```
+
+输出：无。
+
+只有命令行里包含这段完整路径的 python3 进程会被选中，其他 python3 进程不受影响。由于匹配范围来自整条命令行，包括参数里的路径和参数值，写模式时应尽量具体。
+
+**精确匹配进程名**
+
+-x 要求名字完全一致，避免部分匹配带来的误伤。
+
+```bash
+pkill -x bash
+```
+
+输出：无。
+
+只有进程名恰好是 bash 的进程会被处理，bashdb、rbash 这类名字里含 bash 的进程不会被匹配。加上 -f 后，-x 要求的是完整命令行完全一致。
+
+**按有效用户筛选**
+
+-u 把目标限定到某个用户，避免影响系统里其他人的同名进程。
+
+```bash
+pkill -u root named
+```
+
+输出：无。
+
+只有以 root 身份运行的 named 进程会被终止。用户列表支持逗号分隔，例如 -u root,daemon 表示匹配其中任意一个用户。
+
+**按真实用户筛选**
+
+-U 依据真实用户 ID 而不是有效用户 ID 来筛选。
+
+```bash
+pkill -U mysql mysqld
+```
+
+输出：无。
+
+这里匹配的是真实用户为 mysql 的 mysqld 进程。多数情况下 -u 与 -U 的结果一致，只有进程通过 setuid 改变了有效身份时两者才会不同。
+
+**按父进程筛选子进程**
+
+-P 只选中指定进程直接派生出的子进程。
+
+```bash
+ps -o pid,ppid,cmd -p 1201,1202
+pkill -P 1200
+```
+
+输出：
+
+```
+  PID  PPID CMD
+ 1201  1200 nginx: worker process
+ 1202  1200 nginx: worker process
+```
+
+输出中 PPID 一列显示 1201 和 1202 的父进程都是 1200，pkill -P 1200 会只处理这两个子进程，PID 为 1200 的父进程本身不受影响。
+
+**按控制终端筛选**
+
+-t 把范围限定在挂接某个终端的进程上。
+
+```bash
+pkill -t pts/1
+```
+
+输出：无。
+
+所有控制终端为 pts/1 的进程都会收到 SIGTERM。终端名要去掉 /dev/ 前缀，写成 pts/1 而不是 /dev/pts/1。不加其他模式时会处理该终端上的全部进程，用途较特殊，操作前务必确认当前终端。
+
+**按会话筛选**
+
+-s 指定会话 ID，这是这个命令里容易混淆的选项。
+
+```bash
+pkill -s 1000 -x bash
+```
+
+输出：无。
+
+这里 -s 1000 是筛选条件，表示只匹配会话 ID 为 1000 的进程，后面的 -x bash 才是要匹配的名字。指定信号不能用 -s，要写 -HUP、-9 这样的形式，或改用 --signal；会话号写成 0 代表 pkill 自己所在的会话。
+
+**显示被终止的进程**
+
+-e 会在信号发出后列出每个目标的名字和 PID。
+
+```bash
+pkill -e nginx
+```
+
+输出：
+
+```
+nginx killed (pid 1201)
+nginx killed (pid 1202)
+```
+
+每行的格式为"进程名 killed (pid 编号)"，例如 nginx killed (pid 1201) 表示名为 nginx、PID 为 1201 的进程已被处理。如果发送的不是默认信号，提示文字仍是 killed，只是实际动作是发出对应信号，不能据此判断进程真的已经退出。
+
+**忽略大小写匹配**
+
+-i 让模式不区分字母大小写。
+
+```bash
+pkill -i FIREFOX
+```
+
+输出：无。
+
+无论进程名写作 Firefox、firefox 还是 FIREFOX 都会被匹配。大小写不敏感会扩大命中范围，建议先用 pgrep -i FIREFOX 预览结果。
+
+**只处理最新或最旧的实例**
+
+-n 和 -o 分别把范围缩到一个进程。
+
+```bash
+pkill -n nginx
+pkill -o nginx
+```
+
+输出：无。
+
+第一条只处理启动时间最新的那个 nginx 进程，第二条只处理启动最早的那个。两条命令各自只会向一个 PID 发信号；如果同一时钟周期内启动多个进程，这两个选项可能无法准确区分先后。
+
+**只统计匹配数量**
+
+-c 用数字代替常规输出，便于脚本判断。
+
+```bash
+pkill -c nginx
+```
+
+输出：
+
+```
+3
+```
+
+输出 3 表示有 3 个进程符合匹配条件。对 pkill 来说这些进程同时也收到了信号，数字统计的是匹配到的进程数，而不是确认已成功退出的进程数。
+
+**按进程组终止整组进程**
+
+-g 依据进程组 ID 筛选目标。
+
+```bash
+pkill -g 1200
+```
+
+输出：无。
+
+所有属于进程组 1200 的进程都会收到 SIGTERM。进程组号可以用 ps -o pid,pgid,cmd 查看；组号 0 表示 pkill 自己所在的进程组，实际使用时通常写出明确的数值。''',
+  ),
+  LinuxCommand(
+    name: 'ps',
+    category: CategoryId.process,
+    function: '报告当前系统的进程快照',
+    basicUsage: '''```bash
+ps [选项]
+```
+
+ps 用来给系统里的进程拍一张快照。它读取内核中当前进程的信息，按你指定的格式列出来。默认直接敲 ps，只显示当前终端下、属于当前用户的少量进程，通常只有四列：PID、TTY、TIME 和 CMD。
+
+要想看到机器上几乎所有进程，通常会加上 aux 或 -ef 这样的选项组合。aux 是 BSD 风格，输出中包含 CPU、内存占用和进程状态，并且能列出没有关联终端的进程；-ef 是 Unix 风格，输出更强调父子关系，能看到 UID、PID、PPID 和完整的启动命令。两者覆盖面接近，只是字段和风格不同，日常排障时挑一个顺手即可。
+
+ps 的另一个常见用途是和其他命令配合。因为输出是纯文本，可以很方便地用 grep 过滤出某个名字的进程，用 head、tail 取占用资源最高的前几名，或者用 awk 提取某一列。配合 -o 还能只挑出自己关心的字段，例如只打印 PID 和命令名，方便脚本读取。
+
+有几个细节值得留意。一是 ps 显示的是调用那一刻的静态状态，不会自动持续刷新；想观察进程随时间的变化，需要反复执行它。二是要区分 u 和 -u：不带横线的 u 表示输出用户导向的详细格式，带横线的 -u 表示按有效用户筛选进程，两者含义完全不同。三是 --sort 前可以加 + 或 - 来控制升序降序，负号表示降序，也就是从大到小。''',
+    options: '''- `a`：解除 BSD 风格只显示当前用户进程的限制。单独使用时会显示其他用户的进程，和 x 合用时可以列出系统上几乎所有进程。
+
+- `x`：解除 BSD 风格必须关联终端的限制。它是 aux 里的那个 x，加上后能显示没有控制终端的后台进程和守护进程；若只想要自己终端下的进程就不要加。
+
+- `u`：以用户导向格式输出，会多出 USER、%CPU、%MEM、VSZ、RSS、STAT、START 等列。它是 aux 里的那个 u，注意与按用户筛选的 -u 不是一回事。
+
+- `-e`：选择所有进程，等同于 -A。它只管筛选范围，不改变输出列，所以常和 -f 或 -o 搭配使用。
+
+- `-A`：选择所有进程，等同于 -e。两种写法完全等价，选一个顺手的即可。
+
+- `-a`：选择除会话首进程和未关联终端进程之外的所有进程。它比 -e 范围略小，是 POSIX 风格里常用的"看得广但不全"选项。
+
+- `-d`：选择除会话首进程之外的所有进程。与 -a 的差别在于是否包含未关联终端的进程。
+
+- `-f`：完整格式输出，会显示 UID、PID、PPID、C、STIME、TTY、TIME、CMD，并给出命令的完整参数。它是 -ef 里的那个 f。
+
+- `-F`：超完整格式，隐含 -f，并额外显示 SZ、RSS、PSR 等更多列。需要更详细的内存和处理器绑定信息时用。
+
+- `-l`：长格式输出，常与 -y 合用，会显示 F、S、UID、PID、PPID、C、PRI、NI、ADDR、SZ、WCHAN、TTY、TIME、CMD 等字段。
+
+- `l`：BSD 风格的长格式，和 -l 的列集合略有不同。
+
+- `-o 格式`：自定义输出列，是控制输出最常用的选项。多个列用逗号分隔，例如 -o pid,ppid,cmd；列名后面可以跟 = 重命名表头，跟 : 指定列宽。
+
+- `o 格式`：BSD 风格的自定义格式，作用等同于 -o 和 --format。
+
+- `--format 格式`：GNU 长选项形式的自定义格式，等同于 -o。
+
+- `-p PID列表`：按进程 ID 筛选，列表可以是逗号分隔，也可以多次指定。例如 -p 1,2048 只看这两个进程。
+
+- `p PID列表`：BSD 风格按 PID 筛选，等同于 -p 和 --pid。
+
+- `--pid PID列表`：长选项形式按 PID 筛选。
+
+- `--ppid PID列表`：按父进程 ID 筛选，也就是列出这些 PID 的所有子进程。排查某个服务派生了哪些子进程时很有用。
+
+- `-C 命令名列表`：按可执行文件名筛选，匹配的是命令名本身而不是完整命令行。例如 -C nginx 只看名字为 nginx 的进程。
+
+- `-u 用户列表`：按有效用户 ID 或用户名筛选，是 -ef 之外最常用来缩小范围的选项。
+
+- `U 用户列表`：BSD 风格按有效用户筛选，等同于 -u 和 --user。
+
+- `--user 用户列表`：长选项按有效用户筛选。
+
+- `-U 用户列表`：按真实用户 ID 或用户名筛选。当进程的真实用户和有效用户不同（例如设置了 setuid）时，它和 -u 的结果会不一样。
+
+- `--User 用户列表`：长选项按真实用户筛选，等同于 -U。
+
+- `-t 终端列表`：按终端筛选，可写完整路径 /dev/ttyS1 或简写 ttyS1、S1；单独一个 - 表示无终端的进程。
+
+- `t 终端列表`：BSD 风格按终端筛选，等同于 -t 和 --tty。
+
+- `-g 会话或组列表`：按会话 ID 或有效组名筛选；当列表全是数字时按会话 ID 解释。
+
+- `-G 组列表`：按真实组 ID 或组名筛选。
+
+- `--group 组列表`：按有效组 ID 或组名筛选。
+
+- `--Group 组列表`：按真实组 ID 或组名筛选，等同于 -G。
+
+- `-s 会话列表`：按会话 ID 筛选。
+
+- `--sid 会话列表`：长选项按会话 ID 筛选。
+
+- `-q PID列表`：快速模式按 PID 筛选，只读取指定 PID 的信息，不做额外筛选和排序，速度更快。
+
+- `-H`：以层级方式显示进程，效果类似进程树。
+
+- `f`：ASCII 字符画出进程层级，也就是森林视图，能直观看到父子关系。它是 auxf 里的那个 f。
+
+- `--forest`：GNU 长选项形式的森林视图，等同于 f。
+
+- `-L`：显示线程，会多出 LWP 和 NLWP 列，默认线程是混在进程里不单独列出的。
+
+- `-T`：显示线程，可能带 SPID 列，是另一种查看线程的写法。
+
+- `H`：BSD 风格把线程当进程显示。注意它与选项 -H 不是一回事。
+
+- `m`：在进程后面列出它的线程；-m 是对应的短选项形式。
+
+- `c`：把命令行显示换成真实的可执行文件名，来自 comm 字段而不是完整的 argv。
+
+- `-c`：为 -l 显示不同的调度信息，等同于 -O cls,pri。
+
+- `e`：在命令后面显示环境变量，常和 -f 或 -o 搭配查看进程启动时的环境。
+
+- `--sort 排序键`：指定排序字段，等同于 k。字段名前面加 - 表示降序、加 + 表示升序，例如 --sort=-%cpu 按 CPU 占用从高到低排。
+
+- `k 排序键`：BSD 风格的排序写法，语法是 [+|-]键名，可逗号分隔多个键，等同于 --sort。
+
+- `--no-headers`：完全不打印表头行。写脚本解析输出时常用，别名是 --no-heading。
+
+- `h`：不显示表头。由于历史差异，更推荐用 --no-headers 明确关闭表头。
+
+- `--headers`：每一页都重复打印表头行，长输出分页查看时更清晰。
+
+- `-w`：宽输出，使用两次表示不限制宽度，适合查看很长的命令行。
+
+- `w`：BSD 风格的宽输出，用法与 -w 相同。
+
+- `--width 列数`：设置输出宽度，--cols、--columns 是同义写法。
+
+- `--lines 行数`：设置输出高度，--rows 是同义写法。
+
+- `--delimiter 字符`：用单个字符替代默认的空格作为列分隔符，方便后续按字符切分。
+
+- `-D 格式`：设置 lstart 字段的日期显示格式，由 strftime 规则解析；--date-format 是同义长选项。
+
+- `-M`：增加安全相关列，等同于 Z，主要用于 SELinux 环境。
+
+- `Z`：BSD 风格增加安全上下文列，等同于 -M。
+
+- `--context`：显示安全上下文格式，等同于 -o pid,context,cmd。
+
+- `S`：把已死亡子进程的部分信息（如 CPU 时间）汇总到父进程显示。
+
+- `--cumulative`：包含已死亡子进程的数据并与父进程累加。
+
+- `-y`：不显示 flags 字段，在 -l 中用 rss 替代 addr，只能与 -l 合用。
+
+- `n`：以数字形式输出 WCHAN 和 USER，避免名称解析。
+
+- `-N`：排除满足指定条件的进程，等同于 --deselect，用于反向选择。
+
+- `--deselect`：反向选择，列出所有不满足条件的进程。
+
+- `V`：打印 procps 版本；BSD 风格写法。
+
+- `-V`：打印 procps 版本。
+
+- `--version`：长选项形式打印版本信息。
+
+- `L`：列出所有可用的输出格式关键字，想自定义列又忘了字段名时可以先查这个。
+
+- `--info`：打印调试信息。
+
+- `--help`：打印帮助信息。后面可跟 simple、list、output、threads、misc、all（可缩写为首字母）来选择不同章节。''',
+    examples: '''**列出几乎所有进程的详细信息**
+
+ps aux 是日常最常用的命令之一，a 表示显示其他用户的进程，u 表示用户导向的详细格式，x 表示包含无终端的进程。
+
+```bash
+ps aux
+```
+
+输出（因系统而异）：
+
+```
+USER       PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+root         1  0.0  0.1 168932 11476 ?        Ss   Nov18   0:07 /sbin/init splash
+root         2  0.0  0.0      0     0 ?        S    Nov18   0:00 [kthreadd]
+root         3  0.0  0.0      0     0 ?        I<   Nov18   0:00 [rcu_gp]
+mysql     1024  0.3  4.2 1823456 342188 ?      Ssl  Nov18   2:31 /usr/sbin/mysqld
+www-data  1180  0.1  1.1 265432  89640 ?       S    Nov18   0:45 nginx: worker process
+root      2048  0.0  0.2 178900 16204 ?        Ss   Nov18   0:03 /usr/sbin/sshd -D
+root      3012  1.2  0.5 245678 41234 pts/0    Ss   10:23   0:12 -bash
+root      3105  0.0  0.0 112828   948 pts/0    R+   10:35   0:00 ps aux
+```
+
+各字段含义如下，这是读 ps 输出的基础：
+
+- USER：进程的所属用户，决定这个进程以谁的身份运行。
+- PID：进程 ID，是系统里唯一标识这个进程的数字，发信号、查子进程都要用它。
+- %CPU：进程占用的 CPU 时间百分比，反映它消耗处理器的比例。
+- %MEM：进程占用的物理内存百分比，等于 RSS 除以系统总内存。
+- VSZ：虚拟内存大小，单位是 KiB，表示进程占用的虚拟地址空间总量，包括映射的文件、共享库和尚未真正使用的部分。
+- RSS：常驻内存大小，单位是 KiB，表示当前真正驻留在物理内存中的部分，是进程实际占用的 RAM。
+- TTY：进程关联的终端，pts/0 表示伪终端，问号 ? 表示没有关联终端，通常是后台服务或内核线程。
+- STAT：进程状态字符，例如 Ss、Ssl、R+、I<，由基础状态和附加标记组合而成，详细读法见后面的专门说明。
+- START：进程启动的时刻，如果进程是今天启动的显示为时:分，否则显示为日期如 Nov18。
+- TIME：进程启动以来累计占用 CPU 的时间，格式是分:秒，注意它和 START 完全不同。
+- COMMAND：启动进程时执行的命令及其参数，内核线程的命令名会用方括号括起来。
+
+**START 与 TIME 的区别**
+
+用 -o 同时打印 start 和 time 两列，可以直观对比这两个时间字段。
+
+```bash
+ps -o pid,start,time,cmd -p 3012
+```
+
+输出：
+
+```
+  PID START     TIME CMD
+ 3012 10:23   00:00:12 -bash
+```
+
+这两个字段都是时间，但含义完全不同，很容易看错。START 是墙上时钟时间，回答的是"这个进程几点被启动"，比如 10:23 或 Nov18；TIME 是 CPU 累计时间，回答的是"这个进程从启动到现在一共占用了处理器多久"，比如 0:12 表示累计用了 12 秒 CPU 时间。一个从早跑到晚但大部分时间在睡眠等待的守护进程，START 可能显示几天前，而 TIME 可能只有几秒。反过来，一个刚启动的密集计算进程，START 是刚刚，TIME 却可能已经涨到几十秒。看进程是否卡住、是否空转，TIME 的增长速度比 START 有用得多。
+
+**VSZ 与 RSS 的区别**
+
+把 vsz、rss 和 %mem 三列放在一起看，最能说明虚拟内存与实际占用的差别。
+
+```bash
+ps -o pid,vsz,rss,%mem,cmd -p 1024
+```
+
+输出：
+
+```
+  PID   VSZ   RSS %MEM CMD
+ 1024 1823456 342188  4.2 /usr/sbin/mysqld
+```
+
+VSZ 是虚拟地址空间大小，它统计的是进程"声称"要用到的地址范围，包括已映射但还没真正写入的内存、共享库映射、mmap 的文件，甚至包括已经换出到交换分区的部分。RSS 是常驻集大小，只统计当前真正放在物理内存里的页，不包括已被换出的部分和从未使用的预留空间。所以 VSZ 通常远大于 RSS，一个进程 VSZ 很大并不代表它真占了那么多内存，判断实际内存压力主要看 RSS 和 %MEM。反过来，当系统内存紧张发生交换后，RSS 会下降而 VSZ 基本不变，两者差距会进一步拉大。
+
+**用完整格式查看进程**
+
+ps -ef 是 System V 风格里最常用的组合，-e 选择所有进程，-f 输出完整格式。
+
+```bash
+ps -ef
+```
+
+输出（因系统而异）：
+
+```
+UID        PID  PPID  C STIME TTY          TIME CMD
+root         1     0  0 Nov18 ?        00:00:07 /sbin/init splash
+root         2     0  0 Nov18 ?        00:00:00 [kthreadd]
+mysql     1024     1  0 Nov18 ?        00:02:31 /usr/sbin/mysqld
+www-data  1180     1  0 Nov18 ?        00:00:45 nginx: worker process
+root      2048     1  0 Nov18 ?        00:00:03 /usr/sbin/sshd -D
+root      3012  2048  0 10:23 pts/0    00:00:12 -bash
+root      3105  3012  0 10:35 pts/0    00:00:00 ps -ef
+```
+
+各字段含义如下：
+
+- UID：进程所属用户的 ID，这里显示用户名而不是数字。
+- PID：进程 ID。
+- PPID：父进程 ID，是创建这个进程的进程的 PID，通过它可以还原进程的父子关系。例如上面 nginx 和 mysqld 的 PPID 是 1，说明它们被 init 接管。
+- C：进程的 CPU 使用率，是较老的字段，现代系统更常看 %CPU。
+- STIME：进程启动时间，等同于 aux 输出里的 START。
+- TTY：关联的终端。
+- TIME：累计占用 CPU 的时间，格式是 时:分:秒，比 aux 里的分:秒更精确。
+- CMD：完整的命令行，包含程序名及其参数。
+
+**STAT 状态字符逐字解读**
+
+先取几行真实的 STAT 列，再逐个拆解这些组合字符。
+
+```bash
+ps -eo pid,stat,cmd | head -8
+```
+
+输出：
+
+```
+  PID STAT CMD
+    1 Ss   /sbin/init splash
+    2 S    [kthreadd]
+    3 I<   [rcu_gp]
+ 1024 Ssl  /usr/sbin/mysqld
+ 1180 S    nginx: worker process
+ 3012 Ss   -bash
+ 3105 R+   ps -eo pid,stat,cmd
+ 3200 Z    [python] <defunct>
+```
+
+STAT 列由一个基础状态字符和若干附加字符组成，读的时候先读第一个字母，再读后面的修饰标记。基础状态共有这些：R 表示正在运行或可运行，也就是在运行队列里等待或正在被处理器执行；S 表示可中断睡眠，进程在等某个事件（比如等用户输入、等网络数据），可以被信号唤醒；D 表示不可中断睡眠，通常是在等磁盘或网络 I/O，这个状态下连信号也不响应，所以有时 kill 杀不掉处于 D 状态的进程；T 表示被作业控制信号停止，比如按了 Ctrl+Z 或收到 SIGSTOP；t 表示被调试器在跟踪过程中停止，例如gdb断点命中；Z 表示僵尸进程，进程已经退出但父进程还没回收它；I 表示空闲内核线程，这类线程不参与负载统计；X 表示死亡状态，通常只是内核里的瞬间状态，几乎不会在输出里看到；W 表示分页，从 Linux 2.6 起已失效，基本不会遇到。
+
+附加字符跟在基础状态后面，用来补充进程属性：< 表示高优先级，对其他用户不礼让；N 表示低优先级，也就是 nice 值较高、对其他用户礼让；L 表示有页面被锁定在内存中，常见于实时任务；s 是小写字母，表示这个进程是会话首进程；l 是小写字母 L，表示进程是多线程的，比如使用了 NPTL 线程库；+ 表示进程位于前台进程组。
+
+把组合起来看就很好懂：Ss 是可中断睡眠的会话首进程，通常是各种守护进程；Ssl 是多线程的会话首进程，比如数据库服务；R+ 是正在前台运行的可运行进程，比如你刚敲下的 ps 命令；I< 是高优先级的空闲内核线程；Z 是已经退出的僵尸。
+
+**僵尸进程的成因与处理**
+
+僵尸进程是 STAT 显示为 Z 的进程。它的成因是：子进程调用 exit 退出后，内核会释放它的内存、关闭文件描述符，但会在进程表里保留一个表项，用来存放退出状态码，等待父进程调用 wait 或 waitpid 来回收。如果父进程一直没有调用 wait，或者父进程自己卡住、陷入了死循环，这个表项就会一直留着，于是你看到一个"死掉却没消失"的 Z 进程。僵尸进程不再占用内存和 CPU，但它占着一个 PID，如果大量堆积，可能耗尽系统的 PID 资源。
+
+处理僵尸进程要注意：它对 kill 信号没有反应，因为它本来就已经死了，直接 kill 这个 PID 是无效的。真正的办法是处理它的父进程——如果父进程还活着，可以尝试通知它去回收子进程（例如向它发送 SIGCHLD），或者排查并修复程序里缺失的 wait 逻辑；如果父进程已经异常或无法恢复，终止父进程后，这些僵尸会被 init 进程接管并自动回收。所以排查时先用 ps -o pid,ppid,stat,cmd 找到僵尸的 PPID，再决定如何处理父进程。
+
+```bash
+ps -eo pid,ppid,stat,cmd | awk \u0027\$3 ~ /Z/ {print}\u0027
+```
+
+**查看指定终端下的进程**
+
+```bash
+ps -t tty1
+```
+
+输出：
+
+```
+  PID TTY          TIME CMD
+  880 tty1     00:00:03 login
+  912 tty1     00:00:01 bash
+```
+
+**查看当前用户的进程**
+
+```bash
+ps -u root
+```
+
+输出：
+
+```
+  PID TTY          TIME CMD
+    1 ?        00:00:07 init
+ 2048 ?        00:00:03 sshd
+ 3012 pts/0    00:00:12 bash
+```
+
+**查看指定用户拥有的进程**
+
+```bash
+ps -U mysql
+```
+
+输出：
+
+```
+  PID TTY          TIME CMD
+ 1024 ?        00:02:31 mysqld
+```
+
+上面两条用户筛选命令 -u 和 -U 的区别在于：前者按有效用户匹配，后者按真实用户匹配。当进程设置了 setuid 导致真实用户和有效用户不一致时，结果才会不同。
+
+**按进程 ID 精确查看**
+
+```bash
+ps -p 1,2048 -o pid,ppid,stat,comm
+```
+
+输出：
+
+```
+  PID  PPID STAT COMMAND
+    1     0 Ss   init
+ 2048     1 Ss   sshd
+```
+
+**按命令名查找进程**
+
+-C 匹配的是可执行文件名，不是完整命令行，适合查找某个服务的所有实例。
+
+```bash
+ps -C nginx -o pid,ppid,stat,cmd
+```
+
+输出：
+
+```
+  PID  PPID STAT CMD
+ 1180     1 S    nginx: worker process
+ 1181     1 S    nginx: worker process
+```
+
+**用管道过滤出目标进程**
+
+ps 的输出是纯文本，配合 grep 可以按名字或参数过滤。注意 grep 本身也会出现在结果里，所以常见写法是再过滤掉 grep 那一行。
+
+```bash
+ps -ef | grep sshd | grep -v grep
+```
+
+输出：
+
+```
+root      2048     1  0 Nov18 ?        00:00:03 /usr/sbin/sshd -D
+root      3200  2048  0 10:40 pts/0    00:00:00 sshd: root@pts/0
+```
+
+**查看占用 CPU 最高的进程**
+
+把所有进程按 %CPU 降序排列，再取前几行，就能快速定位吃满处理器的程序。
+
+```bash
+ps aux --sort=-%cpu | head -5
+```
+
+输出：
+
+```
+USER       PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+root      4200 95.2  0.8 312456 68234 ?        R    Nov18 142:33 /usr/bin/python3 train.py
+mysql     1024  0.3  4.2 1823456 342188 ?      Ssl  Nov18   2:31 /usr/sbin/mysqld
+root      3012  0.1  0.5 245678 41234 pts/0    Ss   10:23   0:12 -bash
+root         1  0.0  0.1 168932 11476 ?        Ss   Nov18   0:07 /sbin/init splash
+root         2  0.0  0.0      0     0 ?        S    Nov18   0:00 [kthreadd]
+```
+
+**查看占用内存最高的进程**
+
+```bash
+ps -eo pid,comm,%mem,rss --sort=-%mem | head -5
+```
+
+输出：
+
+```
+  PID COMMAND     %MEM   RSS
+ 1024 mysqld       4.2 342188
+ 1180 nginx        1.1  89640
+ 3012 bash         0.5  41234
+    1 init         0.1  11476
+ 2048 sshd         0.2  16204
+```
+
+**自定义输出字段**
+
+只打印需要的列，输出更干净，也便于脚本解析。
+
+```bash
+ps -eo pid,ppid,user,stat,etime,cmd | head -5
+```
+
+输出：
+
+```
+  PID  PPID USER     STAT     ELAPSED CMD
+    1     0 root     Ss        03:12:45 /sbin/init splash
+    2     0 root     S         03:12:45 [kthreadd]
+ 1024     1 mysql    Ssl       03:10:02 /usr/sbin/mysqld
+ 2048     1 root     Ss        03:08:31 /usr/sbin/sshd -D
+ 3012  2048 root     Ss        00:18:22 -bash
+```
+
+其中 etime 表示进程已经运行的总时长，格式是 时:分:秒，注意它和 TIME 的含义不同，etime 是墙上时间，TIME 是 CPU 时间。
+
+**查看进程的父子关系（森林视图）**
+
+f 会用 ASCII 线条把父子关系画出来，缩进表示层级，排查某个服务派生了哪些子进程时很直观。
+
+```bash
+ps -ef --forest
+```
+
+输出：
+
+```
+UID        PID  PPID  C STIME TTY          TIME CMD
+root         1     0  0 Nov18 ?        00:00:07 /sbin/init splash
+root      2048     1  0 Nov18 ?        00:00:03 /usr/sbin/sshd -D
+root      3012  2048  0 10:23 pts/0    00:00:12  \\_ -bash
+root      3105  3012  0 10:35 pts/0    00:00:00      \\_ ps -ef --forest
+mysql     1024     1  0 Nov18 ?        00:02:31 /usr/sbin/mysqld
+```
+
+从缩进可以看出 sshd 是 init 的子进程，bash 是 sshd 的子进程，而当前的 ps 命令又是 bash 的子进程。--forest 与 f 效果相同，-H 也能显示层级但不用 ASCII 线条。
+
+**查看进程里的线程**
+
+-L 会把线程单独列出，LWP 是线程 ID，NLWP 是该进程的线程总数。
+
+```bash
+ps -L -p 1024 -o pid,lwp,nlwp,stat,comm | head -6
+```
+
+输出：
+
+```
+  PID  LWP NLWP STAT COMMAND
+ 1024 1024    8 Ss   mysqld
+ 1024 1025    8 Ss   mysqld
+ 1024 1026    8 Ss   mysqld
+ 1024 1027    8 Ss   mysqld
+ 1024 1028    8 Ss   mysqld
+ 1024 1029    8 Ss   mysqld
+```
+
+**无表头输出，便于脚本处理**
+
+--no-headers 去掉表头，配合 awk 可以只取 PID 列，常用于写监控脚本或批量杀进程的场景。
+
+```bash
+ps -eo pid,comm --no-headers | awk \u0027\$2 == "nginx" {print \$1}\u0027
+```
+
+输出：
+
+```
+1180
+1181
+```
+
+**用自定义分隔符输出**
+
+--delimiter 用一个字符替代默认的空格分隔列，后续按这个字符切分就不会被命令行里的空格干扰。
+
+```bash
+ps -eo pid,comm --delimiter=, | head -3
+```
+
+输出：
+
+```
+PID,COMMAND
+1,systemd
+2,kthreadd
+```
+
+**查看进程的完整命令行与环境变量**
+
+-e 在命令后显示进程启动时的环境变量，排查配置错误时很有用。
+
+```bash
+ps -e -f -p 1024 | head -1
+```
+
+输出：
+
+```
+UID        PID  PPID  C STIME TTY          TIME CMD
+mysql     1024     1  0 Nov18 ?        00:02:31 /usr/sbin/mysqld --user=mysql --datadir=/var/lib/mysql
+```
+
+**查看进程所属的安全上下文**
+
+在启用 SELinux 的系统上，可以用 --context 查看进程的安全标签。
+
+```bash
+ps -e --context | head -3
+```
+
+输出：
+
+```
+  PID CONTEXT                         CMD
+    1 system_u:system_r:init_t:s0     /sbin/init splash
+    2 system_u:system_r:kernel_t:s0   [kthreadd]
+    3 system_u:system_r:kernel_t:s0   [rcu_gp]
+```
+
+**查看所有可用输出字段**
+
+忘了字段名时可以用 L 列出全部关键字，再从里面挑需要的配合 -o 使用。
+
+```bash
+ps L | grep -E \u0027pid|ppid|stat|etime\u0027
+```
+
+输出（节选）：
+
+```
+pid           PID      process ID
+ppid          PPID     parent process ID
+stat          STAT     multi-character process state
+etime         ELAPSED  elapsed time since the process was started
+```
+
+**统计进程数量**
+
+把表头去掉再数行数，就能知道当前一共有多少个进程，--no-headers 让计数更准确。
+
+```bash
+ps -e --no-headers | wc -l
+```
+
+输出：
+
+```
+213
+```
+
+注意这个数字会包含当前执行 ps 命令自身产生的进程，数量极大概率与实际值有一两个的出入。''',
+  ),
+  LinuxCommand(
+    name: 'renice',
+    category: CategoryId.process,
+    function: '调整已运行进程的谦让度与调度优先级',
+    basicUsage: '''```bash
+renice [-n 优先级 | --priority 优先级 | --relative 增量] [-g | -p | -u] 标识符...
+```
+
+renice 用来修改已经在运行的进程的调度优先级，也就是它的 niceness。它面对的是此刻就存在于系统里的进程，只要知道它们的编号或所属用户，就能当场改变这些进程占用 CPU 的积极程度。nice 值越小进程越优先，越大越谦让，合法范围同样是 -20 到 19。
+
+命令的第一个参数是目标值，后面的参数是被调整的对象。默认情况下这些对象被当作进程 ID，所以最省事的写法是 renice 10 1234，把 PID 为 1234 的进程调成 10。加上 -p 可以明确写出这是 PID，加上 -g 则把后续参数解释为进程组 ID，影响该组内所有进程；加上 -u 则按用户名或 UID 处理，一次调整该用户拥有的全部进程。几种标识符还能在同一条命令里混用，只是每次切换类型都要重新写上对应的选项。
+
+优先级默认是绝对值：renice 10 1234 就是把该进程的 nice 值直接设成 10，而不是在原来的基础上加 10。若想做相对调整，可以使用 --relative，它会在原有值上加减你给出的增量。需要注意 -n 的行为：在 Linux 上它默认也是设置绝对值，只有当环境变量 POSIXLY_CORRECT 被设置时才按相对值解释，所以 -n 用时最好放在所有参数的最前面，以免和后面的标识符混淆。
+
+权限规则需要记牢。普通用户只能调整自己拥有的进程，而且只能把 nice 值调大，也就是只能让进程变得更谦让，不能反向调小；一旦调大，普通用户通常没法再调回去，除非该用户的 nice 资源限制允许。只有 root 才能随意调整任何进程，并把它设成 -20 到 19 之间的任意值。实际使用中，19 意味着几乎只在系统空闲时才运行，0 是普通的基准值，负数则让进程跑得更积极。
+
+验证结果最直接的办法是用 ps 观察 NI 列。调整前后各执行一次 ps -o pid,ni,comm -p PID，对比 NI 从旧值变成新值即可；NI 就是 nice 值，PR 是调度器实际使用的优先级，普通分时进程里 PR = 20 + NI，数值越小越优先。还有一点值得留意：nice 值是按线程记录的，给某个 PID 调整不会自动波及它已有的子线程或子进程。''',
+    options: '''- `-n 优先级`：指定要设置的目标值。在 Linux 上默认按绝对值解释，例如 renice -n 10 -p 1234 把该进程直接设成 10；只有当环境变量 POSIXLY_CORRECT 被设置时才变成相对增量。这个选项可以省略，但一旦使用就必须放在命令的第一个参数位置，否则后面的数字可能被误当成标识符；同时它也能指定负数，前提是操作者有足够权限。
+
+- `--priority 优先级`：明确指定一个绝对值优先级，和默认行为一致，但不受 POSIXLY_CORRECT 环境变量影响。当脚本运行环境的变量设置不确定时，用这个长选项能保证“直接设成某个值”的语义不会改变。
+
+- `--relative 增量`：指定相对调整量，在进程原有 niceness 上加减给定的数值。例如原来 NI 是 10，执行 --relative 5 后变成 15；这个选项同样不受 POSIXLY_CORRECT 影响，适合“在当前基础上再让一点”的场景。
+
+- `-g, --pgrp`：把后面的标识符解释为进程组 ID，一次调整该进程组内的所有进程。进程组常对应一条管道或一次作业启动的整组命令，例如用 -g 9999 可以让流水线上的各个阶段一起变谦让。
+
+- `-p, --pid`：把后面的标识符解释为进程 ID，这是 renice 的默认行为。显式写出来主要用于在一长串参数中切换回 PID 模式，方便和其他类型标识符混用。
+
+- `-u, --user`：把后面的标识符解释为用户名称或 UID，一次调整该用户当前拥有的所有进程。它只影响此刻已存在的进程，不会给该用户以后新启动的任务设定默认值。
+
+- `-h, --help`：显示帮助信息并退出。帮助中列出了全部选项及语法格式，忘记某个长选项的写法时可以直接查它。
+
+- `-V, --version`：输出版本信息并退出。返回内容包含程序名、版本号和许可证说明，不同发行版自带的版本可能不同，排查语法差异时可以先确认版本。''',
+    examples: '''**按 PID 调整单个进程的优先级**
+
+把 PID 为 4821 的进程从 0 调到 10，让它更谦让。
+
+```bash
+renice 10 -p 4821
+```
+
+输出：
+
+```
+4821 (process ID) old priority 0, new priority 10
+```
+
+输出确认了调整成功：括号里是标识符类型，old priority 是调整前的 nice 值，new priority 是调整后的值。
+
+**省略 -n 直接给出目标值**
+
+renice 的第一个参数默认就是优先级，-n 可以省略。
+
+```bash
+renice 5 2371
+```
+
+输出：
+
+```
+2371 (process ID) old priority 0, new priority 5
+```
+
+这里的 5 是绝对值而不是增量，即使进程原来是 10，执行后也会变成 5（当然，往回调需要相应权限）。
+
+**调整前后用 ps 对比效果**
+
+先记录当前状态，调整后再看一次，用 NI 列确认变化。
+
+```bash
+ps -o pid,ni,comm -p 1234
+renice -n 15 -p 1234
+ps -o pid,ni,comm -p 1234
+```
+
+输出：
+
+```
+  PID  NI COMMAND
+ 1234   0 sleep
+1234 (process ID) old priority 0, new priority 15
+  PID  NI COMMAND
+ 1234  15 sleep
+```
+
+逐字段解释：PID 是进程编号；NI 是 nice 值，从 0 变成了 15；COMMAND 是进程名 sleep。中间的 renice 输出再次确认了 old 与 new 两个值，两者一致说明调整生效。
+
+**按进程组统一调整**
+
+用 -g 指定进程组 ID，一次改变整组进程。
+
+```bash
+renice 5 -g 9999
+```
+
+输出：
+
+```
+9999 (process group ID) old priority 0, new priority 5
+```
+
+括号里显示 process group ID 表明这次是按进程组处理；进程组常包含一条管道上的多个命令，适合整组一起降速。
+
+**按用户名调整其全部进程**
+
+用 -u 指定用户，影响该用户当前拥有的所有进程。
+
+```bash
+sudo renice 15 -u backup
+```
+
+输出（每个进程一行，PID 因环境而异）：
+
+```
+1001 (user ID) old priority 0, new priority 15
+1002 (user ID) old priority 0, new priority 15
+```
+
+这里显示的是用户 ID 而不是用户名，每一行对应一个进程；调大 nice 值不需要特权，但当进程较多时用 sudo 可以避免中途因权限中断。
+
+**用 --priority 明确指定绝对值**
+
+长选项的语义固定为绝对值，不受环境变量干扰。
+
+```bash
+renice --priority 10 -p 4821
+```
+
+输出：
+
+```
+4821 (process ID) old priority 10, new priority 10
+```
+
+即使原来已经是 10，命令仍会报告一次调整结果；在环境变量可能变化的脚本里，用 --priority 比 -n 更稳妥。
+
+**用 --relative 做相对调整**
+
+在原有 nice 值上增加指定的增量，而不是直接设成该值。
+
+```bash
+renice --relative 5 -p 4821
+```
+
+输出：
+
+```
+4821 (process ID) old priority 10, new priority 15
+```
+
+原来是 10，加 5 后变成 15；这正是与绝对值写法最明显的区别，适合“再让一点”的渐进调整。
+
+**一条命令混合多种标识符**
+
+不同类型标识符可以写在一起，每切换一种类型就重新写上对应选项。
+
+```bash
+renice +1 987 -u daemon root -p 32
+```
+
+输出（节选，标识符与数值因环境而异）：
+
+```
+987 (process ID) old priority 0, new priority 1
+32 (process ID) old priority 0, new priority 1
+100 (user ID) old priority 0, new priority 1
+```
+
+这里默认把 987 当作 PID，`-u daemon root` 把 daemon 和 root 两个用户的进程都设为 1，随后 `-p 32` 又切回 PID 模式。注意切换选项之后，它后面的所有参数都按新类型解释。
+
+**普通用户尝试调低自己的 nice 值被拒绝**
+
+普通用户只能把 nice 值调大，不能调小。
+
+```bash
+renice 5 -p 3001
+renice 0 -p 3001
+```
+
+输出：
+
+```
+3001 (process ID) old priority 0, new priority 5
+renice: failed to set priority for 3001 (process ID): Permission denied
+```
+
+第一条把值从 0 调大到 5，属于允许的操作；第二条想调回 0，属于提高优先级，因此被拒绝。这与 nice 的行为不同：nice 被拒绝后仍会继续执行，renice 则直接报错退出。
+
+**用 sudo 提高进程优先级**
+
+只有 root 才能把 nice 值设成负数。
+
+```bash
+sudo renice -n -10 -p 8123
+```
+
+输出：
+
+```
+8123 (process ID) old priority 0, new priority -10
+```
+
+负的 nice 值会让进程在竞争 CPU 时明显更优先；这项权限影响系统整体响应，操作前请确认目标进程确实值得提速。
+
+**把失控任务设成最谦让**
+
+遇到占用 CPU 过高的后台任务，可以先把它降到 19。
+
+```bash
+renice 19 -p 8123
+```
+
+输出：
+
+```
+8123 (process ID) old priority 0, new priority 19
+```
+
+19 意味着只有系统没有其他需求时该进程才明显推进，是很安全的“降温”手段；注意它只能影响 CPU 调度，磁盘 I/O 优先级需要用其他工具处理。
+
+**用 -p 明确指定多个 PID**
+
+显式写出 -p 可以让参数含义更清楚，也方便和后面的其他类型标识符区分。
+
+```bash
+renice 10 -p 2043 2044 2045
+```
+
+输出（每个 PID 一行）：
+
+```
+2043 (process ID) old priority 0, new priority 10
+2044 (process ID) old priority 0, new priority 10
+2045 (process ID) old priority 0, new priority 10
+```
+
+一次给出多个 PID 时，它们会被设成同一个目标值；如果其中某个进程刚好退出，renice 会针对那个 PID 单独报错，其余进程仍然调整成功。
+
+**查看帮助信息**
+
+```bash
+renice --help
+```
+
+输出（节选，因版本而异）：
+
+```
+Usage:
+ renice [-n] <priority> [-p|--pid] <pid>...
+ renice [-n] <priority>  -g|--pgrp <pgid>...
+ renice [-n] <priority>  -u|--user <user>...
+
+Options:
+ -g, --pgrp <id>        interpret argument as process group ID(s)
+ -p, --pid <id>         interpret argument as process ID(s)
+ -u, --user <name>      interpret argument as username(s)
+ -h, --help             display help text and exit
+ -V, --version          display version information and exit
+```
+
+帮助里清楚地列出了三种标识符选项以及帮助、版本选项的短长两种写法。
+
+**查看版本信息**
+
+```bash
+renice --version
+```
+
+输出（因版本而异）：
+
+```
+renice from util-linux 2.37.4
+```
+
+这一行的格式与 GNU 工具略有不同，它直接给出所属项目与版本号；确认版本有助于判断某些选项是否可用。''',
   ),
   LinuxCommand(
     name: 'sleep',
     category: CategoryId.process,
-    function: '暂停执行指定的时间',
-    basicUsage:
-        'sleep 让当前进程暂停指定的时间，然后继续。时间默认以秒为单位，也可以加后缀：s 秒、m 分钟、h 小时、d 天，还支持小数（sleep 0.5）。它看似简单，却是脚本里的重要工具：等待某个服务启动、制造测试间隔、控制循环节奏（while 循环里 sleep 1 就是每秒执行一次）。sleep 也常用于给异步操作留出缓冲时间。',
-    options: [
-      CommandOption('NUMBER[SUFFIX]', '时间及单位，如 5、2m、1.5s'),
-    ],
-    examples: [
-      CommandExample('sleep 5', '暂停 5 秒'),
-      CommandExample('sleep 2m', '暂停 2 分钟'),
-      CommandExample('while true; do echo hi; sleep 1; done', '每秒循环执行'),
-    ],
+    function: '让进程暂停执行一段指定的时间',
+    basicUsage: '''```bash
+sleep 时长[后缀]...
+```
+
+sleep 做的事情就是让当前进程"睡一会儿"：在指定的时间段内，进程挂起不再继续执行，也不占用 CPU，时间一到才自动醒来往下走。最简单的用法是 sleep 5，表示暂停 5 秒，期间终端看起来没有任何反应，光标停在那里，直到 5 秒后才回到命令提示符。
+
+它的参数是一个非负数，后面可以跟一个单位后缀：s 表示秒（不写后缀时默认就是秒）、m 表示分钟、h 表示小时、d 表示天。所以 sleep 30 是 30 秒，sleep 1m 是 1 分钟，sleep 2h 是 2 小时，sleep 1d 是一整天。参数还可以是小数，比如 sleep 0.5 表示半秒，sleep 1.5 表示一秒半，需要用更精细的单位时也能写成科学计数法，例如 sleep 1234e-3 等价于 1.234 秒。
+
+sleep 还允许一次给出多个时长参数，这时它会把所有参数加起来作为总时长。例如 sleep 1 2 3 会暂停 6 秒，这种写法在需要把"几分几秒"拆开表达时很顺手，比如 sleep 1m 30s 就是一分三十秒。
+
+在脚本里，sleep 最常见的用途是延时和轮询。想让两条命令之间隔开一段时间，就在中间插一句 sleep；想周期性检查某个条件是否成立，就把它放进 while 循环，每检查一次 sleep 几秒，这样既不会让循环空转吃满 CPU，也能按固定节奏反复确认状态。
+
+有个行为值得特别注意：sleep 是可以被信号打断的。默认情形下，如果你在 sleep 期间按下 Ctrl+C（向它发送 SIGINT），或者进程收到其他终止信号，它会立刻提前结束，不会睡满设定的时间，并以非零状态退出。在脚本中配合 trap 捕获信号时，这一点反而很有用——sleep 会因为信号的到来而立即返回，让脚本有机会处理信号后再继续执行后面的语句。''',
+    options: '''sleep 本身没有短选项，GNU coreutils 版本提供的选项只有下面两个，其余的"单位后缀"属于参数的一部分而非选项：
+
+- `--help`：显示命令的帮助信息并退出。帮助里会列出用法格式和可支持的单位后缀，当记不清写法时可以用它快速查阅。
+
+- `--version`：显示命令的版本号并退出。不同系统自带的 sleep 可能来自不同的工具集（GNU coreutils 与其他实现），行为细节略有差异，用它可以确认当前系统的版本。
+
+sleep 的时间参数支持四种单位后缀，写法是数字紧跟后缀、中间不留空格：`s` 表示秒（默认，可省略）、`m` 表示分钟、`h` 表示小时、`d` 表示天。数字可以是整数，也可以是小数或科学计数法；参数是多个时按总和计时。另外，某些实现还支持一个特殊的取值 inf，表示无限期休眠，直到被信号打断为止。''',
+    examples: '''**暂停指定的秒数**
+
+最基本的用法，让进程暂停 5 秒。命令执行期间终端没有输出，5 秒后才返回提示符。
+
+```bash
+sleep 5
+```
+
+执行后等待 5 秒，屏幕上不会打印任何内容，也没有输出块——sleep 正常完成时不产生输出，靠"卡住"的时间体现效果。
+
+**用单位后缀指定分、时、天**
+
+后缀让长时段表达更直观，下面分别暂停 1 分钟、2 小时和 1 天。
+
+```bash
+sleep 1m
+sleep 2h
+sleep 1d
+```
+
+同样没有输出，只是分别等待 1 分钟、2 小时和 24 小时后返回。注意数字和后缀之间不能留空格，写成 `sleep 1 m` 会被当成两个参数而报错。
+
+**用小数实现亚秒级延时**
+
+参数是小数时可以按不足一秒的精度休眠，适合比整秒更短的间隔。
+
+```bash
+sleep 0.5
+sleep 1.5
+```
+
+分别暂停半秒和一秒半，无输出。写小数时在某些非英语区域设置下需要用逗号作小数点，日常用点号即可。
+
+**用科学计数法表示毫秒与微秒**
+
+指数写法可以精确表示很小的时长，下面等价于 1.234 秒加 567.89 微秒。
+
+```bash
+sleep 1234e-3 567.89e-6
+```
+
+无输出，总共暂停约 1.234568 秒。这是 GNU sleep 支持的写法，便于在脚本里表达毫秒级精度。
+
+**多个参数自动累加**
+
+给出的多个时长会相加，下面三条命令的等待总时长相同。
+
+```bash
+sleep 1m 30s
+sleep 90
+sleep 30s 1m
+```
+
+三者都暂停 90 秒，无输出。参数顺序不影响结果，因为 sleep 只是把它们求和。
+
+**用 time 测量 sleep 的实际耗时**
+
+把 sleep 交给 time，可以直观看到它几乎不消耗 CPU，时间都花在等待上。
+
+```bash
+time sleep 2
+```
+
+输出（bash 的 time 关键字格式，具体数值因机器而异）：
+
+```
+real    0m2.002s
+user    0m0.001s
+sys     0m0.001s
+```
+
+逐行解释：
+
+- `real    0m2.002s`：从命令开始到结束实际流逝的墙钟时间，约 2 秒，末尾多出的零点零几秒是进程调度开销。
+- `user    0m0.001s`：进程在用户态消耗的 CPU 时间，几乎为零。
+- `sys     0m0.001s`：进程陷入内核态消耗的 CPU 时间，也几乎为零。
+
+可以看到 real 远大于 user 与 sys 之和，这正是 sleep 的特征——这两秒里进程一直挂起休眠，没有占用 CPU，时间都花在"等"上面。
+
+**循环轮询等待文件出现**
+
+sleep 与 while 循环配合，可以按固定节奏反复检查条件，避免忙等。
+
+```bash
+while [ ! -f /tmp/ready ]; do
+  sleep 2
+done
+echo "文件已就绪"
+```
+
+执行后每 2 秒检查一次 `/tmp/ready` 是否存在，文件一旦出现，循环结束，输出：
+
+```
+文件已就绪
+```
+
+如果文件迟迟不出现，命令会一直等待，需要另开终端创建文件或按 Ctrl+C 终止。
+
+**做简单的倒计时**
+
+在循环里逐秒打印数字并 sleep 一秒，就能做出倒计时效果。
+
+```bash
+for i in 3 2 1; do echo "\$i"; sleep 1; done; echo "出发"
+```
+
+输出（每秒冒出一行）：
+
+```
+3
+2
+1
+出发
+```
+
+这里 sleep 的作用是让每行之间隔开 1 秒，否则数字会一次性全部打印出来。
+
+**在两条命令之间插入延时**
+
+有时需要让后一条命令晚一点执行，直接在中间放一个 sleep。
+
+```bash
+echo "准备启动"
+sleep 5
+echo "启动完成"
+```
+
+输出（两行之间相隔 5 秒）：
+
+```
+准备启动
+启动完成
+```
+
+这种写法常用于给前一个动作留出生效时间，比如服务启动后等几秒再健康检查。
+
+**被信号中断时提前结束**
+
+sleep 默认会响应终止信号，用 Ctrl+C 打断后不会睡满设定时间。
+
+```bash
+sleep 100
+```
+
+按下 Ctrl+C 后进程立即结束，查看退出码：
+
+```bash
+echo \$?
+```
+
+输出：
+
+```
+130
+```
+
+130 等于 128 加 2，表示进程是被编号为 2 的 SIGINT 信号终止的。这说明 sleep 被信号打断后返回的是非零状态，而不是正常完成时的 0。
+
+**在脚本中用 trap 捕获信号**
+
+因为 sleep 会被信号打断并立即返回，配合 trap 就能让脚本及时响应外部信号。
+
+```bash
+trap \u0027echo "收到 INT 信号"\u0027 INT
+sleep 30
+echo "继续执行"
+```
+
+运行后按 Ctrl+C，输出：
+
+```
+收到 INT 信号
+继续执行
+```
+
+sleep 被信号打断后，trap 里的提示先打印，随后脚本接着执行 sleep 后面的语句。若没有这个特性，脚本就得等满 30 秒才处理信号。
+
+**重试时做递增退避**
+
+网络或依赖服务不稳定时，失败后 sleep 一会儿再重试，间隔逐次加大，可以减轻对方压力。
+
+```bash
+for i in 1 2 3; do
+  ping -c1 example.com >/dev/null && break
+  sleep \$((i * 5))
+done
+```
+
+无输出（结果都被重定向到 `/dev/null`）。第 1 次失败等 5 秒、第 2 次失败等 10 秒、第 3 次失败等 15 秒，只要有一次成功就跳出循环。这种"越失败等得越久"的策略叫退避。
+
+**降低高频轮询的 CPU 占用**
+
+在需要一直运行的监视循环里加一个 sleep，避免循环以 CPU 全速空转。
+
+```bash
+while true; do
+  date +%T
+  sleep 10
+done
+```
+
+输出（每 10 秒一行，时间递增）：
+
+```
+10:21:44
+10:21:54
+10:22:04
+```
+
+按 Ctrl+C 终止。sleep 在这里把检查频率限制为每 10 秒一次，是守护式循环里最常见的节流手段。
+
+**无限期休眠**
+
+某些实现支持 inf 这个取值，让进程一直睡下去直到被信号唤醒，常用于保持脚本或容器存活。
+
+```bash
+sleep inf
+```
+
+执行后没有任何输出，进程会一直挂起，只能靠 Ctrl+C 或其他信号终止。注意并非所有版本的 sleep 都支持 inf，使用前可以先用 `sleep --help` 确认。
+
+**查看版本与帮助**
+
+需要确认当前系统 sleep 的版本或支持的写法时，用这两个选项快速查阅。
+
+```bash
+sleep --version
+sleep --help
+```
+
+`--version` 输出类似（因系统而异）：
+
+```
+sleep (GNU coreutils) 9.4
+Copyright (C) 2023 Free Software Foundation, Inc.
+```
+
+`--help` 则会打印用法格式和单位后缀说明。不同发行版自带 sleep 的来源不同，输出文字会有差别，但基本用法一致。''',
+  ),
+  LinuxCommand(
+    name: 'time',
+    category: CategoryId.process,
+    function: '测量命令执行所消耗的时间与系统资源',
+    basicUsage: '''```bash
+time 命令 [参数...]
+```
+
+time 用来测量一条命令从头到尾跑了多久，以及这段时间都花在了什么地方。用法非常直接：把想测量的命令写在 time 后面，命令正常执行，等它结束后，time 会把统计信息打印到终端上。例如 time sleep 2 会让进程睡 2 秒，然后给出三行结果，告诉你实际过去了多久、其中有多少是 CPU 在计算、有多少是内核在处理。
+
+这三行信息的区别很有价值：墙钟时间是从启动到结束真正流逝的时间，它包含等待 I/O、睡眠、被别的进程抢占等所有时间；用户态时间是进程自己在用户态做计算消耗的 CPU 时间；内核态时间是进程因为系统调用、文件读写等陷入内核所消耗的 CPU 时间。把它们放在一起看，就能判断一条命令到底是慢在 CPU 计算上，还是慢在等待磁盘、网络这类 I/O 上——如果墙钟时间远大于用户态加内核态之和，说明大部分时间都在等待。
+
+time 常用于比较两种写法的快慢、排查脚本为什么耗时、确认某个操作是不是卡在等待上。要注意的是，统计信息默认写到标准错误而不是标准输出，所以当你把命令的输出用管道接走或重定向到文件时，时间信息通常仍会留在终端上，不会被一起写入文件；如果需要把它保存下来，得用相应选项显式指定输出文件或借助 shell 的重定向。另外 time 测量的是它后面那条命令本身，测量对象越纯粹，结果越有参考价值。''',
+    options: '''在很多 shell（例如 bash）里，直接输入 time 调用的是 shell 自带的 time 关键字，它只输出固定的三行时间信息，能力有限；而系统里通常还有一个独立的 /usr/bin/time 程序，选项丰富得多，能自定义输出格式、把结果写入文件、给出内存与 I/O 等详细统计。由于 shell 关键字会被优先解析，想用功能完整版就必须写全路径 /usr/bin/time。下面列出的选项都属于这个外部命令；shell 关键字只支持 time -p 这类简单形式，并不认识 -v、-f、-o 等。
+
+- `-f 格式`，`--format=格式`：用指定的格式字符串输出统计信息，是最灵活的方式。格式里普通文字原样打印，反斜杠转义 \\t、\\n、\\\\ 会被解释，百分号后跟一个字母表示一项数据。例如 `-f \u0027%e 秒, 退出码 %x\u0027` 只打印耗时和退出状态。它还可能覆盖环境变量 TIME 里设定的格式。
+
+- `-p`，`--portability`：使用可移植的 POSIX 输出格式，即固定三行 real、user、sys，单位为秒。当脚本需要在不同系统间通用、只想要标准的时间信息时用它，输出形如 `real 2.00`、`user 0.00`、`sys 0.00`。shell 关键字也支持 time -p。
+
+- `-o 文件`，`--output=文件`：把统计信息写入指定文件，而不是默认的终端（标准错误）。需要长期记录多次测量的结果时很有用；注意默认情况下它是覆盖写入，文件原有内容会被清掉。
+
+- `-a`，`--append`：与 -o 配合使用，把统计信息追加到文件末尾而不是覆盖。做多组对比实验、想把每次结果都保留下来时，用 `-o log -a` 就能累积记录。
+
+- `-v`，`--verbose`：输出非常详细的资源统计，包括用户态与内核态时间、CPU 占用率、墙钟时间、各类内存大小、缺页次数、上下文切换次数、文件系统 I/O、信号数、页大小和退出状态等。想深入了解命令的资源消耗、排查内存或 I/O 问题时用它。
+
+- `-q`，`--quiet`：不报告程序的异常终止（被信号杀死）或非零退出状态。默认情形下，如果被计时命令异常结束，time 会附带一句警告；加上 -q 后这类提示被抑制，只保留统计数字。
+
+- `--help`：显示命令的帮助信息并退出，列出各选项与默认格式串。
+
+- `-V`，`--version`：显示版本号并退出。
+
+- `--`：表示选项结束，其后的内容都作为要执行的命令及其参数，当命令名以减号开头时用得着。
+
+-f 的格式占位符按类别整理如下。时间相关：`%e` 是以秒为单位的墙钟耗时（小数），`%E` 是同样的耗时但写成 [时:]分:秒，`%U` 是用户态 CPU 秒数，`%S` 是内核态 CPU 秒数，`%P` 是 CPU 占用百分比（约等于 (%U+%S)/%e）。内存相关：`%M` 是进程生命周期内的最大常驻集大小（单位 KB，最常用，代表物理内存峰值），`%t` 是平均常驻集，`%K` 是平均总内存（数据+栈+代码），`%D` 是平均私有数据区，`%p` 是平均私有栈，`%X` 是平均共享代码段，`%Z` 是系统页大小（字节）。页错误与切换：`%F` 是主要缺页次数（需要读磁盘），`%R` 是次要缺页次数（可从已有页恢复），`%W` 是换出次数，`%c` 是非自愿上下文切换次数（时间片到期被抢占），`%w` 是自愿上下文切换次数（主动让出 CPU，如等待 I/O）。I/O 与其他：`%I` 是文件系统输入次数，`%O` 是文件系统输出次数，`%r` 是接收的套接字消息数，`%s` 是发送的套接字消息数，`%k` 是进程收到的信号数，`%C` 是被计时命令名及其参数，`%x` 是命令的退出状态。写格式时用 `%%` 表示一个真正的百分号。''',
+    examples: '''**测量 sleep 的墙钟时间与 CPU 时间**
+
+最经典的例子，用 shell 的 time 测量一次 2 秒的休眠，展示三条固定输出。
+
+```bash
+time sleep 2
+```
+
+输出（bash 的 time 关键字格式，数值因机器而异）：
+
+```
+real    0m2.002s
+user    0m0.001s
+sys     0m0.001s
+```
+
+逐行解释：
+
+- `real    0m2.002s`：实际流逝的墙钟时间，约 2 秒，多出的 0.002 秒是进程调度等开销。它包含等待、睡眠和 I/O 的全部时间。
+- `user    0m0.001s`：进程在用户态消耗的 CPU 时间，几乎为零。
+- `sys     0m0.001s`：进程在内核态消耗的 CPU 时间，也几乎为零。
+
+real 远大于 user 与 sys 之和，说明这 2 秒进程一直挂起休眠，没有真正占用 CPU。这正是区分"慢在等待"和"慢在计算"的关键信号。
+
+**用 POSIX 格式输出**
+
+time -p 给出传统三行格式，适合写进对格式有要求的脚本。
+
+```bash
+time -p sleep 1
+```
+
+输出：
+
+```
+real 1.00
+user 0.00
+sys 0.00
+```
+
+这里没有 `0m...s` 的时分秒包装，直接是秒数，便于程序解析。shell 关键字同样支持 time -p。
+
+**调用外部 time 的 POSIX 格式**
+
+写全路径可以明确使用外部程序，再用 -p 得到可移植输出。
+
+```bash
+/usr/bin/time -p sleep 1
+```
+
+输出：
+
+```
+real 1.00
+user 0.00
+sys 0.00
+```
+
+注意如果直接写 `time -p`，shell 会用自带关键字处理；写 `/usr/bin/time` 才是功能完整的外部命令。
+
+**用 -f 自定义输出格式**
+
+-f 可以只挑出你关心的字段，做成简洁的一行报告。
+
+```bash
+/usr/bin/time -f \u0027耗时 %e 秒, 用户态 %U, 内核态 %S, 退出码 %x\u0027 sleep 1
+```
+
+输出：
+
+```
+耗时 1.00 秒, 用户态 0.00, 内核态 0.00, 退出码 0
+```
+
+`%e` 是墙钟秒数，`%U`、`%S` 是两种 CPU 时间，`%x` 是被计时命令的退出状态。想加内存峰值就再加 `%M`。
+
+**输出详细的资源统计（逐字段解释）**
+
+-v 一次性给出它能统计到的全部信息，适合深入排查。
+
+```bash
+/usr/bin/time -v sleep 1
+```
+
+输出（典型结果，具体数值因系统与命令而异）：
+
+```
+Command being timed: "sleep 1"
+User time (seconds): 0.00
+System time (seconds): 0.00
+Percent of CPU this job got: 0%
+Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.00
+Average shared text size (kbytes): 0
+Average unshared data size (kbytes): 0
+Average stack size (kbytes): 0
+Average total size (kbytes): 0
+Maximum resident set size (kbytes): 0
+Average resident set size (kbytes): 0
+Major (requiring I/O) page faults: 0
+Minor (reclaiming a frame) page faults: 108
+Voluntary context switches: 1
+Involuntary context switches: 2
+Swaps: 0
+File system inputs: 0
+File system outputs: 0
+Socket messages sent: 0
+Socket messages received: 0
+Signals delivered: 0
+Page size (bytes): 4096
+Exit status: 0
+```
+
+逐字段解释：
+
+- `Command being timed`：被计时的命令行，即 `sleep 1`。
+- `User time (seconds)`：用户态 CPU 秒数，`sleep` 几乎不计算所以是 0。
+- `System time (seconds)`：内核态 CPU 秒数，同样接近 0。
+- `Percent of CPU this job got`：进程占用 CPU 的百分比，约等于 (用户态+内核态)/墙钟时间，休眠进程自然接近 0%。
+- `Elapsed (wall clock) time`：实际流逝的墙钟时间，写成 分:秒，这里是 1 秒。
+- `Average shared text size`：平均共享代码段大小（KB）。
+- `Average unshared data size`：平均私有数据段大小（KB）。
+- `Average stack size`：平均栈大小（KB）。
+- `Average total size`：平均总内存大小（KB）。
+- `Maximum resident set size`：峰值常驻集大小（KB），即进程占用的物理内存最高峰，是判断内存消耗最重要的指标；这个字段对应格式占位符 `%M`。
+- `Average resident set size`：平均常驻集大小（KB）。
+- `Major (requiring I/O) page faults`：主要缺页次数，需要从磁盘读入页面，代价高；0 表示没有发生磁盘换页。
+- `Minor (reclaiming a frame) page faults`：次要缺页次数，只需更新页表、数据仍在内存，开销小。
+- `Voluntary context switches`：自愿上下文切换次数，进程主动让出 CPU（如等待 I/O）。
+- `Involuntary context switches`：非自愿上下文切换次数，时间片到期被调度器抢占。
+- `Swaps`：进程被换出到交换区的次数。
+- `File system inputs` / `File system outputs`：文件系统输入、输出次数，反映磁盘 I/O 的频繁程度。
+- `Socket messages sent` / `Socket messages received`：发送、接收的套接字消息数，反映网络活动。
+- `Signals delivered`：进程运行期间收到的信号数量。
+- `Page size (bytes)`：系统内存页的字节大小，是系统常量，常见值为 4096。
+- `Exit status`：被计时命令的退出状态，0 表示正常结束。
+
+**把统计结果写入文件**
+
+-o 把结果存到文件，方便留存与回看，而不是混在终端输出里。
+
+```bash
+/usr/bin/time -o timing.log sleep 1
+cat timing.log
+```
+
+输出：
+
+```
+0.00user 0.00system 0:01.00elapsed 0%CPU (0avgtext+0avgdata 0maxresident)k
+0inputs+0outputs (0major+108minor)pagefaults 0swaps
+```
+
+这是外部 time 的默认格式串写入文件的结果。不指定 -o 时这些内容会打印到标准错误。
+
+**追加记录而不覆盖**
+
+配合 -a，多次测量的结果会依次累加到同一文件末尾。
+
+```bash
+/usr/bin/time -o timing.log -a sleep 1
+/usr/bin/time -o timing.log -a sleep 2
+```
+
+文件里会先后出现两段统计（分别对应 1 秒和 2 秒）。若不加 -a，第二条会覆盖掉第一条。做一组对比实验时这个用法很实用。
+
+**只关注内存峰值**
+
+用 -f 配合 %M，可以在脚本里提取命令的内存占用峰值。
+
+```bash
+/usr/bin/time -f \u0027最大常驻集: %M KB\u0027 ls
+```
+
+输出（数值因系统而异）：
+
+```
+最大常驻集: 1536 KB
+```
+
+`%M` 给出进程生命周期内占用的物理内存峰值，单位是 KB，常用来监控程序是否吃内存。
+
+**测量管道命令**
+
+外部 time 只能直接计时一条命令；要测量整条管道，用 sh -c 把管道包起来作为单个命令。
+
+```bash
+/usr/bin/time -f \u0027%e 秒\u0027 sh -c \u0027cat /var/log/syslog | grep -c error\u0027
+```
+
+输出：
+
+```
+0.03 秒
+```
+
+如果写成 `/usr/bin/time -f ... cat file | grep ...`，time 只会作用在 cat 上，管道后半段不计入。而 shell 关键字 `time cat file | grep ...` 默认测量的是整条管道。
+
+**用 TIMEFORMAT 调整 shell time 的输出**
+
+bash 允许用环境变量 TIMEFORMAT 自定义关键字 time 的格式，不必调用外部命令。
+
+```bash
+TIMEFORMAT=\u0027耗时 %3R 秒\u0027; time sleep 1
+```
+
+输出：
+
+```
+耗时 1.001 秒
+```
+
+`%R` 表示墙钟秒数，`%3R` 指定保留 3 位小数。这是 shell 关键字特有的定制方式，和外部 time 的 -f 是两套不同的语法。
+
+**比较两条命令的快慢**
+
+把两条命令分别计时，就能量化它们的性能差异。
+
+```bash
+time sh -c \u0027for i in \$(seq 1 1000); do echo \$i; done\u0027
+time sh -c \u0027for i in \$(seq 1 1000); do printf "%s\\n" \$i; done\u0027
+```
+
+每条命令后面各跟一组 real/user/sys 输出。比较 real 行即可看出哪一种写法更快。测量时尽量保持环境一致、多跑几次取平均，结果才可靠。
+
+**观察等待型与计算型命令的区别**
+
+对比 sleep 与真正消耗 CPU 的命令，能直观看到 real 与 user+sys 的关系。
+
+```bash
+time sleep 2
+time sh -c \u0027while :; do :; done\u0027 &
+```
+
+第一组输出中 real 约 2 秒而 user、sys 接近 0；第二条是个 CPU 密集循环（演示时记得用 kill 结束它），其 user 时间会随 real 一起增长。前者慢在等待，后者忙在计算。
+
+**运行异常结束时抑制警告**
+
+当被计时命令失败或被信号终止时，time 默认会附加警告；-q 可以关掉它。
+
+```bash
+/usr/bin/time -q -f \u0027退出码 %x\u0027 sh -c \u0027exit 3\u0027
+```
+
+输出：
+
+```
+退出码 3
+```
+
+不加 -q 时，对于非零退出或非正常终止还会多打印一句提示。在脚本里只要数字、不想要额外文字时用 -q 更干净。
+
+**查看帮助与版本**
+
+需要确认当前外部 time 的选项或版本时，用这两个参数快速查阅。
+
+```bash
+/usr/bin/time --help
+/usr/bin/time --version
+```
+
+`--version` 输出类似（因系统而异）：
+
+```
+GNU time 1.9
+```
+
+注意 shell 关键字 time 本身没有 --help 这样的选项，这些属于 /usr/bin/time 程序。''',
+  ),
+  LinuxCommand(
+    name: 'timeout',
+    category: CategoryId.process,
+    function: '在指定时间内运行命令超时则终止它',
+    basicUsage: '''```bash
+timeout [选项] 时长 命令 [参数...]
+```
+
+timeout 给一条命令加上运行时间上限：它在规定的时长内运行命令，一旦超过时间就把命令终止掉。写法是把时长放在命令前面，命令本身照常执行。如果命令在时限内自己跑完了，timeout 就返回命令原本的退出状态，就好像没干预过；如果到了时间命令还在运行，timeout 会向它发送一个信号（默认是 TERM），并把自己的退出码设为 124，用这个特定的数字告诉调用者"这次是因为超时才结束的"。
+
+时长是一个数字，后面可以跟单位后缀：s 表示秒（默认）、m 表示分钟、h 表示小时、d 表示天，也支持小数，比如 0.5 秒。把时长写成 0 表示不设超时，等于禁用这项限制。实际能精确到多少取决于系统负载，亚秒级的超时尤其会受调度影响。
+
+这个命令最常见的用途是防止某个操作无限期卡住。例如给网络请求、等待某个文件出现、或者可能死循环的脚本设置上限，到了时间就自动收场，不至于让整个流程一直挂在那里。超时后发送的默认信号 TERM 是"请求退出"，多数程序会响应它而干净地结束；但也有程序会忽略或阻塞这个信号，导致迟迟不退，这时就需要额外手段强制把它杀掉。判断超时与否主要看退出码：124 明确表示超时，而 0 表示命令自行正常完成，其他值则来自命令自身或执行失败。''',
+    options: '''- `-s 信号`，`--signal=信号`：指定超时后发送给命令的信号，默认是 TERM。信号可以写名字也可以写编号，名字前面的 SIG 前缀可以省略，例如 `HUP`、`INT`、`TERM`、`KILL` 分别等价于 `SIGINT` 等，编号写法如 `1`、`2`、`9`、`15`。当程序对 TERM 无动于衷时，可以换成更强的信号，比如 `-s KILL` 直接强杀。注意信号名大小写不敏感，但拼错会导致 timeout 报错。
+
+- `-k 时长`，`--kill-after=时长`：在发出第一个超时信号之后，再等待这段时长，若命令仍未终止就补发 KILL 信号强制杀死。这是对付"忽略信号"或"清理工作太久"的程序的利器。要特别留意计时起点：这段等待是从发送初始信号那一刻开始算，而不是从命令启动开始算。若主时长或这个时长为 0，则该选项不起作用。
+
+- `-p`，`--preserve-status`：超时时返回被管理命令自身的退出状态，而不是固定的 124。当命令可能长时间运行、你更关心它最终是怎么结束的时候用它，例如超时导致命令被 TERM 终止，此时返回 128+15=143，能区分不同信号造成的结束。
+
+- `-f`，`--foreground`：不为被管理的命令单独创建后台进程组，让它能正常使用前台终端。这个选项用于不从交互式 shell 调用 timeout 的场景：一是命令本身是交互式的、需要从终端读取输入；二是希望用户能直接从终端给命令发信号（比如按 Ctrl+C）。在这种模式下，命令派生出的子进程不会受超时约束，也不会向命令发送 SIGCONT。
+
+- `-v`，`--verbose`：超时发送信号时，往标准错误输出一条诊断信息，明确说明向哪个命令发了什么信号。调试脚本、确认超时逻辑是否按预期触发时很有用，能让你在日志里看到"确实是因为超时而发了信号"。
+
+- `--help`：显示命令的帮助信息并退出。
+
+- `--version`：显示版本号并退出。
+
+信号写法需要一点说明：既可以用名字也可以用数字，常见的有 HUP(1)、INT(2)、QUIT(3)、KILL(9)、TERM(15)。其中 KILL(9) 无法被捕获或忽略，是最彻底的强制终止手段；TERM(15) 是默认的"请退出"信号，给程序留出清理的机会。写 `-s 9` 和 `-s KILL` 效果相同。''',
+    examples: '''**限制命令最长运行时间**
+
+给一条长命令设置 3 秒上限，到点就终止，并查看退出码。
+
+```bash
+timeout 3 sleep 10
+echo \$?
+```
+
+输出：
+
+```
+124
+```
+
+`sleep 10` 本来要睡 10 秒，但 `timeout 3` 在 3 秒后发出 TERM 信号把它终止，timeout 自身以 124 退出。124 是"因超时而结束"的专用退出码，命令没有任何标准输出。
+
+**命令按时完成时返回原状态**
+
+如果命令在时限内结束，timeout 不干预，返回命令自己的退出码。
+
+```bash
+timeout 20 sleep 1
+echo \$?
+```
+
+输出：
+
+```
+0
+```
+
+`sleep 1` 只用 1 秒，远小于 20 秒上限，于是正常完成，退出码 0。这说明 timeout 不会改变按时完成任务的结果。
+
+**用 -v 看到底发了什么信号**
+
+加上 -v 后，超时发送的每种信号都会打印到标准错误，便于确认。
+
+```bash
+timeout -v 1 sleep 5
+```
+
+输出（标准错误）：
+
+```
+timeout: sending signal TERM to command \u0027sleep\u0027
+```
+
+退出码仍是 124。这条诊断信息说明 timeout 确实在 1 秒后向 sleep 发送了 TERM 信号，排查"到底有没有触发超时"时一目了然。
+
+**用 -s 指定信号名**
+
+把超时信号从默认的 TERM 换成 INT。
+
+```bash
+timeout -s INT 1 sleep 5
+echo \$?
+```
+
+输出：
+
+```
+124
+```
+
+1 秒后发送 INT（同 Ctrl+C 的信号），sleep 被中断，timeout 仍以 124 退出。退出码 124 只看"是否超时"，与发送哪种信号无关。
+
+**用信号编号写法**
+
+信号可以用数字指定，`9` 代表 KILL。
+
+```bash
+timeout -s 9 1 sleep 5
+echo \$?
+```
+
+输出：
+
+```
+137
+```
+
+`-s 9` 等价于 `-s KILL`，超时后直接强杀。退出码 137 等于 128+9，表示是被 KILL 信号终止的——这与默认的 124 不同，因为这里 timeout 自身也是以发送 KILL 结束，返回 137。
+
+**用 -k 强制杀死顽固进程**
+
+当命令忽略第一个信号时，-k 能在宽限期后补一个 KILL。这里用 env 让 sleep 忽略 INT，以演示效果（需要较新的 coreutils）。
+
+```bash
+timeout -s INT -k 3 5 env --ignore-signal=INT sleep 20
+echo \$?
+```
+
+输出：
+
+```
+137
+```
+
+过程是这样的：第 5 秒发出 INT，但 sleep 被设置成忽略 INT 所以活着；再过 3 秒（即第 8 秒）timeout 补发 KILL，进程被强杀，退出码 137。注意 -k 的 3 秒是从发 INT 之后开始算，不是从启动算起。
+
+**用 --preserve-status 保留命令的退出状态**
+
+希望超时后返回命令被信号终止的真实状态，而不是 124 时用这个选项。
+
+```bash
+timeout --preserve-status 1 sleep 5
+echo \$?
+```
+
+输出：
+
+```
+143
+```
+
+sleep 被 TERM（编号 15）终止，退出状态是 128+15=143。加上 --preserve-status 后，timeout 把这个状态透传出来，从而能区分是被 TERM、INT 还是其他信号结束的。
+
+**让交互式命令正常使用终端**
+
+用 --foreground 运行需要从终端读输入的命令，避免它被放到独立进程组后失去终端控制权。
+
+```bash
+timeout --foreground 10 bash
+```
+
+运行后进入一个最多存活 10 秒的子 shell，可以正常输入命令，10 秒后 timeout 结束它。若不加 --foreground，被管理命令在非交互场景可能无法访问前台终端；此模式下命令的子进程不会受超时约束，也不会额外收到 SIGCONT。
+
+**配合 sleep 做等待超时控制**
+
+给"反复检查、直到条件成立"的循环加上时限，避免无限等下去。
+
+```bash
+timeout 10 sh -c \u0027while ! ping -c1 example.com >/dev/null 2>&1; do sleep 1; done\u0027
+echo \$?
+```
+
+输出（网络始终不通时）：
+
+```
+124
+```
+
+循环每秒 ping 一次，10 秒内都没成功就被 timeout 终止，返回 124。若期间 ping 通了，循环正常结束，退出码为 0。这种"等某件事发生，但最多等 N 秒"的写法在脚本里非常常见。
+
+**取消超时限制**
+
+时长写 0 表示不设限，命令想跑多久跑多久。
+
+```bash
+timeout 0 sleep 1
+echo \$?
+```
+
+输出：
+
+```
+0
+```
+
+因为超时被禁用，sleep 1 正常完成，退出码 0。这在根据配置动态决定是否启用超时时很有用：传入 0 就等于关掉限制。
+
+**使用小数时长**
+
+短于 1 秒的超时可以直接用小数表达。
+
+```bash
+timeout 0.5 sleep 5
+```
+
+输出：
+
+```
+124
+```
+
+0.5 秒后即触发超时。极短的超时受系统调度影响，实际触发时间可能略有偏差，做亚秒级控制时要留有裕量。
+
+**区分命令不存在与无法执行**
+
+timeout 用不同的退出码报告自身的执行失败。
+
+```bash
+timeout 5 no_such_command_xyz
+echo \$?
+```
+
+输出：
+
+```
+127
+```
+
+127 表示"找不到命令"；若命令存在但没有执行权限则是 126；125 表示 timeout 自身出错。它们与表示超时的 124 相互区别，便于脚本分别处理。
+
+**在脚本里根据退出码判断结果**
+
+利用 124 这个特定值，脚本可以区分"超时"与"命令自己失败"。
+
+```bash
+timeout 5 rsync -a bigfile /backup/
+code=\$?
+if [ "\$code" -eq 124 ]; then
+  echo "备份超时"
+else
+  echo "结束，退出码 \$code"
+fi
+```
+
+若 5 秒内没传完，输出：
+
+```
+备份超时
+```
+
+这样脚本能对超时做专门处理（如重试、告警），而不把它和命令自身的错误混为一谈。
+
+**查看帮助与版本**
+
+需要确认本机 timeout 支持的选项或版本时查阅。
+
+```bash
+timeout --help
+timeout --version
+```
+
+`--version` 输出类似（因系统而异）：
+
+```
+timeout (GNU coreutils) 9.4
+```
+
+不同 coreutils 版本对 --foreground、--preserve-status 等选项的支持可能略有差异，遇到问题可先用 --help 确认。''',
+  ),
+  LinuxCommand(
+    name: '调整好后按 W',
+    category: CategoryId.process,
+    function: '动态监视系统的处理器与内存使用情况及各进程资源占用',
+    basicUsage: '''```bash
+top [选项]
+```
+
+top 是一个持续运行的系统监视器。启动后它会占据整个终端窗口，默认每隔几秒刷新一次，在屏幕上半部分显示系统整体状态，在下半部分列出当前进程，并按 CPU 占用从高到低排列。最上面的进程就是当前最消耗处理器的那一个，所以一进 top 就能立刻知道是谁在吃满资源。
+
+屏幕顶部通常有五行摘要信息，依次是运行时间与负载、任务数量统计、CPU 时间构成、物理内存使用和交换分区使用。下半部分是一张进程表，每行代表一个进程，列出 PID、所属用户、优先级、nice 值、虚拟内存、常驻内存、共享内存、状态、CPU 占用、内存占用、累计 CPU 时间和命令名。这些信息组合起来，可以回答"系统现在忙不忙""忙在哪里""是哪个进程在忙"这几个核心问题。
+
+top 的交互性很强，运行时可以按各种键改变它的行为。按 P 按 CPU 排序、按 M 按内存排序、按 k 给进程发信号、按 q 退出，这些都是高频操作。刷新间隔、显示字段、配色和是否显示进程树也都可以随时调整，调整结果还能保存下来供下次启动使用。
+
+top 也支持非交互的批处理模式，用 -b 启动、配合 -n 指定刷新次数，就能把结果重定向到文件或交给其他命令处理。这种方式适合写监控脚本、定时采集快照，或者在没有交互式终端的环境里查看系统状态。需要注意 -p、-u、-U 这几个筛选选项彼此互斥，同一条命令里只能选一个来用。''',
+    options: '''- `-d 秒数`：设置屏幕刷新间隔，覆盖配置文件中的默认值，支持小数秒例如 -d 0.5。间隔不宜设成 0，那样会几乎不间断刷新，既看不清也增加系统负担。--delay 是对应的长选项。
+
+- `-p PID列表`：只监控指定 PID，可写为逗号分隔的列表如 -p 1,2048，也可重复写 -p1 -p2048，最多支持 20 个 PID。PID 0 代表 top 自身。它和 -u、-U 互斥。--pid 是长选项形式。
+
+- `-u 用户名`：只显示有效用户 ID 或用户名匹配的进程。用户名前加 ! 表示排除该用户。它和 -p、-U 互斥。--filter-only-euser 是长选项形式。
+
+- `-U 用户名`：只显示真实、有效、已保存或文件系统用户中任一匹配指定用户的进程，范围比 -u 更广；同样支持在前面加 ! 表示排除。它和 -p、-u 互斥。--filter-any-user 是长选项形式。
+
+- `-b`：以批处理模式启动，适合把输出送给其他程序或写入文件。该模式不接收键盘输入，运行到 -n 指定的迭代次数后结束，或被信号终止。--batch 是长选项形式。
+
+- `-n 次数`：指定 top 结束前产生的最大迭代次数，也就是刷新多少屏。常和 -b 搭配，例如 -b -n 1 输出一屏后退出。--iterations 是长选项形式。
+
+- `-H`：显示每个进程的独立线程。默认不指定时，top 只显示每个进程内所有线程的汇总。--threads-show 是长选项形式。
+
+- `-o 字段名`：指定启动时按哪个字段排序，覆盖配置文件中的设置。字段名前的 + 表示从高到低、- 表示从低到高，例如 -o -%CPU。它主要给自动化脚本用。--sort-override 是长选项形式。
+
+- `-w [列数]`：设置输出宽度。批处理模式下不带参数时使用 COLUMNS 环境变量，最多 512 列；带参数时可增减宽度。普通显示模式下带参数只能缩小宽度且不能超过终端实际尺寸。--width 是长选项形式。
+
+- `-c`：启动时反转上次记住的 c 状态，也就是在显示程序名和显示完整命令行之间切换。--cmdline-toggle 是长选项形式。
+
+- `-i`：启动时反转上次记住的 i 状态。i 关闭时，自上次更新以来没有使用 CPU 的进程不显示。--idle-toggle 是长选项形式。
+
+- `-S`：启动时反转累计时间模式。开启后进程的 CPU 时间包含它及其已死亡子进程使用的时间，适合观察频繁派生子进程的程序。--accum-time-toggle 是长选项形式。
+
+- `-s`：强制进入安全模式，即使以 root 运行也一样。安全模式下 k、r、d、s 等会修改系统状态的交互命令被禁用。--secure-mode 是长选项形式。
+
+- `-q`：以零延迟启动，刷新间隔尽可能短。这个选项在部分版本中不可用，也不建议日常使用，因为会显著增加系统负担。
+
+- `-E 单位`：强制摘要区的内存按指定单位显示，取值是 k、m、g、t、p、e，分别代表 KiB、MiB、GiB、TiB、PiB、EiB。--scale-summary-mem 是长选项形式。
+
+- `-e 单位`：强制任务区的内存按指定单位显示，取值是 k、m、g、t、p。设得过高会让内存列都显示成 0。--scale-task-mem 是长选项形式。
+
+- `-1`：启动时反转摘要区 CPU 状态的显示方式，在所有 CPU 汇总成一行与每个 CPU 单独显示之间切换。交互键 1 也能实时切换。
+
+- `-A`：仅使用编译时的默认配置运行，忽略配置文件，例外是 /etc/toprc。指定该选项时它必须是唯一的命令行选项。--apply-defaults 是长选项形式。
+
+- `-O`：打印所有可用字段名后退出。字段名可能受系统语言环境影响。--list-fields 是长选项形式。
+
+- `-h`：显示帮助信息后退出。--help 是长选项形式。
+
+- `-V`：显示版本信息后退出。--version 是长选项形式。''',
+    examples: '''**直接启动交互式监视器**
+
+不带任何参数启动，进入全屏交互界面，默认每三秒刷新一次，按 q 退出。
+
+```bash
+top
+```
+
+进入后是一个持续刷新的界面，具体内容与逐行解释见后面的"读懂 top 界面"示例。
+
+**设置刷新间隔**
+
+用 -d 把刷新间隔改成 1 秒，适合观察快速变化的情况。
+
+```bash
+top -d 1
+```
+
+进入界面后仍可按 s 或 d 随时修改这个间隔。
+
+**只监控指定进程**
+
+用 -p 盯住一个或多个 PID，界面里只会出现这些进程，适合长时间观察某个服务的资源曲线。
+
+```bash
+top -p 1,2048
+```
+
+输出（界面片段）：
+
+```
+top - 10:40:22 up 3 days,  6:27,  2 users,  load average: 0.12, 0.09, 0.04
+Tasks:   2 total,   0 running,   2 sleeping,   0 stopped,   0 zombie
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+      1 root      20   0  168932  11476   7890 S   0.0   0.1   0:07.12 systemd
+   2048 root      20   0  178900  16204   9120 S   0.0   0.2   0:03.44 sshd
+```
+
+**按用户过滤进程**
+
+只显示 mysql 用户拥有的进程。在用户名前加 ! 则反过来排除该用户。
+
+```bash
+top -u mysql
+```
+
+输出（界面片段）：
+
+```
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   1024 mysql     20   0 1823456 342188  28976 S   0.3   4.2   2:31.08 mysqld
+```
+
+**以批处理模式输出一次快照**
+
+-b 配合 -n 1 让 top 输出一屏就退出，不进入交互界面，常用于脚本采集。
+
+```bash
+top -b -n 1
+```
+
+输出（节选）：
+
+```
+top - 10:42:05 up 3 days,  6:29,  2 users,  load average: 0.10, 0.08, 0.03
+Tasks: 213 total,   1 running, 212 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  2.3 us,  0.7 sy,  0.0 ni, 96.7 id,  0.2 wa,  0.0 hi,  0.1 si,  0.0 st
+MiB Mem :   7980.4 total,   1123.2 free,   3456.8 used,   3400.4 buff/cache
+MiB Swap:   2048.0 total,   2048.0 free,      0.0 used.   4123.6 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   4200 root      20   0  312456  68234  12340 R  95.2   0.8 142:33.21 python3
+   1024 mysql     20   0 1823456 342188  28976 S   0.3   4.2   2:31.08 mysqld
+      1 root      20   0  168932  11476   7890 S   0.0   0.1   0:07.12 systemd
+```
+
+批处理模式下不带 -n 会一直输出到被手动终止，所以脚本里务必指定 -n。
+
+**连续采集多次快照到文件**
+
+每隔 2 秒采一次，共采 3 次，写入日志文件供事后分析。
+
+```bash
+top -b -d 2 -n 3 > top.log
+```
+
+输出：屏幕没有显示，三次结果都写入了 top.log，可用 less 查看。
+
+**找出当前占用 CPU 最高的进程**
+
+批处理输出后跳过前七行摘要，按第 9 列（%CPU）数值倒序排列，取第一行。
+
+```bash
+top -b -n 1 | tail -n +8 | sort -k9,9nr | head -1
+```
+
+输出：
+
+```
+   4200 root      20   0  312456  68234  12340 R  95.2   0.8 142:33.21 python3
+```
+
+**显示进程的独立线程**
+
+-H 让每个线程单独占一行，LWP 线程 ID 会出现在 PID 列，适合排查多线程程序里某个线程跑满 CPU 的情况。
+
+```bash
+top -H -p 1024
+```
+
+输出（界面片段）：
+
+```
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   1024 mysql     20   0 1823456 342188  28976 S   0.3   4.2   2:31.08 mysqld
+   1025 mysql     20   0 1823456 342188  28976 S  88.1   4.2  41:22.07 mysqld
+   1026 mysql     20   0 1823456 342188  28976 S   0.0   4.2   0:00.12 mysqld
+```
+
+**启动时按内存排序**
+
+用 -o 指定排序字段，负号表示从高到低。字段名可以用 top -O 查到。
+
+```bash
+top -o -%MEM
+```
+
+输出（进程表片段）：
+
+```
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   1024 mysql     20   0 1823456 342188  28976 S   0.3   4.2   2:31.08 mysqld
+   1180 www-data  20   0  265432  89640  11234 S   0.1   1.1   0:45.66 nginx
+   3012 root      20   0  245678  41234  18902 S   0.0   0.5   0:12.44 bash
+```
+
+**加宽输出以显示完整命令行**
+
+-w 指定宽度，能看到被终端宽度截断的完整命令参数。
+
+```bash
+top -w 200 -b -n 1 | head -12
+```
+
+输出：
+
+```
+top - 10:45:10 up 3 days,  6:32,  2 users,  load average: 0.08, 0.07, 0.03
+Tasks: 213 total,   1 running, 212 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  2.1 us,  0.6 sy,  0.0 ni, 97.1 id,  0.1 wa,  0.0 hi,  0.1 si,  0.0 st
+MiB Mem :   7980.4 total,   1123.2 free,   3456.8 used,   3400.4 buff/cache
+MiB Swap:   2048.0 total,   2048.0 free,      0.0 used.   4123.6 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   4200 root      20   0  312456  68234  12340 R  95.2   0.8 142:33.21 python3 /app/train.py --epochs 100 --batch-size 64 --lr 0.001
+   1024 mysql     20   0 1823456 342188  28976 S   0.3   4.2   2:31.08 /usr/sbin/mysqld --user=mysql --datadir=/var/lib/mysql
+```
+
+**隐藏空闲进程**
+
+-i 反转空闲进程显示状态，启动后那些最近没用 CPU 的进程就不显示了，列表里只剩下活跃任务。
+
+```bash
+top -i
+```
+
+注意这只是切换初始状态，进入界面后按 i 可以随时切回来。
+
+**启动时显示完整命令行**
+
+-c 反转命令行显示状态，让 COMMAND 列显示带参数的完整命令而不是简短的程序名。
+
+```bash
+top -c
+```
+
+**读懂 top 的完整界面**
+
+下面是 top 运行时的一份典型界面，上面五行是系统摘要，空行之后是进程表头和多行进程数据。
+
+```bash
+top -d 1
+```
+
+界面文本（因系统而异）：
+
+```
+top - 10:35:12 up 3 days,  6:22,  2 users,  load average: 0.15, 0.08, 0.03
+Tasks: 213 total,   1 running, 212 sleeping,   0 stopped,   0 zombie
+%Cpu(s):  2.3 us,  0.7 sy,  0.0 ni, 96.7 id,  0.2 wa,  0.0 hi,  0.1 si,  0.0 st
+MiB Mem :   7980.4 total,   1123.2 free,   3456.8 used,   3400.4 buff/cache
+MiB Swap:   2048.0 total,   2048.0 free,      0.0 used.   4123.6 avail Mem
+
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   4200 root      20   0  312456  68234  12340 R  95.2   0.8 142:33.21 python3
+   1024 mysql     20   0 1823456 342188  28976 S   0.3   4.2   2:31.08 mysqld
+   1180 www-data  20   0  265432  89640  11234 S   0.1   1.1   0:45.66 nginx
+   3012 root      20   0  245678  41234  18902 S   0.0   0.5   0:12.44 bash
+      1 root      20   0  168932  11476   7890 S   0.0   0.1   0:07.12 systemd
+      2 root      20   0       0      0      0 S   0.0   0.0   0:00.00 kthreadd
+      3 root       0 -20       0      0      0 I   0.0   0.0   0:00.00 rcu_gp
+   3105 root      20   0  112828    948    720 R   0.0   0.0   0:00.03 top
+```
+
+逐行解释摘要区：
+
+第一行 `top - 10:35:12 up 3 days, 6:22, 2 users, load average: 0.15, 0.08, 0.03`：10:35:12 是当前系统时间；up 3 days, 6:22 表示系统已经连续运行了 3 天 6 小时 22 分钟，中途没有重启；2 users 表示当前有 2 个登录用户；load average 后面的三个数字分别是过去 1 分钟、5 分钟、15 分钟的平均负载，它统计的是处于可运行状态和不可中断睡眠状态的进程数的平均值。对单核 CPU 来说，1.00 表示完全跑满；对多核系统来说，负载等于核心数才算跑满，比如 4 核系统上 4.00 才是满载。三个数呈下降趋势说明负载在减轻，呈上升趋势说明在加重。
+
+第二行 `Tasks: 213 total, 1 running, 212 sleeping, 0 stopped, 0 zombie`：213 total 是进程总数；1 running 是正在运行的进程数；212 sleeping 是处于睡眠状态的进程数，它们多数在等待 I/O 或用户输入；0 stopped 是被停止的进程数；0 zombie 是僵尸进程数。如果 zombie 长期不为零，说明有父进程没有正确回收子进程，需要排查。
+
+第三行 `%Cpu(s): 2.3 us, 0.7 sy, 0.0 ni, 96.7 id, 0.2 wa, 0.0 hi, 0.1 si, 0.0 st`：这是所有 CPU 时间的百分比构成。us 是用户态进程占用，比如普通应用程序；sy 是内核态占用，比如系统调用；ni 是调整过 nice 值的用户进程占用；id 是空闲比例，这一项越高说明 CPU 越闲；wa 是等待 I/O 完成的时间比例，这一项持续偏高通常意味着磁盘或网络是瓶颈；hi 是硬中断占用；si 是软中断占用；st 是虚拟机被宿主机"偷走"的 CPU 时间，只在虚拟化环境里才会非零。
+
+第四行 `MiB Mem : 7980.4 total, 1123.2 free, 3456.8 used, 3400.4 buff/cache`：total 是物理内存总量；free 是完全空闲的内存；used 是已被进程使用的内存；buff/cache 是被缓冲区和页缓存占用的内存，这部分在内存紧张时会被回收，所以不能简单视为"浪费"。
+
+第五行 `MiB Swap: 2048.0 total, 2048.0 free, 0.0 used. 4123.6 avail Mem`：total 是交换分区总量；free 是空闲交换空间；used 是已使用的交换空间，如果这一项持续增长说明物理内存吃紧、系统开始换页；avail Mem 是估算的可立即分配给新进程的内存量，它比 free 更能反映真实可用的内存，因为包含了可回收的缓存。
+
+进程表各列含义：
+
+- PID：进程 ID，唯一标识一个进程。
+- USER：进程所属用户。
+- PR：优先级 Priority，数值越小越优先被调度，普通进程通常是 20。
+- NI：nice 值，影响优先级，范围一般是 -20 到 19；负值表示更高优先级，正值表示更礼让。PR 与 NI 的关系是 PR = 20 + NI（普通进程）。
+- VIRT：虚拟内存总量，包括映射的文件、共享库和已换出的部分，相当于 ps 里的 VSZ。
+- RES：常驻内存，进程当前实际占用的物理内存，相当于 ps 里的 RSS。
+- SHR：共享内存部分，比如共享库占用的空间，是 RES 的一部分。
+- S：进程状态，与 ps 的 STAT 一致，常见 R 运行、S 睡眠、D 不可中断睡眠、Z 僵尸、I 空闲内核线程。
+- %CPU：进程占用 CPU 的百分比。多核系统中单个进程可能超过 100%，例如 4 核上一个进程最多可接近 400%。
+- %MEM：进程占用物理内存的百分比。
+- TIME+：进程启动以来累计占用的 CPU 时间，精确到百分之一秒，格式为 分:秒.百分秒。
+- COMMAND：进程对应的命令名或完整命令行，可用 c 键切换两种显示方式。
+
+结合这份界面看：python3 进程的 %CPU 是 95.2，状态是 R，说明它正几乎占满一个核心在跑，是系统的主要负载来源；mysqld 的 %MEM 是 4.2、RES 有 342188 KiB，是占内存最多的进程；rcu_gp 的 NI 是 -20、状态是 I，说明它是一个高优先级的空闲内核线程，不参与负载计算。
+
+**top 交互按键逐个讲清**
+
+启动 top 进入交互界面后，所有操作都靠按键完成，下面按用途把常用按键逐一说明。
+
+```bash
+top
+```
+
+进入界面后即可使用下面这些按键，界面底部的帮助行也会给出简要提示。
+
+帮助与退出：按 h 或 ? 打开帮助界面，里面列出所有交互命令，再看一次按 h 或 ? 退出帮助；按 q 随时退出 top，这是最常用的离开方式；如果在某个提示或子界面里想放弃当前操作，按 Esc 中止并返回，例如发信号输入到一半时按 Esc 就不会真的发送。
+
+排序类按键：按 P 按 CPU 占用从高到低排序，这是默认排序方式，也是一进 top 就能看到最忙进程的原因；按 M 按内存占用排序，找吃内存的程序时用；按 T 按累计 CPU 时间排序，能找出长期占用处理器时间最多的进程；按 N 按 PID 排序；按 > 或 <（即 Shift 加句点或逗号键）把当前排序列在表头中向右或向左移动，可改变排序依据的列；按 R 在升序和降序之间反转当前排序。排序键都区分大小写，大写的 P、M、T、N 才有效。
+
+进程操作按键：按 k 给进程发信号，然后按提示输入 PID 和信号编号或名称，直接回车默认发送 SIGTERM（15）终止进程，常用的还有 9 表示 SIGKILL 强制杀死；输入 PID 时留空或输负数表示选列表最上方那个进程，PID 填 0 表示 top 自己；按 r 修改进程的 nice 值，同样先输入 PID 再输入 nice 值，正值降低优先级、负值提高优先级，普通用户通常只能往正数方向调；按 u 按用户过滤进程，输入用户名或 UID 后只显示该用户的进程，直接回车恢复全部。注意 k 和 r 在安全模式下会被禁用。
+
+显示方式按键：按 1 在"所有 CPU 汇总一行"和"每个 CPU 核心单独一行"之间切换，想看多核各自忙不忙时按它；按 z 在彩色和单色显示之间切换；按 x 高亮当前排序列，便于确认正按哪一列排序；按 y 高亮处于运行状态的进程行，方便观察谁在真正占用 CPU；按 b 切换粗体或反显效果，它会影响 x、y 高亮以及条形图的显示方式；按 c 在显示命令名和显示完整命令行之间切换；按 V 切换森林视图，把进程按父子关系缩进排列，任何改变排序的按键都会退出树形视图；按 f 进入字段管理界面，可用上下键选字段、按空格或 d 切换字段是否显示、按 s 指定排序字段，管理界面里按 q 或 Esc 退出；按 F 在森林视图下保持对最上方进程的焦点，只显示它及其子进程。
+
+刷新与配置按键：按空格或回车立即刷新一次显示，在刷新间隔设得很大时很有用；按 s 或 d 修改刷新间隔，按提示输入秒数即可，注意这里的 d 是交互式修改间隔，和命令行的 -d 选项作用相同；按 W 把当前的选项、开关、显示模式和刷新间隔写入配置文件，下次启动 top 时自动套用；按 Z 进入配色设置界面，可为当前窗口或全部窗口选择颜色方案，设置完按回车应用退出、按 q 放弃修改。
+
+其他有用按键：按 l 显示或隐藏第一行 uptime 与负载信息；按 t 切换 CPU 状态行的显示形式，可在详细百分比、条形图、方块图和隐藏之间循环；按 m 以类似方式切换内存行的显示形式；按 i 切换是否显示空闲进程，关掉后最近没用 CPU 的进程会隐藏；按 n 限制最多显示的进程数；按 Esc 或 = 可以清除一些显示限制和过滤条件恢复默认视图。要记住 top 的按键区分大小写，而且带 * 的命令在安全模式下不可用，实际帮助界面里会标明。
+
+**用 P 键定位吃满 CPU 的进程**
+
+进入 top 后按大写 P，进程表立即按 %CPU 从高到低重排，第一行就是当前最耗处理器的进程。
+
+```bash
+top
+```
+
+界面效果：
+
+```
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   4200 root      20   0  312456  68234  12340 R  95.2   0.8 142:33.21 python3
+   1024 mysql     20   0 1823456 342188  28976 S   0.3   4.2   2:31.08 mysqld
+```
+
+结合 %CPU 和 COMMAND 列即可判断是不是异常进程。
+
+**用 k 键终止指定进程**
+
+按 k 后先输入目标 PID，再输入信号编号，回车确认。
+
+```bash
+top
+```
+
+提示与结果：
+
+```
+Signal PID to send signal to: 4200
+Signal to send (number or name): 15
+```
+
+随后该进程收到 SIGTERM 并退出，下一屏刷新后从列表消失。若进程不响应，可重复操作并发送信号 9（SIGKILL），但强制杀死不会让进程有机会保存数据，应作为最后手段。
+
+**用 r 键调整进程优先级**
+
+按 r 后输入 PID 和新的 nice 值，正值让进程更礼让，负值让它更优先。
+
+```bash
+top
+```
+
+提示：
+
+```
+Renice PID to value: 4200
+Renice value: 10
+```
+
+之后该进程的 NI 列变为 10，PR 相应变为 30，调度优先级降低。普通用户无权设置负值。
+
+**用 1 键查看每个 CPU 核心**
+
+按 1 后，摘要区的 CPU 行从一行变成每个核心一行，便于发现某个核心是否被单线程任务打满。
+
+```bash
+top
+```
+
+界面效果：
+
+```
+%Cpu0  : 95.1 us,  1.2 sy,  0.0 ni,  3.7 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+%Cpu1  :  1.0 us,  0.4 sy,  0.0 ni, 98.6 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+%Cpu2  :  0.8 us,  0.3 sy,  0.0 ni, 98.9 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+%Cpu3  :  0.5 us,  0.2 sy,  0.0 ni, 99.3 id,  0.0 wa,  0.0 hi,  0.0 si,  0.0 st
+```
+
+上面说明核心 0 几乎被用户态任务占满，而其他核心基本空闲，这是单线程程序跑满一个核的典型表现。
+
+**用 W 键保存当前配置**
+
+调好排序、刷新间隔和显示开关后按 W，top 会把设置写入配置文件。
+
+```bash
+top
+```
+
+提示：
+
+```
+Saving configuration to /home/user/.config/procps/toprc
+```
+
+下次直接输入 top 启动，就会沿用这次保存的排序方式与刷新间隔。
+
+**用 -p 配合批处理做单次健康检查**
+
+只采集指定 PID 的一次快照，适合放进定时脚本里记录某服务的资源曲线。
+
+```bash
+top -b -n 1 -p 1024 | tail -n +8
+```
+
+输出：
+
+```
+    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND
+   1024 mysql     20   0 1823456 342188  28976 S   0.3   4.2   2:31.08 mysqld
+```''',
   ),
   LinuxCommand(
     name: 'wait',
     category: CategoryId.process,
-    function: '等待后台进程结束',
-    basicUsage:
-        'wait 是 shell 内建命令，让脚本等待指定的后台进程或所有后台任务执行完毕后再继续。不带参数时等待当前 shell 的所有后台任务；wait PID 等待特定进程。这在需要并行启动多个任务、全部完成后才能继续的脚本里非常关键：先 cmd1 & cmd2 & 并行跑，再 wait 等待它们都结束，最后做汇总。wait 返回最后一个等待进程的退出状态。',
-    options: [
-      CommandOption('wait [PID]', '等待指定后台进程结束'),
-      CommandOption('wait', '等待所有后台任务结束'),
-    ],
-    examples: [
-      CommandExample('cmd1 & cmd2 & wait', '并行执行后等待全部完成'),
-      CommandExample('long_task & wait \$!', '等待刚启动的后台任务'),
-    ],
+    function: '等待指定进程或作业结束并返回其退出码',
+    basicUsage: '''```bash
+wait [-fn] [-p 变量] [进程号或作业指定...]
+```
+
+wait 用来等待一个或多个后台任务结束，并把它们的退出码带回来给你。它最常见的用途是在脚本里做"同步"：你先把几件事用 & 丢到后台并行去做，然后调用 wait 停在这里，等这些任务全部完成后再往下执行。没有 wait 的话，脚本会一刻不停地往下跑，根本不管后台任务做完没有，后续步骤很可能用到还没准备好的结果。
+
+wait 后面可以接受一个或多个标识，既可以写进程号 PID，也可以写作业指定（如 %1、%2），两者wait 都认识。如果给的是作业指定且它对应一条管道线，wait 会等待整条管道里的所有进程。当指定了多个标识时，wait 会一直等到它们全部结束，最终返回最后一个被等待任务的退出码。
+
+如果不带任何参数，wait 会等待当前 shell 的所有后台子进程全部结束，并返回成功状态（0）。这是最省事的写法，适合"不管有几个任务，反正都等它们干完"的场景。需要特别说明的是，wait 只能等待当前 shell 自己的子进程；别的 shell 或别的终端里的进程，即使你知道它的 PID，wait 也等不了，会直接报错返回 127。
+
+等待结束后，退出码可以通过特殊变量 \$? 拿到。这个退出码有几类情况需要分清：任务自己正常结束并调用 exit 时，退出码就是它 exit 时给的值，约定 0 表示成功、非 0 表示失败；如果任务是被信号终止的，bash 返回的退出码是 128 加上该信号的编号，因此只要看到 \$? 大于 128，就说明这个任务并非正常结束，而是被某个信号杀掉了，比如 137 等于 128+9 表示被 SIGKILL（kill -9）终止，143 等于 128+15 表示被 SIGTERM 终止。据此你就能在脚本里判断任务究竟是正常完成还是被强行中断。
+
+三个选项让 wait 更灵活。-n 不再等待所有任务，而是等到其中任意一个先完成就立刻返回，并返回那个任务的退出码，适合"谁先做完就先处理谁"的场景。-p 变量 把这次返回退出码所对应的那个进程号或作业号存进指定变量，它通常和 -n 配合使用，用来知道到底是哪个任务完成了。-f 则在开启作业控制时改变等待的含义：它让 wait 等到指定任务真正终止，而不只是等到它的状态发生变化（例如被暂停）。
+
+最后提醒两个细节。其一，wait 会"阻塞"脚本，直到目标完成；想并行就别在任务中间过早地 wait。其二，每个子进程只能被 wait 一次，同一个 PID 第二次 wait 会因为已经不再是可等待的子进程而报错返回 127。在脚本里如果想收集每个并行任务的退出码，应该把它们分别存进变量，例如在每次 wait 后立刻把 \$? 记下来。''',
+    options: '''- `-n`：等待多个标识中任意一个先结束，一旦有任务完成就立即返回它的退出码；若不带任何标识，则等待下一个完成的作业。它适合"多任务竞速、谁先完成先处理"的场景。如果 shell 已经没有任何未等待的子进程，-n 会失败。
+
+- `-p 变量`：把返回退出码所对应的进程号或作业标识存入指定的变量。在赋值前该变量会先被清空。这个选项只在与 -n 配合时才有实际意义，因为只有"等待下一个完成者"时，你才需要知道完成的到底是谁。
+
+- `-f`：在开启作业控制时，让 wait 等待指定标识真正终止，而不是仅仅等待它的状态发生变化。例如一个作业被暂停（状态由 Running 变成 Stopped）时，普通 wait 可能就此返回，而加上 -f 则会继续等到它真正结束。在不开启作业控制的脚本里，这个区别通常不明显。
+
+- `进程号或作业指定`：wait 接受进程的 PID，也接受作业指定（%n、%string、%%、%-等）。若指定的是管道作业，则等待整条管道。多个标识之间用空格隔开，wait 会在它们全部结束后返回最后一个的退出码。省略时等待所有后台子进程。''',
+    examples: '''**等待一个后台作业完成后再继续**
+
+wait 最基础的用法：等指定的后台任务结束。
+
+```bash
+sleep 5 &
+wait
+echo "任务完成"
+```
+
+输出（约 5 秒后才出现）：
+
+```
+任务完成
+```
+
+说明：sleep 5 被放到后台，wait 在这里停住，直到它结束才返回，随后 echo 才执行。没有 wait 的话，"任务完成"会立刻打印出来，而 sleep 其实还没做完。
+
+**等待指定的进程号 PID**
+
+用 PID 精确等待某一个后台进程。
+
+```bash
+sleep 3 &
+pid=\$!
+wait \$pid
+echo "退出码: \$?"
+```
+
+输出（约 3 秒后）：
+
+```
+退出码: 0
+```
+
+说明：\$! 是 shell 提供的特殊变量，保存最近一个后台进程的 PID，这里把它存进 pid。wait \$pid 等待该进程结束，sleep 正常结束所以 \$? 是 0，表示成功。
+
+**等待指定的作业号**
+
+wait 也接受 %n 形式的作业指定。
+
+```bash
+sleep 2 &
+sleep 4 &
+wait %1
+echo "1 号作业结束，退出码: \$?"
+```
+
+输出（约 2 秒后）：
+
+```
+1 号作业结束，退出码: 0
+```
+
+说明：wait %1 只等待 1 号作业，它 2 秒后先结束，wait 随即返回，此时 2 号作业可能还在跑。可见 wait 可以只等特定作业，而不必等全部。
+
+**不带参数等待所有后台作业**
+
+省略参数时，wait 等待当前 shell 的所有后台子进程。
+
+```bash
+sleep 2 &
+sleep 3 &
+sleep 1 &
+wait
+echo "全部完成"
+```
+
+输出（约 3 秒后）：
+
+```
+全部完成
+```
+
+说明：三个后台作业并行运行，wait 不返回直到最慢的那个（sleep 3）也结束。所以总耗时约 3 秒，而不是 2+3+1=6 秒——这正是并行加 wait 的意义。不带参数时 wait 返回 0。
+
+**获取任务的退出码**
+
+任务若以非 0 状态退出，wait 会把这个退出码带回来。
+
+```bash
+bash -c \u0027sleep 1; exit 7\u0027 &
+wait
+echo "退出码: \$?"
+```
+
+输出（约 1 秒后）：
+
+```
+退出码: 7
+```
+
+说明：后台任务执行 exit 7 结束，wait 返回后 \$? 就是 7。脚本里可以据此判断任务是否成功：0 为成功，非 0 为某种失败。
+
+**判断任务是否被信号终止（退出码大于 128）**
+
+当任务被信号杀掉时，\$? 等于 128 加信号编号。
+
+```bash
+sleep 100 &
+pid=\$!
+kill -9 \$pid
+wait \$pid
+echo "退出码: \$?"
+```
+
+输出：
+
+```
+退出码: 137
+```
+
+说明：kill -9 发送的是 SIGKILL（编号 9），进程被强制终止，wait 返回的退出码是 128+9=137。看到 \$? 大于 128，就能断定任务是被信号终止的。用 `echo \$((137-128))` 可反推出信号编号 9；同理 143=128+15 表示被 SIGTERM（kill 默认信号）终止。
+
+**脚本中用 wait 同步并行任务**
+
+这是 wait 在脚本里最典型的用途：并行下载，全部完成后再打包。
+
+```bash
+#!/bin/bash
+download() { curl -s -o "\$1" "https://example.com/\$1"; }
+download a.txt &
+download b.txt &
+download c.txt &
+wait
+echo "所有文件下载完毕，开始打包"
+tar czf all.tar.gz a.txt b.txt c.txt
+```
+
+输出：
+
+```
+所有文件下载完毕，开始打包
+```
+
+说明：三个 download 在后台并行执行，wait 保证它们全部完成后才打印提示并打包。这样既利用了并行节省时间，又确保打包时文件都已就绪。
+
+**收集每个并行任务各自的退出码**
+
+因为 wait 只返回最后一个任务的退出码，想分别收集就要逐个 wait。
+
+```bash
+#!/bin/bash
+bash -c \u0027sleep 1; exit 0\u0027 &
+p1=\$!
+bash -c \u0027sleep 2; exit 3\u0027 &
+p2=\$!
+wait \$p1; rc1=\$?
+wait \$p2; rc2=\$?
+echo "任务1: \$rc1, 任务2: \$rc2"
+```
+
+输出（约 2 秒后）：
+
+```
+任务1: 0, 任务2: 3
+```
+
+说明：用 bash -c 把"先 sleep 再 exit"包成一个完整的后台子进程，两个任务并行启动。在每次 wait 之后立刻把 \$? 存入变量（rc1、rc2），就能分别拿到每个任务的退出码——任务 1 正常退出为 0，任务 2 以 exit 3 结束为 3。
+
+**wait -n 等待任意一个任务先完成**
+
+-n 让 wait 在第一个任务完成时即返回，而不是等全部。
+
+```bash
+sleep 5 &
+sleep 1 &
+wait -n
+echo "有任务完成了"
+```
+
+输出（约 1 秒后）：
+
+```
+有任务完成了
+```
+
+说明：两个任务里 sleep 1 先结束，wait -n 立刻返回，不必再等 sleep 5。这里没有指定 -p 变量，所以你只知道"有任务完成了"，并不知道是哪一个。
+
+**wait -n 配合 -p 得知哪个任务完成**
+
+用 -p 把完成者的标识存进变量。
+
+```bash
+sleep 5 &
+fast=\$!
+sleep 1 &
+wait -n -p finished
+echo "完成的任务 PID: \$finished, 退出码: \$?"
+```
+
+输出（约 1 秒后）：
+
+```
+完成的任务 PID: 24682, 退出码: 0
+```
+
+说明：-p finished 把这次 wait -n 返回退出码所对应的任务 PID 存入变量 finished，这里得到先完成的 sleep 1 的 PID（24682）。\$? 仍是该任务的退出码 0。注意 finished 在赋值前会先被清空。
+
+**wait -f 等待作业真正终止**
+
+-f 让 wait 一直等到作业结束，而不是状态一变就返回。
+
+```bash
+sleep 100 &
+fg %1
+```
+
+在 fg 唤回前台后按 Ctrl+Z 暂停，再回到 shell，改用 -f 等待：
+
+```bash
+wait -f %1
+echo "作业已真正结束，退出码: \$?"
+```
+
+说明：作业被暂停时状态从 Running 变成 Stopped，普通 wait 可能就此返回；而 -f 会忽略这种状态变化，一直等到作业真正终止才返回。要结束它可以在前台用 kill 或 Ctrl+C。
+
+**等待管道作业的整条流水线**
+
+若作业是管道，wait 会等整条管道完成。
+
+```bash
+{ sleep 2; echo done; } | grep done > result.txt &
+wait
+cat result.txt
+```
+
+输出（约 2 秒后）：
+
+```
+done
+```
+
+说明：后台作业是一条由 sleep 和 grep 组成的管道，wait 等到管道里所有进程都结束后才返回，此时 result.txt 里已经写入了 grep 的结果 done。
+
+**等待不存在的进程会报错**
+
+wait 只能等待当前 shell 的子进程，否则失败。
+
+```bash
+wait 99999
+echo "退出码: \$?"
+```
+
+输出：
+
+```
+bash: wait: pid 99999 is not a child of this shell
+退出码: 127
+```
+
+说明：PID 99999 不是当前 shell 的子进程（甚至可能不存在），wait 报错并返回 127。记住 127 通常意味着"不是可等待的子进程"或"标识无效"。
+
+**重复等待同一作业会失败**
+
+一个子进程只能被 wait 一次。
+
+```bash
+sleep 1 &
+pid=\$!
+wait \$pid
+echo "第一次: \$?"
+wait \$pid
+echo "第二次: \$?"
+```
+
+输出（约 1 秒后）：
+
+```
+第一次: 0
+第二次: 127
+```
+
+说明：第一次 wait 返回 0，子进程被"回收"；第二次对同一 PID 再 wait 时，它已不再是可等待的子进程，于是返回 127。所以别在脚本里对同一个任务重复 wait。
+
+**用 wait 回收子进程避免资源残留**
+
+在长脚本里 wait 还有清理子进程的副作用。
+
+```bash
+for i in 1 2 3; do
+    sleep 1 &
+done
+wait
+echo "所有子进程已回收"
+```
+
+输出（约 1 秒后）：
+
+```
+所有子进程已回收
+```
+
+说明：三个 sleep 并行启动，wait 不仅等它们完成，也完成了对子进程的回收，避免它们以僵尸进程的形式残留。脚本结束前统一 wait 是一个良好习惯。''',
+  ),
+  LinuxCommand(
+    name: 'watch',
+    category: CategoryId.process,
+    function: '周期性地重复执行命令并全屏显示其输出',
+    basicUsage: '''```bash
+watch [选项] 命令
+```
+
+watch 把一条命令变成一块实时刷新的显示屏：它反复运行这条命令，每次都清屏并把最新的输出画在同样的位置上，于是变化一目了然，不用你一遍遍手动敲回车。默认情况下它每 2 秒执行一次，会一直运行到你按 Ctrl+C 才退出。屏幕顶部有一行标题，告诉你刷新间隔、正在执行的命令、主机名和当前时间；标题下面空一行，再往下就是命令的输出。
+
+它特别适合盯着那些持续变化的量看，比如剩余内存、磁盘空间、进程数量、网络连接数或某个日志文件的增长。你只需要把想观察的命令交给它，例如 watch date 会不停显示当前时间，watch free -h 则持续展示内存占用。因为命令默认交给 shell 执行，所以管道、通配符、变量展开都能用；不过一旦命令里含有管道，就要把整条命令用引号包起来作为一个整体传给它，否则管道会被外层 shell 先解释掉，watch 就只能收到管道的第一段。
+
+需要记住 watch 只显示"一屏"的内容：输出超出终端高度的部分看不见，每次刷新也会覆盖上一屏，所以它适合观察当前状态，不适合翻阅长日志。想让刷新的节奏更快或更慢可以用 -n 调整间隔，想让变化的数字跳出来可以用 -d 高亮差异，这些都是它最常用的搭配。''',
+    options: '''- `-n 秒`，`--interval=秒`：指定刷新间隔，默认是 2 秒。数值可以带小数，过快（小于 0.1 秒）或过慢（大于 31 天）的值会被自动钳制到边界。间隔太短会给系统和被监视的服务带来不必要的负担，按需选择即可。
+
+- `-d`，`--differences[=permanent]`：把本次输出与上次不同的地方高亮显示（通常是反白），是 watch 最常用的选项。后面可选的参数 permanent（也可写成 `-d=permanent` 或 `-d1`）表示高亮自第一次运行以来所有曾经变化过的位置，而不是只高亮最近一次的变化。留意不同版本接受的参数名略有差异，老版本用过 cumulative。
+
+- `-t`，`--no-title`：关闭屏幕顶部的标题行，连同它下面的空行一起去掉，把整个屏幕都留给命令输出。想腾出更多显示空间、或者把 watch 的画面接到别处时用它。
+
+- `-b`，`--beep`：每当被监视的命令以非零状态退出时，让终端发出一声响铃。常和 -e 搭配，用声音提醒你命令出错了。是否真的发声取决于终端设置。
+
+- `-c`，`--color`：解释命令输出里的 ANSI 颜色和样式序列，让带颜色的输出（例如 `ls --color=always`）在 watch 里依然保持彩色。对应的 `-C`，`--no-color` 则明确不解释这些序列，把颜色码按普通字符处理。
+
+- `-e`，`--errexit`：当命令执行出错（非零退出）时冻结画面、停止刷新，等你按任意键后才退出。这样错误输出不会被下一次刷新冲掉，方便你看清发生了什么；watch 的退出码会是命令的退出码，若命令是被信号 n 终止则为 128+n。
+
+- `-g`，`--chgexit`：一旦命令的输出发生变化就立即退出。这把 watch 变成了一个"等变化"的工具：可以在脚本里用它等待某个文件出现或某个状态改变，退出后再接着做后面的事。注意比较的是整屏可见输出，所以输出里若有时间戳或 PID，往往第一次刷新就会触发退出。
+
+- `-p`，`--precise`：让 watch 尽量按固定节奏运行命令——从本次命令**启动**的时刻算起，每隔一个间隔启动下一次，而不是等命令跑完再睡一个间隔（那样实际周期会变成"间隔+命令耗时"）。命令本身耗时超过间隔时仍会等它跑完。顺带说明一个常见疑问：watch 本身没有"监视管道"的开关，管道是靠 shell 处理的，正确做法是把整条带管道的命令用引号包起来，例如 `watch -n 2 \u0027date | cut -c1-8\u0027`，这样管道每轮都会被完整执行。
+
+- `-x`，`--exec`：把命令直接交给 exec 执行，而不是先过一遍 `sh -c`。这样启动稍快，但会失去 shell 的变量展开、管道、通配符等特性，所以只有命令是单一可执行程序且不依赖 shell 语法时才适用。
+
+- `-k`，`--killer[=信号]`：部分 procps 版本提供的选项，指定 watch 退出时向被监视的子进程发送的信号，默认通常是 SIGHUP，用来确保子进程随 watch 一起被清理。较新的版本还提供了 `-K`/`--killer-upon-error` 用于出错退出的情形。该选项是否可用取决于你的版本，可用 `watch --help` 确认。
+
+- `-W`，`--pcre2`：某些版本提供的选项，让 -d 的差异高亮改用 PCRE2 正则表达式来匹配，而不是简单的逐字符比较。当输出格式需要按模式识别变化时才用得到，多数日常场景不需要。
+
+- `-T`：老版本 procps 中的选项，关闭行尾自动换行，超长的行在屏幕边缘被截断而不是折到下一行，便于把宽表格看得整齐。新版本里对应的功能由 `-w`，`--no-wrap` 提供。
+
+- `-w`，`--no-wrap`：关闭自动换行，长行被截断而不折行（即上面 -T 在新版本中的等价写法）。
+
+- `-q`，`--equexit=轮数`：当输出连续若干轮都没有变化时退出，与 -g 恰好相反，适合"等系统安静下来"的场景。较新版本才提供。
+
+- `-f`，`--follow`：不清屏，而是像 `tail -f` 那样滚动追加输出。它与 -d、-g、-q 这些依赖屏幕内容跟踪的选项不兼容。
+
+- `-h`，`--help`：显示帮助信息并退出，可据此确认本机支持哪些选项。
+
+- `-v`，`--version`：显示版本信息并退出。''',
+    examples: '''**默认每两秒刷新一次**
+
+不带任何选项时，watch 每 2 秒执行一次 date 并刷新全屏。
+
+```bash
+watch date
+```
+
+屏幕每两秒更新一次，显示类似：
+
+```
+Sun Nov 22 14:06:20 CST 2026
+```
+
+按 Ctrl+C 退出。这是 watch 最简单的形态，适合快速观察任何命令的当前输出。
+
+**带高亮的日期界面逐部分解释**
+
+用 -n 2 -d 监视 date，是最能说明 watch 界面构成的例子。
+
+```bash
+watch -n 2 -d \u0027date\u0027
+```
+
+刚启动时的界面文本（标题因版本而异）：
+
+```
+Every 2.0s: date                                   host1: Sun Nov 22 14:06:20 2026
+
+Sun Nov 22 14:06:20 CST 2026
+```
+
+两秒后刷新的界面：
+
+```
+Every 2.0s: date                                   host1: Sun Nov 22 14:06:22 2026
+
+Sun Nov 22 14:06:22 CST 2026
+```
+
+逐部分解释这个界面：
+
+- `Every 2.0s: date`（标题行左侧）：由间隔和命令两部分组成，`Every 2.0s` 表示每 2 秒刷新一次，`date` 是正在被重复执行的命令。
+- `host1: Sun Nov 22 14:06:20 2026`（标题行右侧）：主机名和当前系统时间，它一直在走，正好用来确认屏幕没有卡住——即使下面命令的输出不变，这个时钟也会跳。
+- 标题下方的空行：把标题与正文分开的固定分隔行。
+- `Sun Nov 22 14:06:22 CST 2026`（正文区）：date 的最新输出。因为用了 -d，刷新后与上一次不同的字符（这里是秒数从 `20` 变成 `22`）会以反白/高亮显示，其余没变的字符保持原样，于是你一眼就能看到"变的是哪几位"。
+
+**自定义刷新间隔**
+
+用 -n 把间隔改成 5 秒，适合变化较慢的指标。
+
+```bash
+watch -n 5 df -h
+```
+
+每 5 秒刷新一次各文件系统的磁盘占用。想更快可以写 -n 0.5，但别把间隔设得远小于命令本身耗时，否则只会徒增负载。
+
+**高亮变化的部分**
+
+-d 让变化的数字跳出来，是观察内存这类滚动数据时最常用的搭配。
+
+```bash
+watch -d free -h
+```
+
+每次刷新后，与上一次不同的数值（如 available 一列）会反白显示，没变的字段保持普通样式。这样即使数字很多，也能立刻注意到哪一个在动。
+
+**累积高亮所有变化**
+
+用 -d=permanent 保留自第一次运行以来所有变化过的位置。
+
+```bash
+watch -d=permanent netstat -s
+```
+
+凡是曾发生过变化的字段都会持续保持高亮，便于发现"偶尔变一下"的统计项。老版本若不支持 permanent，可试试 -d=cumulative。
+
+**隐藏标题行**
+
+-t 去掉顶部标题和空行，把整屏留给输出。
+
+```bash
+watch -t date
+```
+
+界面只有正文：
+
+```
+Sun Nov 22 14:06:20 CST 2026
+```
+
+屏幕更干净、可用空间更大。注意去掉标题后，就看不到刷新间隔和那颗用作"心跳"的时钟了。
+
+**命令出错时停下来**
+
+-e 让 watch 在命令失败时冻结画面，按键后才退出，避免错误信息被刷掉。
+
+```bash
+watch -e -n 2 \u0027test -f /tmp/ready\u0027
+```
+
+当 `/tmp/ready` 不存在时 test 返回非零，watch 立即停住并保持那一屏，按任意键退出。适合盯着某个检查项，一旦失败就停下来查看。
+
+**输出变化时才退出**
+
+-g 把 watch 变成"等变化"的工具，输出一变就返回提示符。
+
+```bash
+watch -g -n 1 \u0027systemctl is-active myapp\u0027 && echo "服务状态变了"
+```
+
+输出（服务状态发生变化时）：
+
+```
+服务状态变了
+```
+
+一旦 is-active 的结果从 active 变成别的（或反之），watch 就退出，`&&` 后面的 echo 随之执行。要注意命令输出里不能带时间戳或 PID，否则几乎立刻就会触发退出。
+
+**按固定节奏运行慢命令**
+
+-p 从上一次启动算起安排下一轮，避免周期被命令耗时"越拖越长"。
+
+```bash
+watch -n 10 -p \u0027date +%T; sleep 3\u0027
+```
+
+每轮命令本身要 3 秒，但有了 -p，下一轮仍大约在第 10 秒启动，而不是第 13 秒。适合需要稳定采样节奏的场景；若命令耗时超过间隔，则仍要等它跑完。
+
+**监视带管道的命令**
+
+管道必须用引号包成一整条命令交给 watch，才能每轮完整执行。
+
+```bash
+watch -n 2 \u0027date | cut -c1-8\u0027
+```
+
+输出（每两秒刷新）：
+
+```
+14:06:20
+```
+
+这里 `date | cut -c1-8` 被单引号包住，作为一条完整的管道每轮都重新运行。如果写成 `watch date | cut -c1-8`，cut 会作用到 watch 的输出上，结果就完全不对了——这正是监视管道时最常见的坑。
+
+**命令失败时响铃提醒**
+
+-b 在命令返回非零时让终端响一声，配合 -e 既能听也能看。
+
+```bash
+watch -b -e -n 5 \u0027ping -c1 example.com\u0027
+```
+
+网络不通时 ping 失败，终端发出提示音，同时 -e 冻结画面等你按键。做值守式观察时，声音提醒能让你不必一直盯着屏幕。
+
+**保留命令输出的彩色**
+
+-c 让带颜色的命令在 watch 里依然显示颜色。
+
+```bash
+watch -c \u0027ls --color=always -l\u0027
+```
+
+文件类型颜色会正常显示。注意要让命令自己输出颜色码（如 `--color=always`），因为 watch 的输出并不是终端交互模式；同时 -c 与 -d 一起用时，颜色可能与反白高亮叠加，视觉上略显杂乱。
+
+**直接执行命令而不经过 shell**
+
+-x 适合命令是单一程序、不需要管道和变量展开的场景，启动更快。
+
+```bash
+watch -x -n 1 uname -r
+```
+
+每 1 秒显示一次内核版本。因为走了 exec，uname 这类简单程序能更快启动；但换成含管道或重定向的写法就会失败，那种情况要去掉 -x。
+
+**退出时向子进程发送信号**
+
+在提供 -k 的版本里，可指定 watch 退出时发给子进程的消息号，确保它们一起收场。
+
+```bash
+watch -k INT -n 2 \u0027tail -f /var/log/syslog | grep error\u0027
+```
+
+按 Ctrl+C 退出 watch 时，它会向子进程发送 INT 信号（这里只是示意；具体行为以本机版本为准）。该选项并非所有版本都有，使用前请用 `watch --help` 确认。
+
+**用 -W 与 -T 调整高亮与换行**
+
+在支持这些选项的版本里，-W 让差异匹配走正则，-T 让长行不折行。
+
+```bash
+watch -W -T \u0027ps aux\u0027
+```
+
+ps 的宽表格会按屏幕宽度截断而不是折成两行，-W 则影响 -d 的高亮匹配方式。老选项是否可用取决于 procps 版本，新版本里 -T 的功能由 -w 提供。
+
+**查看帮助与版本**
+
+确认本机 watch 支持哪些选项、属于哪个版本时查阅。
+
+```bash
+watch --help
+watch --version
+```
+
+`--version` 输出类似（因系统而异）：
+
+```
+watch from procps-ng 4.0.4
+```
+
+watch 的选项在不同 procps/procps-ng 版本间差异较明显，遇到某个选项不认识时，先用 --help 对照本机实际支持情况。''',
   ),
 ];

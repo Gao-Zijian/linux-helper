@@ -1,585 +1,6851 @@
 import '../models/command.dart';
 
-/// 文本处理命令
-const List<LinuxCommand> textCommands = [
+final List<LinuxCommand> textCommands = [
+  LinuxCommand(
+    name: 'awk',
+    category: CategoryId.text,
+    function: '按模式匹配逐行扫描文本并对匹配的行执行指定动作的文本处理语言',
+    basicUsage: '''```bash
+awk \u0027模式 { 动作 }\u0027 文件...
+awk -F 分隔符 \u0027模式 { 动作 }\u0027 文件...
+```
+
+awk 的工作方式可以概括成一句话：逐行读入文本，对每一行去匹配你写的模式，匹配成功就执行花括号里的动作。比如 awk \u0027\$3 > 100 { print \$1 }\u0027 data.txt 会一行行检查 data.txt，凡是第三个字段大于 100 的行，就把第一个字段打印出来。这里的 \$1、\$2、\$3 代表这一行按分隔符切开后的第一、二、三个字段，\$0 代表整行，\$NF 代表最后一个字段，\$(NF-1) 这样的写法则能拿到倒数第二个字段。默认按空白（空格或制表符）切分字段，用 -F 可以换成别的分隔符，比如 -F: 按冒号切分 /etc/passwd，-F, 处理 CSV 文件。
+
+awk 不只是单行命令，它其实是一门小型的文本处理语言。模式可以是正则表达式、字段比较、行号，也可以省略——省略模式就表示对每一行都执行动作。除了逐行动作，awk 程序还可以带 BEGIN 块和 END 块：BEGIN 在读入任何一行之前执行一次，适合做初始化（比如设置表头、累加变量清零）；END 在全部行读完之后执行一次，适合做汇总（比如打印总和、平均值）。awk 内置了一批变量帮你知道"读到哪了"：NR 是已读过的总行号，NF 是当前行的字段数，FILENAME 是当前文件名，FS 和 OFS 分别是输入和输出的字段分隔符。
+
+awk 里可以写条件和循环。条件用 if (条件) { ... } else { ... }，循环可以用 while、do-while 和 for（包括 C 风格的 for (i=0; i<n; i++)，以及 for (key in 数组) 遍历关联数组）。关联数组不需要声明，直接用 name[key] 就能存取，比如 count[\$1]++ 就是按第一字段做计数。输出方面，print 会自动用 OFS 拼接参数并补换行，print \$1, \$3 会在两个字段间放一个输出分隔符；printf 则像 C 语言一样支持格式控制，比如 printf "%-10s %5d\\n", \$1, \$3 可以把字符串左对齐、数字右对齐，做出整齐的报表。处理多个文件时把它们都列在命令后面，NR 会跨文件连续编号，如果想让每个文件从 1 重新计数可以用 FNR。
+
+awk 还提供了一批常用的内置函数。length(str) 返回字符串长度（不带参数时返回当前行 \$0 的长度），substr(s, i, n) 从字符串 s 的第 i 个字符开始截取 n 个字符，index(s, t) 返回子串 t 在 s 中首次出现的位置（找不到返回 0），split(s, arr, sep) 把字符串 s 按 sep 切开存进数组 arr 并返回切出的段数。用熟这几个函数，一行 awk 就能完成很多过去要写几十行脚本才能做的提取和统计工作。''',
+    options: '''- `-F 分隔符`：指定输入字段的分隔符。默认 awk 按空白切分字段，用 -F: 就改成按冒号切分，-F, 按逗号切分，-F\u0027\\t\u0027 按制表符切分。处理 /etc/passwd、CSV、日志这类有明确分隔符的文件时必用。也可以在程序里写 BEGIN { FS=":" } 达到同样效果。
+
+- `-v 变量=值`：给 awk 程序预先赋一个变量，程序里可以直接用它。比如 awk -v n=3 \u0027NR<=n\u0027 file 就是打印前 3 行，把参数从 shell 传进 awk 程序时很方便。
+
+- `-f 脚本文件`：把 awk 程序写在文件里，用 -f 指向它。程序长到一行写不下、或者要反复使用同一段逻辑时，就把它存成脚本文件，命令行只写 awk -f my.awk data.txt。
+
+- `-W version`（或 `--version`）：显示 awk 的版本信息。Linux 上的 awk 通常是 gawk 或其兼容实现，不同实现支持的扩展略有差别。''',
+    examples: '''**打印文件的指定列**
+
+用 \$1、\$3 取第一和第三个字段，print 会用空格把它们拼起来。
+
+```bash
+printf \u0027张三 25 北京\\n李四 30 上海\\n王五 28 广州\\n\u0027 | awk \u0027{ print \$1, \$3 }\u0027
+```
+
+输出：
+
+```
+张三 北京
+李四 上海
+王五 广州
+```
+
+**打印每行的最后一个字段**
+
+\$NF 是当前行的字段总数对应的字段，也就是最后一个字段。
+
+```bash
+printf \u0027/bin/bash\\n/usr/bin/awk\\n/usr/local/bin\\n\u0027 | awk -F/ \u0027{ print \$NF }\u0027
+```
+
+输出：
+
+```
+bash
+awk
+bin
+```
+
+这里用 -F/ 把每行按斜杠切分，\$NF 自然就是最后一段。
+
+**按条件过滤行**
+
+模式部分写条件，只有满足条件的行才会执行动作。
+
+```bash
+printf \u0027张三 25\\n李四 30\\n王五 28\\n\u0027 | awk \u0027\$2 >= 28 { print \$1 }\u0027
+```
+
+输出：
+
+```
+李四
+王五
+```
+
+条件是第二字段大于等于 28，满足的两行把姓名打印了出来。
+
+**计算字段之和**
+
+END 块在所有行处理完后执行，用它输出累加的总和。
+
+```bash
+printf \u002710\\n20\\n30\\n\u0027 | awk \u0027{ s += \$1 } END { print "总和:", s }\u0027
+```
+
+输出：
+
+```
+总和: 60
+```
+
+awk 把 s 当作数值变量从 0 开始累加，每读一行加一次，最后在 END 里打印结果。
+
+**用 BEGIN 打印表头并格式化输出**
+
+printf 控制列宽和对齐，%-10s 表示字符串左对齐占 10 位，%5d 表示整数右对齐占 5 位。
+
+```bash
+printf \u0027张三 95\\n李四 87\\n\u0027 | awk \u0027BEGIN { printf "%-10s %5s\\n", "姓名", "分数" } { printf "%-10s %5d\\n", \$1, \$2 }\u0027
+```
+
+输出：
+
+```
+姓名        分数
+张三          95
+李四          87
+```
+
+表头只在开始打印一次，数据行逐行格式化，列对得整整齐齐。
+
+**用 -F 指定分隔符解析 CSV**
+
+-F, 表示按逗号切字段，再用条件挑出特定记录。
+
+```bash
+printf \u0027张三,25,北京\\n李四,30,上海\\n\u0027 | awk -F, \u0027\$3 == "北京" { print \$1 }\u0027
+```
+
+输出：
+
+```
+张三
+```
+
+逗号分隔的文件只要换 -F 就能按列处理，字段比较用 == 做精确匹配。
+
+**统计每个关键词出现的次数**
+
+关联数组按 key 自动计数，END 里用 for in 遍历打印结果。
+
+```bash
+printf \u0027apple\\nbanana\\napple\\ncherry\\nbanana\\napple\\n\u0027 | awk \u0027{ c[\$1]++ } END { for (k in c) print k, c[k] }\u0027
+```
+
+输出：
+
+```
+apple 3
+banana 2
+cherry 1
+```
+
+遍历顺序不保证与输入顺序一致，需要排序的话可以接上 sort。
+
+**只打印文件的前几行**
+
+内置变量 NR 是总行号，用它做行号条件很直观。
+
+```bash
+printf \u0027第一行\\n第二行\\n第三行\\n第四行\\n\u0027 | awk \u0027NR <= 2\u0027
+```
+
+输出：
+
+```
+第一行
+第二行
+```
+
+把条件换成 NR == 3 可以只取第三行，换成 NR >= 2 && NR <= 3 取一个区间。
+
+**多文件处理并统计总行数**
+
+把多个文件列在命令后，NR 跨文件连续计数，END 里得到总数。
+
+```bash
+printf \u0027a\\nb\\n\u0027 > f1.txt
+printf \u0027c\\nd\\ne\\n\u0027 > f2.txt
+awk \u0027END { print "共", NR, "行" }\u0027 f1.txt f2.txt
+```
+
+输出：
+
+```
+共 5 行
+```
+
+如果想让每个文件独立从 1 编号，把 NR 换成 FNR 即可。
+
+**用内置函数做字符串处理**
+
+length 求长度、substr 截取子串、split 切分字符串，是提取字段的常用组合。
+
+```bash
+echo "2024-11-22" | awk \u0027{ n = split(\$1, a, "-"); print "段数:", n, "年:", a[1], "月:", a[2], "长度:", length(\$1) }\u0027
+```
+
+输出：
+
+```
+段数: 3 年: 2024 月: 11 长度: 10
+```
+
+split 把日期按连字符切成数组 a，a[1] 就是年份，a[2] 就是月份。''',
+  ),
   LinuxCommand(
     name: 'cat',
     category: CategoryId.text,
-    function: '连接文件并输出内容',
-    basicUsage:
-        'cat 是 concatenate（连接）的缩写，本职工作是"把多个文件按顺序拼接起来输出到标准输出"。虽然现在大家最常用它来快速查看小文件内容（cat file.txt），但它的设计初衷是连接：cat a.txt b.txt c.txt 会把三个文件的内容依次打印出来，配合重定向 cat a.txt b.txt > combined.txt 就能完成文件合并。cat 支持 -n 给每行加行号、-b 只给非空行加行号、-A 显示所有不可见字符（行尾的 \$、制表符的 ^I 等）。有个久经流传的技巧是 cat > file << EOF ... EOF，用来快速把一段文本写入文件。值得注意的是 cat 读取大文件时会把内容一股脑刷屏，这时更适合用 less。另外 "cat file | grep pattern" 这种写法被称为 useless use of cat（无意义的 cat 用法），因为 grep pattern file 更高效，还少一次进程切换。',
-    options: [
-      CommandOption('-n, --number', '给所有行加行号'),
-      CommandOption('-b, --number-nonblank', '只给非空行加行号'),
-      CommandOption('-A, --show-all', '显示所有不可见字符'),
-      CommandOption('-s, --squeeze-blank', '连续空行压缩为一行'),
-      CommandOption('-E', '在行尾显示 \$ 符号'),
-      CommandOption('-T', '把制表符显示为 ^I'),
-    ],
-    examples: [
-      CommandExample('cat file.txt', '查看文件内容'),
-      CommandExample('cat a.txt b.txt > c.txt', '合并两个文件到 c.txt'),
-      CommandExample('cat a.txt b.txt c.txt', '顺序查看多个文件'),
-      CommandExample('cat -n file.txt', '带行号查看文件'),
-      CommandExample('cat -b file.txt', '只给非空行加行号'),
-      CommandExample('cat -A file.txt', '显示隐藏字符，排查格式问题'),
-      CommandExample('cat > note.txt << EOF', '用 heredoc 快速写入多行文本'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'tac',
-    category: CategoryId.text,
-    function: '倒序输出文件内容',
-    basicUsage:
-        'tac 是 cat 反过来写，功能也正好相反：从最后一行开始往前打印文件内容。它常被用来倒序查看日志，把最新的记录放到最上面，避免在长长的日志末尾翻页。tac 的实现方式是把文件的行从尾到头逆序输出，注意它反转的是"行"的顺序，每一行内部的字符顺序不变。它和 reverse 的概念要区分开：rev 命令才是把每行字符倒过来写。tac 没有太多选项，用法简单直接，可以和 head 组合取"最后 N 行"之外更灵活的需求。',
-    options: [
-      CommandOption('-b, --before', '在每行前附加分隔符（少见）'),
-      CommandOption('-r, --regex', '用正则作为分隔符'),
-      CommandOption('-s, --separator', '指定行分隔符'),
-    ],
-    examples: [
-      CommandExample('tac access.log', '倒序查看日志，最新记录在前'),
-      CommandExample('tac file.txt | head -n 20', '看最后 20 行（倒序）'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'head',
-    category: CategoryId.text,
-    function: '显示文件开头部分',
-    basicUsage:
-        'head 默认输出文件的前 10 行，用于快速预览文件开头，判断文件是什么、格式对不对。用 -n 可以指定行数，-n 5 显示前 5 行，-n -5 则显示"除了最后 5 行之外的所有行"。-c 按字节数截取。-q 静默模式不打印文件名，-v 始终打印文件名（多个文件时默认就会打印文件名作为分隔头）。head 经常和 tail 配合，比如 head -n 1 取表头。它的名字和 tail（尾巴）相对，一个是头一个是尾。',
-    options: [
-      CommandOption('-n <行数>', '显示前 N 行，如 -n 20'),
-      CommandOption('-c <字节数>', '显示前 N 个字节'),
-      CommandOption('-q, --quiet', '多个文件时不打印文件名'),
-      CommandOption('-v, --verbose', '始终打印文件名'),
-    ],
-    examples: [
-      CommandExample('head file.txt', '显示文件前 10 行'),
-      CommandExample('head -n 20 file.txt', '显示前 20 行'),
-      CommandExample('head -n 5 *.txt', '显示多个文件各自的前 5 行'),
-      CommandExample('head -c 100 file.txt', '显示前 100 个字节'),
-      CommandExample('head -c 1K file.txt', '显示前 1KB 内容'),
-      CommandExample('head -n -5 file.txt', '显示除最后 5 行外的所有行'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'tail',
-    category: CategoryId.text,
-    function: '显示文件末尾部分',
-    basicUsage:
-        'tail 默认输出文件的最后 10 行，是查看日志的首选工具。-n 指定行数，-n 20 显示最后 20 行，-n +20 则从第 20 行开始显示到结尾。-c 按字节截取。tail 最有名的功能是 -f（follow），它会持续跟踪文件末尾，文件新增内容时实时滚动显示，运维看日志几乎离不开 tail -f app.log；-F 是加强版，即使日志文件被轮转（重命名或删除重建）也能继续跟踪。-f 配合 grep 可以实时过滤关键字，如 tail -f log | grep ERROR。按 Ctrl+C 退出跟踪。',
-    options: [
-      CommandOption('-n <行数>', '显示最后 N 行，如 -n 20'),
-      CommandOption('-c <字节数>', '显示最后 N 个字节'),
-      CommandOption('-f, --follow', '持续跟踪文件新增内容'),
-      CommandOption('-F', '跟踪文件，并处理日志轮转'),
-      CommandOption('-s <秒>', '跟踪模式下指定刷新间隔'),
-      CommandOption('--pid=<PID>', '跟踪到指定进程结束时退出'),
-      CommandOption('-q, --quiet', '不打印文件名'),
-    ],
-    examples: [
-      CommandExample('tail file.txt', '显示文件最后 10 行'),
-      CommandExample('tail -n 50 app.log', '显示日志最后 50 行'),
-      CommandExample('tail -f app.log', '实时跟踪日志输出'),
-      CommandExample('tail -F app.log', '跟踪并自动处理日志轮转'),
-      CommandExample('tail -f app.log | grep ERROR', '实时过滤错误日志'),
-      CommandExample('tail -n +100 file.txt', '从第 100 行显示到结尾'),
-      CommandExample('tail -f -n 0 app.log', '只跟踪新增内容，不看历史'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'less',
-    category: CategoryId.text,
-    function: '分页浏览文件内容',
-    basicUsage:
-        'less 是一个分页查看器，用来浏览大文件，号称"少即是多"（less is more，名字正是对更早的 more 命令的调侃和超越）。相比一次性刷屏的 cat 和老式的 more，less 支持双向滚动、搜索和大量快捷键：空格或 f 向下翻页，b 向上翻页，方向键逐行移动，g 跳到开头、G 跳到结尾，/ 向下搜索、? 向上搜索、n 跳到下一个匹配，q 退出。它采取按需加载的方式，即便打开几个 GB 的日志也毫不吃力。less 还能直接查看压缩文件（会调用 zless 之类的能力）、把管道输出分页（ps aux | less），甚至用 -N 显示行号。对于任何可能很长的输出，less 都是比 cat 更优雅的选择。',
-    options: [
-      CommandOption('-N', '显示行号'),
-      CommandOption('-S', '不折行，横向滚动查看长行'),
-      CommandOption('-i', '搜索时忽略大小写'),
-      CommandOption('-F', '内容不足一屏时自动退出'),
-      CommandOption('-R', '保留 ANSI 颜色转义码'),
-      CommandOption('-M', '显示当前位置和总行数提示'),
-      CommandOption('-p <模式>', '打开时直接跳到第一个匹配处'),
-      CommandOption('+G', '打开时直接跳到文件末尾'),
-    ],
-    examples: [
-      CommandExample('less large.log', '分页浏览大文件'),
-      CommandExample('less -N file.txt', '带行号浏览'),
-      CommandExample('less +G file.txt', '打开直接跳到文件末尾'),
-      CommandExample('less -M file.txt', '显示位置与行数提示'),
-      CommandExample('ps aux | less', '分页查看进程列表'),
-      CommandExample('less -S wide.csv', '不折行查看宽表格'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'more',
-    category: CategoryId.text,
-    function: '分页显示文件（less 的前身）',
-    basicUsage:
-        'more 是早期的分页查看器，功能比 less 简单：只能向前翻页，不能随意回退。空格向下翻一屏，回车向下翻一行，q 退出，/ 搜索，按 b 只能有限地回退一屏。如今 less 几乎全面取代了 more，但因为 more 在几乎所有 Unix 系统上都存在，且符合 POSIX 标准，写跨平台脚本时仍可能用到它。在管道里 more 的典型场景是 ls -l | more 之类，让长输出分页显示。习惯上大家都推荐用 less 替代 more，这也正是 less 名字的由来。',
-    options: [
-      CommandOption('-<数字>', '指定每屏显示的行数'),
-      CommandOption('-d', '显示操作提示'),
-      CommandOption('-c', '清屏后再显示内容'),
-      CommandOption('-f', '统计实际行数而非折行数'),
-    ],
-    examples: [
-      CommandExample('more file.txt', '分页查看文件'),
-      CommandExample('ls -l | more', '分页查看长列表输出'),
-      CommandExample('more -10 file.txt', '每屏只显示 10 行'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'nl',
-    category: CategoryId.text,
-    function: '给文件内容加行号输出',
-    basicUsage:
-        'nl 是 number lines 的缩写，给文本加上行号后输出，本质上比 cat -n 更灵活和强大。它默认只给非空行编号，空白行不计数，这个行为和 cat -n 不同。nl 支持多种编号风格：-b a 给所有行都编号，-b t 只给非空行编号（默认），-b n 不编号；-n ln 左对齐、-n rn 右对齐、-n rz 右对齐并补零；-w 控制行号宽度，-s 指定行号和内容之间的分隔符。它主要用于阅读代码、检查数据文件行数、或在文档里定位某一行的位置。',
-    options: [
-      CommandOption('-b a', '给所有行都编号'),
-      CommandOption('-b t', '只给非空行编号（默认）'),
-      CommandOption('-n rz', '右对齐且补零的编号'),
-      CommandOption('-w <宽度>', '设置行号字段宽度'),
-      CommandOption('-s <分隔符>', '设置行号与内容的分隔符'),
-    ],
-    examples: [
-      CommandExample('nl file.txt', '给非空行加行号'),
-      CommandExample('nl -ba file.txt', '给所有行（含空行）加行号'),
-      CommandExample('nl -w 4 -n rz file.txt', '补零的 4 位宽度行号'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'wc',
-    category: CategoryId.text,
-    function: '统计行数、单词数、字节数',
-    basicUsage:
-        'wc 是 word count 的缩写，统计文件的行数、单词数和字节数（字符数），默认一次输出三者的组合，后面跟文件名。三个选项分别对应：-l 行数、-w 单词数、-c 字节数、-m 字符数、-L 最长行的长度。日常最高频的用法是 wc -l，比如统计文件有多少行、日志产生多少条记录、进程列表有多少行（ps aux | wc -l）。没有参数时 wc 从标准输入读取。统计多个文件时，最后还会给出一行合计（total）。它是脚本里做数据量判断的常用工具。',
-    options: [
-      CommandOption('-l, --lines', '统计行数'),
-      CommandOption('-w, --words', '统计单词数'),
-      CommandOption('-c, --bytes', '统计字节数'),
-      CommandOption('-m, --chars', '统计字符数'),
-      CommandOption('-L, --max-line-length', '显示最长行的长度'),
-    ],
-    examples: [
-      CommandExample('wc -l file.txt', '统计文件行数'),
-      CommandExample('wc -w file.txt', '统计单词数'),
-      CommandExample('wc -c file.txt', '统计字节数'),
-      CommandExample('wc -m file.txt', '统计字符数'),
-      CommandExample('wc -L file.txt', '查看最长行的长度'),
-      CommandExample('ls | wc -l', '统计当前目录下条目数量'),
-      CommandExample('find . -name "*.txt" | wc -l', '统计 txt 文件数量'),
-      CommandExample('wc file1 file2', '统计多个文件并给出合计'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'sort',
-    category: CategoryId.text,
-    function: '对文本行进行排序',
-    basicUsage:
-        'sort 对文本内容按行排序，默认按整行的字典序（基于当前 locale）升序排列。-r 逆序，-n 按数值大小排序（否则 10 会排在 2 前面，因为按字符比 "1" < "2"），-k 指定按第几列排序，-t 指定列分隔符，-u 排序时去重，-h 按人类可读的大小（如 2K、1G）排序，-f 忽略大小写，-M 按月份名排序。sort 的经典搭档是 uniq，两者常常组成 sort | uniq -c 的管道来做词频统计。处理 CSV 时 -t , -k 2 按第二列排序是必备技能。-o 可以直接把结果写回文件，避免 sort file > file 这种截断文件导致的空文件陷阱。',
-    options: [
-      CommandOption('-r, --reverse', '逆序排列'),
-      CommandOption('-n, --numeric-sort', '按数值排序'),
-      CommandOption('-k <列>', '按指定列排序，如 -k 2'),
-      CommandOption('-t <分隔符>', '指定列分隔符'),
-      CommandOption('-u, --unique', '排序并去重'),
-      CommandOption('-h, --human-numeric-sort', '按 K/M/G 大小排序'),
-      CommandOption('-f, --ignore-case', '忽略大小写'),
-      CommandOption('-M, --month-sort', '按月份名排序（Jan、Feb…）'),
-      CommandOption('-b, --ignore-leading-blanks', '忽略行首空白'),
-      CommandOption('-o <文件>', '结果输出到指定文件'),
-    ],
-    examples: [
-      CommandExample('sort file.txt', '按字典序升序排序'),
-      CommandExample('sort -n nums.txt', '按数值排序'),
-      CommandExample('sort -k 2 -t , data.csv', '按 CSV 第 2 列排序'),
-      CommandExample('sort -nr sizes.txt', '按数值逆序'),
-      CommandExample('sort -u words.txt', '排序并去重'),
-      CommandExample('sort -h sizes.txt', '按 2K/1G 等大小排序'),
-      CommandExample('sort -t: -k3 -n /etc/passwd', '按 UID 排序用户列表'),
-      CommandExample('sort -k2 -k1 file.txt', '先按第 2 列再按第 1 列排序'),
-      CommandExample('sort | uniq -c', '统计每个唯一行的出现次数'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'uniq',
-    category: CategoryId.text,
-    function: '去除或统计相邻重复行',
-    basicUsage:
-        'uniq 处理文件里的重复行，但它只对"相邻"的重复行生效，所以标准用法是先 sort 再 uniq。默认 uniq 输出时会去掉相邻的重复行，保留唯一；-c 在每行前加上它连续出现的次数，是做词频统计的核心；-d 只输出重复过的行；-u 只输出没有重复的行；-i 忽略大小写。一个经典组合是 sort words.txt | uniq -c | sort -nr，先统计再按次数降序，就能得到高频词排行榜。理解"相邻"这个前提非常重要，否则很多人会困惑为什么 uniq 单独用没效果。',
-    options: [
-      CommandOption('-c, --count', '每行前加上出现次数'),
-      CommandOption('-d, --repeated', '只输出重复的行'),
-      CommandOption('-u, --unique', '只输出不重复的行'),
-      CommandOption('-i, --ignore-case', '忽略大小写'),
-      CommandOption('-w, --check-chars', '只比较前 N 个字符'),
-    ],
-    examples: [
-      CommandExample('uniq file.txt', '去除相邻重复行'),
-      CommandExample('sort file.txt | uniq', '排序后去重'),
-      CommandExample('sort file.txt | uniq -c', '统计每行出现次数'),
-      CommandExample('sort file.txt | uniq -d', '只显示重复过的行'),
-      CommandExample('sort f.txt | uniq -c | sort -nr', '按出现次数降序排行'),
-      CommandExample('sort f.txt | uniq -c | sort -nr | head', '只看出现最多的前几行'),
-      CommandExample('uniq -u file.txt', '只显示不重复的行'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'cut',
-    category: CategoryId.text,
-    function: '按列提取文本字段',
-    basicUsage:
-        'cut 从每行文本中抽取指定的字段或字符，是处理列式数据（日志、CSV、ps 输出）的利器。有两种切割方式：-d 指定分隔符、-f 指定字段号，例如 cut -d: -f1 /etc/passwd 按冒号切分并取第一个字段（用户名）；或者 -c 直接按字符位置抽取，cut -c1-5 取每行前 5 个字符。字段号可以用逗号列多个（-f1,3），用连字符表示范围（-f2-5），用 -f2- 表示从第 2 列到结尾。-f 与 -d 通常搭配使用，不指定 -d 时默认按制表符分隔。它是提取数据列的轻量首选，比 awk 简单得多，处理单一分隔符的规整数据尤其顺手。',
-    options: [
-      CommandOption('-d <分隔符>', '指定字段分隔符'),
-      CommandOption('-f <字段>', '抽取指定字段，如 -f1,3'),
-      CommandOption('-c <字符范围>', '按字符位置抽取，如 -c1-5'),
-      CommandOption('--complement', '取补集，即去掉指定字段'),
-      CommandOption('-s', '不输出不含分隔符的行'),
-    ],
-    examples: [
-      CommandExample('cut -d: -f1 /etc/passwd', '提取所有用户名'),
-      CommandExample('cut -d, -f2 data.csv', '提取 CSV 第 2 列'),
-      CommandExample('cut -d: -f1,3 /etc/passwd', '同时提取第 1 和第 3 列'),
-      CommandExample('cut -d: -f1-3 /etc/passwd', '提取第 1 到第 3 列'),
-      CommandExample('cut -c1-5 file.txt', '提取每行前 5 个字符'),
-      CommandExample('cut -c1-10 file.txt', '提取每行前 10 个字符'),
-      CommandExample('cut --complement -d, -f1 data.csv', '去掉第 1 列，保留其余'),
-      CommandExample('cut -d" " -f1 access.log', '按空格切分取第 1 列'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'tr',
-    category: CategoryId.text,
-    function: '字符替换、删除或压缩',
-    basicUsage:
-        'tr 是 translate 的缩写，在字符级别做转换，只从标准输入读取、写到标准输出，不能直接操作文件（需要重定向）。它有三类主要用途：一是字符替换，tr a-z A-Z 把输入里的所有小写字母换成大写；二是删除字符，tr -d "0-9" 删掉所有数字；三是压缩重复字符，tr -s " " 把连续的空格压成一个。tr 的字符集可以用范围 a-z、字符类 [:lower:]、[:upper:]、[:digit:]、[:space:] 等。它处理流式转换特别高效，常用于大小写转换、去除 Windows 换行符 \\r（tr -d "\\r"）、把 CSV 的分隔符换成别的字符等。和 sed 相比，tr 只做单字符到单字符的映射，简单但极快。',
-    options: [
-      CommandOption('-d, --delete', '删除指定字符'),
-      CommandOption('-s, --squeeze-repeats', '把连续重复的字符压缩为一个'),
-      CommandOption('-c, --complement', '对字符集取补集'),
-    ],
-    examples: [
-      CommandExample('echo hello | tr a-z A-Z', '小写转大写'),
-      CommandExample('tr -d "\\r" < win.txt', '去除 Windows 的换行符'),
-      CommandExample('tr -s " " < file.txt', '压缩连续空格'),
-      CommandExample('tr -d "0-9" < file.txt', '删除所有数字'),
-      CommandExample('tr -d "a-zA-Z" < file.txt', '删除所有字母'),
-      CommandExample('tr "[:lower:]" "[:upper:]" < f', '用字符类做大小写转换'),
-      CommandExample('cat file.txt | tr "," "\\t"', '把逗号替换为制表符'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'paste',
-    category: CategoryId.text,
-    function: '按列合并多个文件',
-    basicUsage:
-        'paste 把多个文件按行并排拼接，对应关系是"第 N 行的内容拼在一起"，默认用制表符分隔。例如 paste a.txt b.txt 会把两个文件第 1 行拼成一行、第 2 行拼成一行，依此类推，形成一张多列表格。-d 可以指定自定义分隔符，-d, 用逗号、-d"|" 用竖线。它最常用于把两列数据合成一张表，或把单列数据转换成多列。注意 paste 是"横向"拼接，而 cat 是"纵向"拼接（首尾相接），二者方向相反。',
-    options: [
-      CommandOption('-d <分隔符>', '指定列分隔符，如 -d, 或 -d"|"'),
-      CommandOption('-s, --serial', '把每个文件的内容串成一行'),
-    ],
-    examples: [
-      CommandExample('paste a.txt b.txt', '把两个文件按行并排合并'),
-      CommandExample('paste -d, a.txt b.txt', '用逗号分隔合并'),
-      CommandExample('paste -d"|" f1 f2 f3', '用竖线分隔三列'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'join',
-    category: CategoryId.text,
-    function: '按公共字段关联合并两个文件',
-    basicUsage:
-        'join 是文本版的数据库连接操作，把两个已经按公共字段排序的文件按该字段对齐合并，类似 SQL 的 JOIN。默认以每行第一个字段作为连接键，例如 join file1 file2 会把键相同的行合并成一行。用 -1 和 -2 分别指定两个文件里作为键的列号，-t 指定分隔符，-a 输出不匹配的行，-o 精确指定输出哪些列。join 要求两个文件都已经按连接键排好序，否则结果会出错，这是它和 paste 的本质区别——paste 按行号机械拼接，join 按内容智能关联。',
-    options: [
-      CommandOption('-1 <列>', '文件 1 的键所在列'),
-      CommandOption('-2 <列>', '文件 2 的键所在列'),
-      CommandOption('-t <分隔符>', '指定分隔符'),
-      CommandOption('-a <文件号>', '输出指定文件中无法匹配的行'),
-      CommandOption('-o <格式>', '自定义输出列'),
-    ],
-    examples: [
-      CommandExample('join file1 file2', '按第一列关联合并'),
-      CommandExample('join -1 1 -2 2 a.txt b.txt', '用 a 的第 1 列、b 的第 2 列关联'),
-      CommandExample('join -t , -1 1 -2 1 a.csv b.csv', '逗号分隔的 CSV 关联'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'comm',
-    category: CategoryId.text,
-    function: '比较两个已排序文件的异同',
-    basicUsage:
-        'comm 逐行比较两个已排序的文件，输出三列：第 1 列是只在文件 1 中出现的行，第 2 列是只在文件 2 中出现的行，第 3 列是两个文件都有的行。通过 -1、-2、-3 选项可以抑制对应的列，比如 comm -12 只显示共有行（交集），comm -23 只显示文件 1 独有的行。comm 要求输入文件必须先排序，否则结果没有意义。它是做集合运算（差集、交集）的经典工具。',
-    options: [
-      CommandOption('-1', '不输出第 1 列（仅文件 1 独有）'),
-      CommandOption('-2', '不输出第 2 列（仅文件 2 独有）'),
-      CommandOption('-3', '不输出第 3 列（共有行）'),
-      CommandOption('--total', '附加输出每列的行数统计'),
-    ],
-    examples: [
-      CommandExample('comm a.txt b.txt', '三列显示两个文件的异同'),
-      CommandExample('comm -12 a.txt b.txt', '只显示两文件共有行（交集）'),
-      CommandExample('comm -23 a.txt b.txt', '只显示 a 独有的行（差集）'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'diff',
-    category: CategoryId.text,
-    function: '逐行比较文件差异',
-    basicUsage:
-        'diff 逐行比较两个文件（或两个目录），输出它们之间的差异，是版本控制、代码评审和打补丁的基石。默认输出采用标准 diff 格式：以 < 开头的行属于第一个文件，> 开头的行属于第二个文件，配合行号范围说明差异的位置。-u 输出 unified diff 格式，这是 git 和 patch 最常用、人类也最好读的格式，用 - 和 + 分别表示删除和新增的行；-c 是 context 格式。-r 递归比较目录，-i 忽略大小写，-w 忽略所有空白差异，-q 只报告文件是否不同而不显示细节。diff 的输出配合 patch 命令可以生成补丁并应用到其它文件。',
-    options: [
-      CommandOption('-u, --unified', '输出 unified diff 格式'),
-      CommandOption('-c', '输出 context diff 格式'),
-      CommandOption('-r, --recursive', '递归比较目录'),
-      CommandOption('-i, --ignore-case', '忽略大小写'),
-      CommandOption('-w, --ignore-all-space', '忽略所有空白差异'),
-      CommandOption('-q, --brief', '只报告是否不同'),
-      CommandOption('-N', '把缺失的文件视为空文件'),
-    ],
-    examples: [
-      CommandExample('diff a.txt b.txt', '比较两个文件的差异'),
-      CommandExample('diff -u old.c new.c', '以 unified 格式查看差异'),
-      CommandExample('diff -r dir1 dir2', '递归比较两个目录'),
-      CommandExample('diff -q a.txt b.txt', '只报告是否不同'),
-      CommandExample('diff -w a.txt b.txt', '忽略空白差异比较'),
-      CommandExample('diff -u old new > change.patch', '生成补丁文件'),
-    ],
+    function: '把文件内容或标准输入连接后输出到标准输出',
+    basicUsage: '''```bash
+cat [选项] [文件...]
+```
+
+cat 是 concatenate 的缩写，它的核心工作是把文件的内容读出来送到屏幕上。不带任何参数直接运行 cat 时，它会等待你从键盘输入文字，你敲一行它就回显一行，按 Ctrl+D 结束输入，这时 cat 把收到的内容原样打印出来，这就是它读取标准输入的方式。给它一个或多个文件名时，它会按顺序把这些文件的内容依次打印到终端，如果指定了多个文件，前一个文件的最后一行会和后一个文件的第一行紧挨着显示。
+
+cat 最大的本领是拼接。把几个文件名并排写在命令后面，就等于把它们首尾相连合成一段连续的内容，再配合重定向把它写进新文件，就完成了最朴素的文件合并。日常里它也常被用来快速查看一个小文件的全部内容，不用打开编辑器，一眼就能看完。由于它是把整个文件一次性倾倒到屏幕上，所以面对长文件时内容会一滚而过，这种场合更适合交给 less 这类分页工具。
+
+cat 还有一些实用的显示控制选项。加上 -n 会给每一行编上行号，写文档、讨论代码时指明"第几行"非常方便；加上 -s 可以把连续的多个空行压缩成一个，让文件看起来更紧凑；加上 -A 会把文件里所有看不见的控制字符、制表符、行尾符都用可见符号标出来，排查格式问题时特别有用，比如发现行尾藏着 Windows 风格的回车换行。另外 cat 也经常出现在管道里，作为把文件内容喂给 grep、sort 等后续命令的数据源。''',
+    options: '''- `-n`：给输出的每一行加上行号，行号从 1 开始依次递增，格式是行号后跟一个制表符再接原本的内容。它对所有输入的行都编号，包括空行。写教程引用某文件的某几行、或配合 grep 定位行号时最常用。
+
+- `-b`：只给非空行编号，空行跳过不编号但仍然显示。想看行号又不希望空行打乱编号的连续观感时用它，效果类似给文本"按内容行"计数。
+
+- `-s`：把连续出现的多个空行压缩成一个空行输出。文件里若有大段空白，加上它可以让显示更清爽，常用于快速浏览格式凌乱的文本。
+
+- `-E`：在每一行的末尾显示一个 `\$` 符号，用来标记行尾位置。配合查看文件是否存在行尾多余空格、或者确认换行是否正常时很直观。
+
+- `-T`：把文本中的制表符（Tab）显示为 `^I`，让制表符这个"看不见的空白"现形。代码缩进对不齐时，用它确认到底是空格还是 Tab。
+
+- `-v`：显示不可打印的控制字符，但不显示制表符和换行。控制字符会以 `^X` 这种脱字符记法呈现，比如 Ctrl+L 显示为 `^L`。它通常与其他选项组合使用。
+
+- `-A`：显示所有内容，等价于同时开启 -vET，即显示控制字符、行尾加 \$、制表符显示为 ^I。这是排查文件格式问题的"全家桶"选项，一眼就能看清所有隐藏符号。
+
+- `-e`：等价于同时使用 -vE，即显示控制字符并在行尾加 \$，但保留制表符原样。
+
+- `-t`：等价于同时使用 -vT，即显示控制字符并把制表符显示为 ^I，但不在行尾加 \$。
+
+- `--help`：显示帮助信息并退出，列出全部可用选项的简要说明。
+
+- `--version`：显示 cat 的版本信息并退出。''',
+    examples: '''**显示文件的全部内容**
+
+最基础的用法，把文件内容从头到尾打印到屏幕上。
+
+```bash
+cat hello.txt
+```
+
+输出：
+
+```
+Hello, Linux
+Welcome to the command line
+```
+
+**显示多个文件并拼接在一起**
+
+按命令行上的顺序依次显示各个文件，内容首尾相连，中间没有分隔标记。
+
+```bash
+cat part1.txt part2.txt
+```
+
+假设 part1.txt 内容是"第一部分"和"接续内容"两行，part2.txt 内容是"第二部分"一行，输出：
+
+```
+第一部分
+接续内容
+第二部分
+```
+
+注意 part1 的最后一行和 part2 的第一行之间只有原本的换行，如果 part1 末尾缺少换行符，两行会粘连在一起，这是合并文件时要留意的细节。
+
+**把多个文件合并成一个新文件**
+
+用重定向把 cat 的输出写入目标文件，实现最朴素的文件合并。
+
+```bash
+cat part1.txt part2.txt > merged.txt
+cat merged.txt
+```
+
+输出：
+
+```
+第一部分
+接续内容
+第二部分
+```
+
+如果 merged.txt 原本存在，它会被清空重写；想保留原有内容并在末尾追加，应改用 >> 重定向。
+
+**给每一行显示行号**
+
+用 -n 让所有行带上编号，引用行位置时一目了然。
+
+```bash
+cat -n numbered.txt
+```
+
+输出：
+
+```
+     1	春天来了
+     2	小草绿了
+     3	
+     4	花儿开了
+```
+
+前缀 "     1	" 就是行号列：行号右对齐占 6 个字符宽，后面跟一个制表符，再接原本的行内容。第 3 行是空行，但它照样被编上号 3，空行本身不显示任何内容。这个行号只是显示时附加的，不会写回文件。
+
+**只给非空行编号**
+
+用 -b 让空行不参与编号，行号只统计有内容的行。
+
+```bash
+cat -b numbered.txt
+```
+
+输出：
+
+```
+     1	春天来了
+     2	小草绿了
+
+     3	花儿开了
+```
+
+空行原样显示但没有行号前缀，"花儿开了"这行拿到的编号是 3 而不是 4，编号只沿着非空行连续递增。
+
+**压缩连续的多个空行**
+
+用 -s 把三两成群的空行折叠成一个，方便通览全文。
+
+```bash
+cat -s sparse.txt
+```
+
+假设 sparse.txt 里"标题"和"正文"之间挤了 5 个空行，输出：
+
+```
+标题
+
+正文
+```
+
+多个连续空行只剩一个，阅读时不再被大段空白打断。
+
+**在行尾显示 \$ 标记**
+
+用 -E 标出行尾，检查每一行是否以正常换行结束。
+
+```bash
+cat -E lines.txt
+```
+
+输出：
+
+```
+第一行\$
+第二行\$
+```
+
+每个 \$ 都紧跟在该行最后一个字符之后，表示这里就是行尾换行的位置。如果某行行尾多敲了空格，\$ 会出现在空格后面，多余的空白立刻暴露。
+
+**把制表符显示为 ^I**
+
+用 -T 让 Tab 现形，分辨缩进到底用的是空格还是制表符。
+
+```bash
+cat -T tabs.txt
+```
+
+假设 tabs.txt 用 Tab 缩进，输出：
+
+```
+^I第一层
+^I^I第二层
+```
+
+每一处 ^I 代表一个制表符，一层缩进一个 Tab、两层缩进两个 Tab 一目了然。
+
+**显示所有隐藏字符**
+
+用 -A 一次性看清控制字符、制表符和行尾，排查格式问题的首选。
+
+```bash
+cat -A mixed.txt
+```
+
+输出：
+
+```
+^I带Tab的行\$
+普通行\$
+带控制符^L的行\$
+```
+
+第一行开头的 ^I 是制表符，行尾的 \$ 是行尾标记；第三行中间的 ^L 是换页控制符。所有原本不可见的字符都被翻成了可读记号，格式疑点无所遁形。
+
+**从键盘读取输入并回显**
+
+不带参数运行 cat，它会把键盘输入原样打回来，按 Ctrl+D 结束。
+
+```bash
+cat
+你好
+你好
+```
+
+你敲一行"你好"，它回显一行"你好"，按 Ctrl+D 后 cat 退出。这个特性常被用来快速做一个无限输出的测试数据源。
+
+**在管道中作为数据源**
+
+cat 把文件内容交给管道后面的命令继续处理，这里由 grep 挑出包含关键词的行。
+
+```bash
+cat app.log | grep "ERROR"
+```
+
+输出：
+
+```
+2024-01-01 ERROR: disk full
+2024-01-02 ERROR: timeout
+```
+
+grep 只放行含 ERROR 的行。虽然对单个文件而言 grep app.log 效果相同，但 cat 在串联多文件、与其他命令组合成管道链时依然常见。
+
+**显示文件内容并保留末尾换行检查**
+
+配合 -n 和 -E 同时看行号和行尾，一次排查行号与换行两类问题。
+
+```bash
+cat -nE report.txt
+```
+
+输出：
+
+```
+     1	标题\$
+     2	\$
+     3	正文\$
+```
+
+每行既有行号前缀又有行尾 \$ 标记，第 2 行是一个空行，它也有行号 2 和行尾 \$，说明它是文件里真实存在的一行而不是缺失内容。''',
   ),
   LinuxCommand(
     name: 'cmp',
     category: CategoryId.text,
-    function: '逐字节比较两个文件',
-    basicUsage:
-        'cmp 在字节级别比较两个文件，发现第一个不同的字节就报告它的位置（字节偏移和行号），然后停止。它适合判断两个二进制文件是否完全一致，比 diff 更底层、更快速。两个文件完全相同时 cmp 不输出任何内容，返回状态码 0；不同则返回 1，这在脚本里判断文件是否一致非常方便。-l 列出所有不同的字节，-s 静默模式只返回状态码，-n 限制比较的字节数。',
-    options: [
-      CommandOption('-l', '列出所有不同的字节及其偏移'),
-      CommandOption('-s, --silent', '不输出，仅用退出码表示结果'),
-      CommandOption('-n <字节数>', '只比较前 N 个字节'),
-    ],
-    examples: [
-      CommandExample('cmp a.bin b.bin', '比较两个二进制文件'),
-      CommandExample('cmp -l a.bin b.bin', '列出所有不同字节的位置'),
-      CommandExample('cmp -s a b && echo same', '脚本中判断两文件是否相同'),
-    ],
+    function: '逐字节比较两个文件并报告它们相同与否以及第一个不同之处',
+    basicUsage: '''```bash
+cmp [选项]... 文件1 [文件2 [跳过1 [跳过2]]]
+```
+
+cmp 是 compare 的缩写，它把两个文件按字节逐一对照，从头找起，一发现差异就停下来汇报：第几个字节不同、各自是什么值。如果两个文件完全一致，它什么都不说就安静退出；如果不同，它会打印一行类似"文件1 文件2 differ: byte 5, line 1"的消息。这里的字节位置从 1 开始计数，内容则以十进制和字符形式给出，方便你立刻知道差在哪里。
+
+它最适合回答"这两个文件是不是一模一样"这个二进制层面的问题。文本行级别的差异对比通常交给 diff，而 cmp 更关心原始字节：校验下载的镜像和源文件是否一致、确认复制是否成功、判断编译产物有没有变化，这些场景用 cmp 都很合适。它处理任何类型的文件都一样快，因为只做逐字节扫描。
+
+cmp 也支持只比较文件的前 N 个字节，用 -n 限制范围，可以回答"这两个文件的开头是不是相同"；还支持从文件中间某个偏移开始比较，方法是给出跳过字节数的位置参数：cmp 文件1 文件2 跳过1 跳过2 表示文件1 从第 跳过1 字节之后、文件2 从第 跳过2 字节之后开始比。配合 -b 显示差异字节的具体值、-l 列出全部差异而不止第一个、-s 静默只看退出码，覆盖了从快速判定到细粒度核查的各种需求。
+
+cmp 的退出码是脚本判断的关键：0 表示相同，1 表示不同，2 表示出错（如文件不存在）。在 shell 脚本里用 if cmp -s a b; then ... 就能按是否一致走不同分支，这是它作为"比较器"最工程化的用法。''',
+    options: '''- `-l`：列出所有不同字节的位置和双方的值（而不只是第一个），直到较短的文件结束。输出每行格式为"字节位置 值1 值2"，值用八进制表示。差异点多时输出会很长，通常配合管道过滤。
+
+- `-n LIMIT`：只比较两个文件的前 LIMIT 个字节，超过范围的内容不参与比较。想快速验证文件开头是否一致时用它能省时间。
+
+- `-s`：静默模式，不打印任何差异信息，只用退出码报告结果（0 相同、1 不同、2 出错）。脚本里做条件判断时几乎都用这个模式。
+
+- `-i SKIP`：跳过两个文件开头的 SKIP 个字节后再开始比较。注意这是同时跳过两个文件相同的字节数；若两个文件要跳过的字节数不同，应改用位置参数 跳过1 跳过2。
+
+- `-b`：在显示差异时打印出具体差异字节的值，以十进制字节值加字符形式呈现，让"哪里不同"更直观。
+
+- `-v`：即使文件相同也输出信息（默认相同则静默），文件不同时不加额外修饰。用于想明确得到"文件相同"确认的场合。
+
+- `-z`：把差异字节按字符显示时，对不可打印字符不使用 ^X 转义记法，而是原样按字节值输出，避免转义造成误读。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。
+
+cmp 的输出里，"byte N"的 N 从 1 开始计数，指的是差异发生处是文件的第 N 个字节；"line M"的 M 同样从 1 开始，指差异所在行，按换行符累计。若一个文件是另一个的前缀（一方更短），cmp 会在较短文件结尾处报"EOF on 文件名"，提示内容不完整而非某个字节值不同。''',
+    examples: '''**比较两个文件是否完全相同**
+
+最基本的用法，文件一致时没有任何输出。
+
+```bash
+cmp file1.txt file2.txt
+```
+
+输出（相同则无输出）：
+
+```
+```
+
+两个文件逐字节一致，cmp 静默退出，退出码为 0。想在脚本里利用这个结果，就看 \$? 或配合 -s 判断。
+
+**报告第一个不同字节的位置**
+
+文件不同时，cmp 指出第一个差异的字节位置与行号。
+
+```bash
+cmp a.txt b.txt
+```
+
+输出：
+
+```
+a.txt b.txt differ: byte 5, line 1
+```
+
+表示前 4 个字节都相同，第 5 个字节开始出现差异，且差异发生在第 1 行。cmp 找到这第一个差异就停止，不再继续检查后面的内容。
+
+**静默比较，只用退出码判断**
+
+用 -s 屏蔽输出，配合 if 分支做自动判定。
+
+```bash
+cmp -s old.bin new.bin && echo "文件相同" || echo "文件不同"
+```
+
+输出：
+
+```
+文件不同
+```
+
+-s 之下 cmp 不打印差异信息，只以退出码表态：0 相同、1 不同。&& 与 || 依据退出码选择分支，这里是两文件不同所以打印"文件不同"。
+
+**列出全部差异字节**
+
+用 -l 输出每一处差异的字节位置和双方的八进制值。
+
+```bash
+cmp -l a.bin b.bin
+```
+
+输出：
+
+```
+5 101 102
+6 103 144
+```
+
+每行三个字段：字节位置、文件1 的字节值（八进制）、文件2 的字节值（八进制）。第 5 字节处 a.bin 是八进制 101（十进制 65，字符 A），b.bin 是八进制 102（十进制 66，字符 B）；第 6 字节处是 103 与 144 的差异。
+
+**显示差异字节的具体值**
+
+用 -b 让差异信息附带字节值，比单纯的"byte 5"更详细。
+
+```bash
+cmp -b a.txt b.txt
+```
+
+输出：
+
+```
+a.txt b.txt differ: byte 5, line 1 is 101 A 102 B
+```
+
+末尾"is 101 A 102 B"表示：文件1 在此字节是八进制 101（字符 A），文件2 是八进制 102（字符 B）。有了字节值，不用开十六进制工具就能定位差异内容。
+
+**只比较文件的前 N 个字节**
+
+用 -n 限定比较范围，验证文件开头是否一致。
+
+```bash
+cmp -n 16 head1.bin head2.bin
+```
+
+输出：
+
+```
+head1.bin head2.bin differ: byte 9, line 1
+```
+
+只比前 16 字节，结果在第 9 字节处已出现差异。若前 16 字节全同，cmp 会静默退出，哪怕两个文件后面差异巨大也不报。
+
+**跳过开头相同字节数后再比较**
+
+用 -i 同时跳过两个文件的开头若干字节。
+
+```bash
+cmp -i 100 skip1.bin skip2.bin
+```
+
+输出：
+
+```
+skip1.bin skip2.bin differ: byte 8, line 1
+```
+
+两个文件都从第 101 字节开始比（各跳过 100 字节），跳过部分不参与比较；此处差异出现在跳过后的第 8 个字节。注意 -i 是对两个文件跳过同样的字节数。
+
+**从不同偏移处开始比较**
+
+用位置参数 跳过1 跳过2 让两个文件各从不同偏移开始比。
+
+```bash
+cmp log1.txt log2.txt 200 350
+```
+
+输出：
+
+```
+log1.txt log2.txt differ: byte 12, line 2
+```
+
+log1.txt 跳过前 200 字节、log2.txt 跳过前 350 字节后再逐字节对照，差异出现在相对起点的第 12 字节（绝对位置 log1.txt 的第 212 字节处）。比较带不同长度文件头的数据时很有用。
+
+**即使相同也输出确认信息**
+
+用 -v 让文件相同的情形也有明确反馈。
+
+```bash
+cmp -v same1.txt same2.txt
+```
+
+输出：
+
+```
+same1.txt same2.txt are identical
+```
+
+两个文件完全一致时，cmp 也会打印一行"are identical"，不必再靠退出码猜测。文件不同时照常输出 differ 信息。
+
+**一个文件是另一个的前缀时的提示**
+
+当较短文件是较长文件的开头部分时，cmp 在短文件末尾报 EOF。
+
+```bash
+cmp short.txt long.txt
+```
+
+输出：
+
+```
+cmp: EOF on short.txt
+```
+
+short.txt 的全部内容与 long.txt 开头相同，但 long.txt 还有更多内容。提示中的 EOF on short.txt 说明短文件先读完，两文件并不相同。
+
+**在脚本中按比较结果走分支**
+
+结合退出码做自动化判断，是 cmp 最常见的工程用法。
+
+```bash
+if cmp -s config.bak config.cur; then
+  echo "配置未变化"
+else
+  echo "配置有改动"
+fi
+```
+
+输出：
+
+```
+配置有改动
+```
+
+-s 保持输出干净，if 语句读取退出码决定走向：退出码 0（相同）打印"配置未变化"，非 0（不同）打印"配置有改动"。备份比对、变更检测类脚本都是这个模式。
+
+**与 diff 配合分工**
+
+cmp 快速判定二进制层面是否一致，确认不同后再用 diff 看文本差异。
+
+```bash
+cmp -s a.txt b.txt || diff a.txt b.txt
+```
+
+输出：
+
+```
+3c3
+< old value
+---
+> new value
+```
+
+cmp -s 先静默比较，相同则什么都不做；不同（退出码非 0）时才执行 diff 展示行级差异。这里 diff 输出表示第 3 行由"old value"变为"new value"。两工具一快一细，搭配起来既高效又直观。''',
   ),
   LinuxCommand(
-    name: 'patch',
+    name: 'comm',
     category: CategoryId.text,
-    function: '把补丁应用到文件',
-    basicUsage:
-        'patch 读取 diff 生成的补丁文件，并把修改应用到目标文件上，是"分发修改"的经典工具。用法 patch < change.patch 会把补丁应用到补丁里记录的文件；patch file.txt < fix.patch 则显式指定目标文件。选项 -p 控制剥离补丁里路径前缀的层数（git 的 patch 常用 -p1），-R 反向应用即撤销补丁，--dry-run 只模拟不真正修改。在 git 出现之前，开源社区就是靠 diff 和 patch 通过邮件交换代码改动的。如今它仍广泛用于内核补丁、系统维护和批量打补丁。',
-    options: [
-      CommandOption('-p <层数>', '剥离补丁路径前缀的层数，如 -p1'),
-      CommandOption('-R, --reverse', '反向应用，撤销补丁'),
-      CommandOption('--dry-run', '模拟应用，不真正修改'),
-      CommandOption('-b', '应用前自动备份原文件'),
-    ],
-    examples: [
-      CommandExample('patch < fix.patch', '应用补丁'),
-      CommandExample('patch -p1 < fix.patch', '剥离一层路径前缀后应用'),
-      CommandExample('patch -R < fix.patch', '撤销已应用的补丁'),
-      CommandExample('patch --dry-run < fix.patch', '测试补丁能否干净应用'),
-    ],
+    function: '逐行比较两个已排序文件并按列输出它们的共同行与独有行',
+    basicUsage: '''```bash
+comm [选项]... 文件1 文件2
+```
+
+comm 是 compare 的缩写，它把两个文件按行对比，并把结果分三列摆出来：第一列是只在文件1 中出现的行，第二列是只在文件2 中出现的行，第三列是两个文件都有的行。三列之间用制表符隔开，某列没有内容时对应位置就空着。要让 comm 正确工作，两个文件必须事先排好序，通常是用 sort 先处理，因为 comm 是按排序后的顺序逐行比对的，乱序的文件会得到错乱甚至报错的结果。
+
+它的典型用途是看两个名单的差异。比如你有两份服务器清单，想知道哪些机器只在旧清单里、哪些只在新清单里、哪些两边都有，把两份清单排序后交给 comm，一眼就能看清。它也比较适合用来做版本对比清单、集合运算（交集、并集、差集）这类纯文本行的比较。
+
+comm 的输出默认三列全给，实际使用时往往只需要其中一两列。用 -1 去掉第一列、-2 去掉第二列、-3 去掉第三列，可以任意组合，只保留你关心的那部分。比如只用 -1 -2 就得到两份文件共有的行，即行的交集；只用 -3 就得到互不相同的行。
+
+要注意 comm 比较的是整行文本，一行中哪怕只差一个空格也算不同。如果文件里混有乱序内容，comm 会告警并给出不可靠的结果，此时要么先真正排序，要么用 --nocheck-order 关掉顺序检查（结果仍以排序假设为前提）。另外当某个文件很长时，comm 需要两份文件的行都能装入内存对比，超大文件不适合直接用它。''',
+    options: '''- `-1`：不显示第一列，即隐藏"只在文件1 中出现"的行。配合其他选项做列裁剪。
+
+- `-2`：不显示第二列，即隐藏"只在文件2 中出现"的行。
+
+- `-3`：不显示第三列，即隐藏"两个文件都有"的行。只用 -3 时输出的就是两份文件互不相同的所有行。
+
+- `-i`：比较时忽略大小写差异，Apple 和 apple 被视为相同行。默认是区分大小写的精确比较。
+
+- `--nocheck-order`：不检查输入是否已按序排列。正常情况下 comm 发现行序不对会打印警告；关掉检查后不再警告，但结果仍假设输入有序，乱序时结论不可信。
+
+- `--check-order`：严格检查输入顺序，发现乱序立即报错退出。适合脚本里想尽早暴露问题的场景。
+
+- `--output-delimiter=STR`：把输出三列之间的默认制表符分隔替换成指定的字符串 STR，便于生成其他格式的表格。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。
+
+输出三列的排列规则值得记牢：第一列（文件1 独有）在最左，第二列（文件2 独有）居中，第三列（共有）在最右；被抑制的列原地消失，其余列保持原有顺序和内容。列与列之间默认以制表符对齐，直接肉眼能看出行归属，需要机器处理时可用 --output-delimiter 换成分隔符。''',
+    examples: '''**比较两个已排序文件，输出全部三列**
+
+最基本的用法，一次性看清差异全貌。
+
+```bash
+comm old.txt new.txt
+```
+
+输出：
+
+```
+apple
+	banana
+	cherry
+date
+		elderberry
+```
+
+old.txt 内容为 apple、banana、date，new.txt 内容为 banana、cherry、elderberry。逐行解释：apple 前无缩进，是第一列，即只在 old.txt 里；banana 行前有一个制表符，是第二列，即只在 new.txt 里；cherry 同样缩进一格，属第二列；date 无缩进，属第一列；elderberry 行前有两个制表符，是第三列，即两个文件都有。
+
+**只看两个文件都有的行（交集）**
+
+用 -1 -2 隐去前两列，剩下的就是共有行。
+
+```bash
+comm -1 -2 old.txt new.txt
+```
+
+输出：
+
+```
+cherry
+```
+
+这里把示例数据调整为 old.txt 含 apple、cherry、date，new.txt 含 banana、cherry、elderberry，于是两份文件共有的只有 cherry，它以第三列形式保留下来。实际比较时，输出的每一行都是两份文件同时存在的内容。
+
+**只看文件1 独有的行**
+
+用 -2 -3 隐去后两列，只留第一列，即差集 old - new。
+
+```bash
+comm -2 -3 old.txt new.txt
+```
+
+输出：
+
+```
+apple
+date
+```
+
+apple 和 date 是 old.txt 有而 new.txt 没有的行，cherry 是共有行被 -3 滤掉，banana 等 new.txt 独有行被 -2 滤掉。这个写法常用来找"新增/删除"清单里被删掉的部分。
+
+**只看文件2 独有的行**
+
+用 -1 -3 隐去一、三列，只留第二列，即差集 new - old。
+
+```bash
+comm -1 -3 old.txt new.txt
+```
+
+输出：
+
+```
+banana
+elderberry
+```
+
+banana 和 elderberry 是 new.txt 新增而 old.txt 没有的内容。对比上一例，两组命令合起来就能得到"谁增谁删"的完整视图。
+
+**只看两文件互不相同的行（对称差）**
+
+用 -3 隐去共有列，剩下的都是仅一边存在的行。
+
+```bash
+comm -3 old.txt new.txt
+```
+
+输出：
+
+```
+apple
+	banana
+	date
+	elderberry
+```
+
+无缩进的 apple、date 来自文件1，缩进一格的 banana、elderberry 来自文件2，共有行 cherry 不再出现。想快速看"哪里不一样"时这一招最直观。
+
+**忽略大小写比较**
+
+加 -i 让大小写不同的同一词被判为相同行。
+
+```bash
+comm -i sorted1.txt sorted2.txt
+```
+
+输出：
+
+```
+		Apple
+apple
+```
+
+sorted1.txt 含 apple，sorted2.txt 含 Apple。不加 -i 时它们分列在第一、二列；加 -i 后视为相同，合并到第三列（此处展示为缩进两格的行）。
+
+**检查排序并给出警告**
+
+当输入没排好序时，comm 会打印警告提示结果可能不准。
+
+```bash
+comm unsorted1.txt unsorted2.txt
+```
+
+输出：
+
+```
+comm: file 1 is not in sorted order
+apple
+```
+
+警告行出现在标准错误上，提示 file 1 未按序排列，后续输出虽然照常产生，但结论不可靠。正确做法是先 sort 处理再比较。
+
+**关闭排序检查**
+
+确认输入有序（或不在乎顺序）时，用 --nocheck-order 消除警告噪音。
+
+```bash
+comm --nocheck-order a.txt b.txt
+```
+
+输出：
+
+```
+apple
+	banana
+```
+
+不再打印排序警告，直接输出比较结果。注意这只是关掉检查，并不代表乱序输入也能得到正确结果。
+
+**自定义列分隔符**
+
+用 --output-delimiter 把默认的制表符换成更明显的分隔串，便于阅读或后处理。
+
+```bash
+comm --output-delimiter=\u0027 | \u0027 -1 -2 old.txt new.txt
+```
+
+输出：
+
+```
+cherry
+```
+
+列间分隔换成了竖线样式；当三列都有内容时，列与列之间会用 " | " 连接而不是制表符，肉眼分列更清晰。
+
+**配合 sort 处理未排序文件**
+
+先 sort 再 comm，是对任意文本做行集合比较的标准流程。
+
+```bash
+comm -3 <(sort list_a.txt) <(sort list_b.txt)
+```
+
+输出：
+
+```
+apple
+	banana
+```
+
+进程替换 <(...) 把排序结果临时交给 comm，即使原文件未排序也能正确比较。这里展示了 list_a 独有行无缩进、list_b 独有行带缩进的对称差结果。
+
+**统计两个文件的差异行数**
+
+把 comm 的输出接给 wc -l，量化差异规模。
+
+```bash
+comm -3 old.txt new.txt | wc -l
+```
+
+输出：
+
+```
+4
+```
+
+表示两份文件互不相同的行共 4 条。想进一步分开统计各自独有多少行，可分别用 comm -2 -3 和 comm -1 -3 接 wc -l。
+
+**从标准输入读取其中一个文件**
+
+用 - 代替文件名表示从标准输入读取，常与管道搭配。
+
+```bash
+sort generated.txt | comm -1 - sorted.txt
+```
+
+输出：
+
+```
+date
+```
+
+管道送来的（已排序的）generated.txt 作为文件1，sorted.txt 作为文件2，-1 隐去文件1 独有行，输出两者的共有行。此例展示的是取交集的管道写法。''',
   ),
   LinuxCommand(
-    name: 'sed',
+    name: 'cut',
     category: CategoryId.text,
-    function: '流式文本编辑器',
-    basicUsage:
-        'sed 是 stream editor（流编辑器）的缩写，按行读取输入、执行编辑命令后输出，本身不修改文件（除非加 -i）。它是处理文本的瑞士军刀，核心动作是一个字母代表的操作：s 替换、d 删除、p 打印、a 追加、i 插入、y 字符转换。最常用的替换命令 s/旧/新/ 用斜杠分隔，后面加 g 表示替换该行所有匹配而非仅第一个，s/旧/新/g 堪称 sed 使用频率之王。地址可以限定操作范围：sed -n 5,10p 打印第 5 到 10 行，sed /pattern/d 删除匹配的行。sed 支持正则表达式，配合 -E 使用扩展正则更直观。-i 直接修改文件（常配 .bak 后缀做备份，-i.bak）。sed 与 awk 并称文本处理双雄，sed 适合按行做替换、删除等编辑，awk 更适合按字段做计算。',
-    options: [
-      CommandOption('-n, --quiet', '取消默认输出，只打印 p 指定的行'),
-      CommandOption('-e <脚本>', '追加执行脚本'),
-      CommandOption('-i[后缀]', '直接修改文件，可带后缀备份'),
-      CommandOption('-E, -r', '使用扩展正则表达式'),
-      CommandOption('s/旧/新/g', '替换操作，g 表示全局'),
-      CommandOption('d', '删除匹配行'),
-      CommandOption('p', '打印匹配行'),
-      CommandOption('a / i', '在匹配行后追加 / 前插入文本'),
-      CommandOption('y/源/目标/', '按字符一一对应转换'),
-      CommandOption('-f <脚本文件>', '从文件读取 sed 脚本'),
-    ],
-    examples: [
-      CommandExample('sed "s/foo/bar/g" file.txt', '全局替换 foo 为 bar'),
-      CommandExample('sed -n 5,10p file.txt', '打印第 5 到 10 行'),
-      CommandExample('sed -n 1,5p file.txt', '只打印前 5 行'),
-      CommandExample('sed "2d" file.txt', '删除第 2 行'),
-      CommandExample('sed "/^\$/d" file.txt', '删除所有空行'),
-      CommandExample('sed "/^#/d" conf.conf', '删除注释行'),
-      CommandExample('sed -i "s/old/new/" file.txt', '直接修改文件'),
-      CommandExample('sed -i.bak "s/old/new/" file.txt', '修改并备份原文件'),
-      CommandExample('sed "s/[0-9]\\+/X/g" file.txt', '把所有数字替换为 X'),
-      CommandExample('sed "s/^/  /" file.txt', '给每行开头加缩进'),
-      CommandExample('sed -n "/error/p" app.log', '只打印含 error 的行'),
-    ],
+    function: '从文件或标准输入的每一行中截取指定的字节字符或字段',
+    basicUsage: '''```bash
+cut [选项]... [文件...]
+```
+
+cut 做的事很直接：对输入的每一行，只留下你关心的那部分内容，其余丢弃。它提供了三种截取维度——按字节、按字符、按字段，用 -b、-c、-f 三个选项分别指定。比如一份用冒号分隔的配置文件，你想看每行的用户名和对应的家目录，就可以告诉 cut "按冒号切开，取第 1 个和第 6 个字段"。cut 会逐行处理，每一行都按同样的规则截取，然后把结果打印出来，原有行的顺序不变。
+
+按字段截取是 cut 最常用的场景，配合 -d 指定分隔符即可处理 CSV、/etc/passwd、日志等一切"分隔符规整"的文本。截取范围可以写单个序号、逗号分隔的多个序号，或者用 3-7 这样的区间表示连续多个字段，还可以写 -3（从开头到第 3 个）或 5-（从第 5 个到结尾）这样的开放区间。cut 输出时默认仍用原分隔符隔开各字段，想换成别的分隔符可以用 --output-delimiter 指定。
+
+cut 也有明显的边界：它只能按固定规则截取，不会做计算或条件判断；遇到不规则的分隔符（比如一行里空格数量不一）时用 -d 定界就不如 awk 灵活。另外，cut 不提供排序、去重等功能，它只负责"切下来"，后续处理交给 sort、uniq、paste 等工具在管道里完成。当文件参数省略时 cut 从标准输入读取，因此它非常适合嵌在管道中间使用。''',
+    options: '''- `-b 列表` 或 `--bytes=列表`：按字节截取。列表用字节序号表示，支持 n、n-、n-m、-m 等写法。在纯 ASCII 文本中一个字符就是一个字节，效果与 -c 相同；但处理中文等多字节字符时按字节切割可能把一个汉字切成两半，此时应改用 -c 或配合 locale 以字符为单位。
+
+- `-c 列表` 或 `--characters=列表`：按字符截取。列表写法与 -b 相同。在 UTF-8 locale 下 -c 按完整字符计数，中文一个汉字算一个字符，截取结果不会出现半个汉字，这是处理中文文本截取时的正确选择。
+
+- `-d 分隔符` 或 `--delimiter=分隔符`：指定字段分隔符，只有配合 -f 才有意义。默认分隔符是制表符（TAB），要按冒号切就写 -d:，按逗号切就写 -d,。分隔符只能指定一个字符。
+
+- `-f 列表` 或 `--fields=列表`：按字段截取。先用 -d 指定的分隔符把每行切开，再取列表中指定序号的字段。列表支持单个序号、逗号分隔的多个序号和区间写法（如 1,3 或 2-5 或 -3 或 6-）。
+
+- `-s` 或 `--only-delimited`：只输出包含分隔符的行。配合 -f 使用时，那些不含分隔符的整行会被跳过而不是原样输出，避免脏数据混入结果。
+
+- `--complement`：取补集，输出列表之外的全部字节、字符或字段。比如 -f1 --complement 输出除第 1 个字段外的所有字段，相当于"去掉第一列"。
+
+- `--output-delimiter=字符串`：指定输出时字段之间的分隔符。默认输出沿用输入的分隔符，用它可以换成制表符、空格或其他字符串，方便后续工具处理。
+
+- `-n`：与 -b 连用，按字符边界多字节字符的宽度来计数（已废弃，现代系统建议用 -c 代替）。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。''',
+    examples: '''**按冒号分隔取第 1 和第 3 个字段**
+
+/etc/passwd 以冒号分隔，第 1 列是用户名，第 3 列是用户 ID。
+
+```bash
+cut -d: -f1,3 /etc/passwd | head -5
+```
+
+输出：
+
+```
+root:0
+daemon:1
+bin:2
+sys:3
+adm:4
+```
+
+每行被冒号切开后只保留第 1 个字段（用户名）和第 3 个字段（UID），输出仍用冒号隔开。比如 root:0 表示用户 root 的 UID 是 0。
+
+**取每一行的前几个字符**
+
+-c 按字符截取，-4 表示从开头到第 4 个字符。
+
+```bash
+echo "abcdefghij" | cut -c -4
+```
+
+输出：
+
+```
+abcd
+```
+
+开放区间 -4 等价于 1-4，只留下每行最前面的 4 个字符。
+
+**取每行中间一段字符**
+
+用 n-m 区间写法取第 4 到第 7 个字符。
+
+```bash
+echo "abcdefghij" | cut -c 4-7
+```
+
+输出：
+
+```
+defg
+```
+
+第 4 个字符是 d，第 7 个是 g，截取出 defg。
+
+**取每行从某位置到结尾的字符**
+
+n- 表示从第 n 个字符一直到行尾。
+
+```bash
+echo "abcdefghij" | cut -c 8-
+```
+
+输出：
+
+```
+hij
+```
+
+从第 8 个字符开始保留到行尾。
+
+**按字节截取**
+
+-b 按字节计数，对纯英文和数字内容与 -c 效果一致。
+
+```bash
+echo "hello world" | cut -b 1-5
+```
+
+输出：
+
+```
+hello
+```
+
+前 5 个字节正好是 hello 5 个 ASCII 字符。
+
+**以逗号为分隔符处理 CSV 数据**
+
+-d, 指定逗号分隔，-f2 取第二个字段。
+
+```bash
+echo "张三,25,北京" | cut -d, -f2
+```
+
+输出：
+
+```
+25
+```
+
+整行按逗号切成"张三"“25”“北京”三段，只输出第二段 25。
+
+**只输出包含分隔符的行**
+
+-s 让不含分隔符的行被跳过而不是整行输出。
+
+```bash
+printf "a:b:c\\nno-delimiter\\nd:e:f\\n" | cut -d: -s -f2
+```
+
+输出：
+
+```
+b
+e
+```
+
+第二行 no-delimiter 不含冒号，被 -s 直接过滤掉，其余两行正常取第 2 个字段。
+
+**去掉第一列，输出其余所有列**
+
+--complement 取补集，配合 -f1 即"除第 1 字段以外的全部字段"。
+
+```bash
+echo "a:b:c:d" | cut -d: -f1 --complement
+```
+
+输出：
+
+```
+b:c:d
+```
+
+第 1 个字段 a 被剔除，剩下的字段连同冒号一起输出。
+
+**把输出分隔符换成制表符**
+
+--output-delimiter 控制输出时字段之间的连接符。
+
+```bash
+echo "a:b:c" | cut -d: -f1,3 --output-delimiter=\$\u0027\\t\u0027 | cat -A
+```
+
+输出：
+
+```
+a^Ic
+```
+
+cat -A 把制表符显示成 ^I，可见第 1、3 字段之间已用制表符隔开（默认会沿用冒号）。
+
+**选取多个不连续的字段范围**
+
+逗号和区间可以混用，2-4 表示第 2 到第 4 字段。
+
+```bash
+echo "a:b:c:d:e" | cut -d: -f1,3-4
+```
+
+输出：
+
+```
+a:c:d
+```
+
+取到第 1、3、4 三个字段，顺序按序号从小到大输出，与列表书写顺序无关。
+
+**从管道输入截取**
+
+cut 不给文件参数时读标准输入，适合接在其他命令后面。
+
+```bash
+echo "2024-01-15 10:30:00 INFO started" | cut -d\u0027 \u0027 -f1,3
+```
+
+输出：
+
+```
+2024-01-15 INFO
+```
+
+按空格切分后取第 1 段（日期）和第 3 段（日志级别），跳过了时间戳。
+
+**处理中文文本按字符截取**
+
+-c 在 UTF-8 下按完整字符截取，不会切出半个汉字。
+
+```bash
+echo "你好世界" | cut -c 1-2
+```
+
+输出：
+
+```
+你好
+```
+
+前两个字符是"你好"，每个汉字算一个字符，输出完整无乱码。注意若误用 -b 1-2 则会按字节切，可能得到乱码。
+
+**给多个文件统一截取同一列**
+
+可以一次列出多个文件，cut 会逐行处理每个文件的每一行。
+
+```bash
+cut -d: -f1 /etc/passwd /etc/group | head -4
+```
+
+输出（示意）：
+
+```
+root
+daemon
+bin
+sys
+```
+
+两个文件的行被依次处理，每行都取冒号后的第 1 个字段。
+
+**结合管道做数据清洗**
+
+cut 常与 sort、uniq 组合做统计，例如统计访问日志中出现过的 IP。
+
+```bash
+echo "192.168.1.10 - - [01/Jan/2024] GET /index.html
+192.168.1.20 - - [01/Jan/2024] GET /about.html
+192.168.1.10 - - [01/Jan/2024] GET /logo.png" | cut -d\u0027 \u0027 -f1 | sort | uniq -c
+```
+
+输出：
+
+```
+      2 192.168.1.10
+      1 192.168.1.20
+```
+
+cut 先取出每行第一个空格前的 IP，sort 排序后 uniq -c 统计出现次数，IP 192.168.1.10 出现 2 次。''',
   ),
   LinuxCommand(
-    name: 'awk',
+    name: 'diff',
     category: CategoryId.text,
-    function: '按字段处理文本的编程语言',
-    basicUsage:
-        'awk 是一个完整的文本处理编程语言，得名于三位作者 Aho、Weinberger、Kernighan 的姓氏首字母。它把每一行按分隔符切分成字段，字段用 \$1、\$2、\$3 引用，\$0 是整行，并围绕"匹配条件 + 动作"的模式工作：awk \'条件 {动作}\'。最经典的用法是按列提取和统计，比如 awk \'{print \$1}\' 打印第一列，awk -F: \'{print \$1, \$7}\' 指定冒号分隔并打印用户名和 shell。awk 内置了强大的能力：变量 NR 是行号、NF 是字段数、FS/OFS 是分隔符；支持算术运算和 BEGIN/END 块，END 块常用于打印统计结果，如 awk \'{sum += \$2} END {print sum}\' 求第二列之和。它还有 if、for、数组、函数等完整编程结构，可以写出相当复杂的单行程序，是运维和数据处理绕不开的利器。',
-    options: [
-      CommandOption('-F <分隔符>', '指定输入字段分隔符，如 -F:'),
-      CommandOption('-v <变量=值>', '传递外部变量'),
-      CommandOption('\'{print \$1}\'', '打印第 1 列'),
-      CommandOption('BEGIN{...}', '处理开始前执行'),
-      CommandOption('END{...}', '处理结束后执行'),
-      CommandOption('NR / NF', '内置变量：当前行号 / 当前行字段数'),
-      CommandOption('\$0', '整行；\$1、\$2 为第 1、2 个字段'),
-      CommandOption('printf', '格式化输出，用法类似 C 的 printf'),
-      CommandOption('-f <脚本>', '从文件读取 awk 程序'),
-    ],
-    examples: [
-      CommandExample('awk "{print \$1}" file.txt', '打印每行第 1 列'),
-      CommandExample('awk -F: "{print \$1, \$7}" /etc/passwd', '打印用户名和 shell'),
-      CommandExample('awk "{print \$NF}" file.txt', '打印每行最后一个字段'),
-      CommandExample('awk "{print NR, \$0}" file.txt', '带行号打印整行'),
-      CommandExample('awk "NR>=10 && NR<=20" file.txt', '只打印第 10 到 20 行'),
-      CommandExample('awk "{sum += \$2} END {print sum}" f', '求第 2 列总和'),
-      CommandExample('awk "{print length(\$0)}" file.txt', '统计每行字符数'),
-      CommandExample('awk "NR==5" file.txt', '打印第 5 行'),
-      CommandExample('awk -F, "\$3 > 100" data.csv', '筛选第 3 列大于 100 的行'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'tee',
-    category: CategoryId.text,
-    function: '同时输出到屏幕和文件',
-    basicUsage:
-        'tee 从标准输入读取数据，一份写到标准输出（屏幕），另一份写到指定文件，名字取自 T 型管道接头（T-splitter）。它的典型场景是"既想在屏幕上实时看到命令输出，又想把它存到文件里"：command | tee output.txt 会把输出同时显示并保存；command | tee -a output.txt 用追加模式，避免覆盖已有内容。tee 也常用于在管道中间"分叉"数据、或把输出同时写到多个文件（tee f1 f2 f3）。需要写系统文件又受权限限制时，sudo tee 是替代 sudo 重定向的常用技巧，比如 echo x | sudo tee /etc/file。',
-    options: [
-      CommandOption('-a, --append', '追加到文件而非覆盖'),
-      CommandOption('-i, --ignore-interrupts', '忽略中断信号'),
-    ],
-    examples: [
-      CommandExample('ls | tee list.txt', '显示列表并保存到文件'),
-      CommandExample('make 2>&1 | tee build.log', '边看编译输出边存日志'),
-      CommandExample('echo x | sudo tee /etc/file', '以 sudo 权限写系统文件'),
-      CommandExample('cmd | tee -a log.txt', '追加到日志不覆盖'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'od',
-    category: CategoryId.text,
-    function: '以八进制或其它格式转储文件',
-    basicUsage:
-        'od 是 octal dump 的缩写，把文件内容以八进制（或十六进制等）格式转储出来，用于查看二进制文件的原始字节。默认用八进制显示，-t 选项可以指定输出格式，如 -t x1 十六进制单字节、-t c 按可打印字符、-t d 十进制、-t o 八进制。-A 指定地址基数，-j 跳过开头的字节，-N 限制转储的字节数。当你想看一个二进制文件里到底藏着什么字节序列时，od 和 hexdump、xxd 是同一类工具，od 偏传统，hexdump 更现代，xxd 则额外支持把十六进制转回二进制。',
-    options: [
-      CommandOption('-t <类型>', '指定输出格式，如 x1、c、d、o'),
-      CommandOption('-A <基数>', '指定地址基数，如 x、d、n'),
-      CommandOption('-j <字节>', '跳过开头的 N 个字节'),
-      CommandOption('-N <字节>', '只转储 N 个字节'),
-    ],
-    examples: [
-      CommandExample('od file.bin', '以八进制转储文件'),
-      CommandExample('od -t x1 file.bin', '以十六进制逐字节转储'),
-      CommandExample('od -t c file.txt', '按可打印字符转储'),
-      CommandExample('od -A x -t x1 file.bin', '十六进制地址 + 十六进制内容'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'hexdump',
-    category: CategoryId.text,
-    function: '以十六进制转储文件内容',
-    basicUsage:
-        'hexdump 以十六进制形式显示文件的原始字节，是分析二进制数据、网络包、固件、文件格式的常用工具。默认格式是左边十六进制字节、右边对应的 ASCII 可打印字符（不可打印的显示为点）。-C 是公认最实用的模式，采用经典的十六进制+ASCII 双列布局，和许多十六进制编辑器一致；-c 类似但略有差别。可以配合 -n 限制字节数、-s 指定起始偏移。它和 xxd 定位相似，xxd 的优势是支持 -r 反向转回二进制，而 hexdump 的 -C 输出更符合直觉。',
-    options: [
-      CommandOption('-C, --canonical', '经典格式：十六进制 + ASCII 双列'),
-      CommandOption('-n <字节数>', '只转储 N 个字节'),
-      CommandOption('-s <偏移>', '从指定偏移开始'),
-      CommandOption('-e <格式>', '自定义输出格式'),
-    ],
-    examples: [
-      CommandExample('hexdump -C file.bin', '经典格式转储文件'),
-      CommandExample('hexdump -C -n 100 file.bin', '只看前 100 字节'),
-      CommandExample('hexdump -C -s 0x200 file.bin', '从偏移 0x200 开始转储'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'xxd',
-    category: CategoryId.text,
-    function: '十六进制转储，并支持反向转换',
-    basicUsage:
-        'xxd 生成文件的十六进制转储，最大的特色是支持 -r 选项把十六进制文本再转回二进制文件，这在没有十六进制编辑器时手工编辑二进制数据特别有用。默认输出十六进制字节加右侧 ASCII 预览。-i 选项则生成一个 C 语言风格的字节数组头文件，常用于把资源文件嵌入到 C 程序里。-p 以纯十六进制连续输出（plain 模式）。-l 限制长度，-s 指定偏移。xxd 常与 Vim 配合（Vim 里 :%!xxd 可以把文件切换成十六进制编辑模式，改完 :%!xxd -r 再转回来）。',
-    options: [
-      CommandOption('-r', '把十六进制转回二进制'),
-      CommandOption('-i', '生成 C 头文件风格的字节数组'),
-      CommandOption('-p', '纯十六进制连续输出'),
-      CommandOption('-l <长度>', '限制输出长度'),
-      CommandOption('-s <偏移>', '从指定偏移开始'),
-    ],
-    examples: [
-      CommandExample('xxd file.bin', '转储为十六进制'),
-      CommandExample('xxd -r file.hex > file.bin', '把十六进制还原为二进制'),
-      CommandExample('xxd -i file.bin > file.h', '生成 C 头文件'),
-      CommandExample('xxd -p file.bin', '纯十六进制连续输出'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'strings',
-    category: CategoryId.text,
-    function: '提取二进制文件中的可打印字符串',
-    basicUsage:
-        'strings 扫描二进制文件，把其中连续的可打印 ASCII 字符序列提取出来，用于快速了解一个未知可执行文件或数据文件里藏着什么文本：错误提示、版本号、URL、内嵌的配置、库名等。默认只提取长度 4 及以上的字符串，-n 可以调整最小长度，-a 强制扫描整个文件。-t x 在每行前打印该字符串在文件中的十六进制偏移，方便定位。分析恶意软件、逆向工程、判断文件来源时，strings 往往是最先执行的一步侦察。',
-    options: [
-      CommandOption('-n <长度>', '只提取长度不小于 N 的字符串'),
-      CommandOption('-a, --all', '扫描整个文件'),
-      CommandOption('-t <基数>', '打印字符串的文件偏移，如 -t x'),
-      CommandOption('-e <编码>', '指定字符编码，如 -e l 小端 UTF-16'),
-    ],
-    examples: [
-      CommandExample('strings app.bin', '提取二进制中的字符串'),
-      CommandExample('strings -n 8 app.bin', '只提取长度 8 以上的字符串'),
-      CommandExample('strings -t x app.bin', '显示每个字符串的偏移地址'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'rev',
-    category: CategoryId.text,
-    function: '反转每行字符顺序',
-    basicUsage:
-        'rev 把每行字符从右到左倒序输出，例如 hello 变成 olleh。它反转的是行内字符顺序，和 tac 反转行顺序恰好垂直。rev 单独使用的场景不多，但在管道里偶尔有用，比如需要从右往左截取字段时，可以先 rev 再用 cut 从左截取，最后再 rev 回来。它是"小而专"Unix 工具的典型代表。',
-    options: [],
-    examples: [
-      CommandExample('echo hello | rev', '输出 olleh'),
-      CommandExample('rev file.txt', '反转文件每行字符'),
-    ],
-  ),
-  LinuxCommand(
-    name: 'fold',
-    category: CategoryId.text,
-    function: '按指定宽度折行',
-    basicUsage:
-        'fold 把过长的行按指定宽度折成多行，默认 80 列。-w 指定折行宽度，-s 尽量在空白处折断而不是硬切单词中间，-b 按字节而非字符计数。它常用于把超长日志或数据行折叠到可读的宽度，或配合终端查看没有换行的文本。与之相对的 fmt 更智能，会尽量保持单词完整并重新排版段落。',
-    options: [
-      CommandOption('-w <宽度>', '指定折行宽度，默认 80'),
-      CommandOption('-s, --spaces', '在空白处折断'),
-      CommandOption('-b, --bytes', '按字节计数'),
-    ],
-    examples: [
-      CommandExample('fold -w 40 long.txt', '按 40 列折行'),
-      CommandExample('fold -s -w 60 para.txt', '在空格处折断到 60 列'),
-    ],
+    function: '逐行比较两个文件或目录的差异并输出差异报告',
+    basicUsage: '''```bash
+diff 文件1 文件2
+diff [选项] 文件1 文件2
+diff -r 目录1 目录2
+```
+
+diff 用来回答一个问题："这两份东西差在哪里？"它把两个文件逐行对比，把不一样的地方报告出来，完全相同的行则跳过。最朴素的用法 diff a.txt b.txt 输出的是"普通格式"差异，用几行简短的命令指明"a 的第几行要改成什么才能变成 b"，比如 3c3 表示 a 的第 3 行需要改成 b 的第 3 行。两个文件完全一致时 diff 什么都不输出，这一个特性常被写进脚本：if diff -q f1 f2 > /dev/null; then ... fi 就是在判断"两份文件是否相同"。diff 的退出码也有含义——0 表示无差异，1 表示有差异，2 表示出错，脚本里可以直接依赖这个约定。
+
+普通格式给人看不够直观，所以日常更常用两种"带上下文"的输出格式。-u（unified，合并格式）把差异合并在一起显示，是最流行的格式，git 的补丁就是用它；-c（context，上下文格式）在差异块前后各带上若干行上下文，格式更早、某些老工具用它。这两种格式都需要你理解输出里的记号，下面的示例里会逐行讲清楚。diff 还能比较整个目录：加 -r 会递归进入子目录，把两边的文件一一配对比较，并报告哪些文件只在一边存在、哪些文件内容不同；加 -q（--brief）则只报"哪些文件不一样"而不显示具体差异，快速扫一眼两棵目录树差异时很好用。
+
+diff 还有一批调节"怎么算不一样"的选项。-w 忽略所有空白差异（空格、制表符数量不同但可见内容一样就认为相同），-B 忽略只增删空白行的差异，-i 忽略大小写，-y（--side-by-side）把两份文件并排两栏显示并用标记标出差异行，看长文件的差异分布时比上下翻看 -u 输出更直观。--color 会给差异上色（删除行标红、新增行标绿），在支持颜色的终端里可读性明显提升。-u 常配 -U n 来调整上下文行数，默认是 3 行。想只看有没有差异而不关心内容，用 -q；想把差异存成补丁给 patch 用，用 diff -u a b > fix.patch。''',
+    options: '''- `-u`：以合并格式（unified）输出差异，是补丁和代码审查最通用的格式。输出带 ---/+++ 头和 @@ 行号范围，具体读法见下面的示例。配 -U n 可改上下文行数（默认 3）。
+
+- `-c`：以上下文格式输出差异，把差异块前后的上下文行也列出来，是比 -u 更老的格式，一些老工具要求用它。
+
+- `-r`：递归比较目录。两边的子目录和文件会一一对上，同名文件比较内容，只在一边出现的文件会被单独列出。
+
+- `-q`：只报"是否不同"，不显示具体差异。比较两个目录时只列出有差异的文件名，快速概览时用它。
+
+- `-y`：两栏并排显示两个文件的差异，每行一个对照，行尾用 <、>、| 标出差异类型，适合目视比较长文件。
+
+- `-w`：忽略所有空白差异。行内空格数不同、有没有行尾空格都不算差异，只看可见文字。
+
+- `-B`：忽略空行差异。只增删空白行的改动不会被报出来。
+
+- `-i`：忽略大小写。Apple 和 apple 会被当成相同。
+
+- `--color[=WHEN]`：给差异输出上色。WHEN 可以是 never、always、auto（默认），终端里查看时删除行和新增行一眼就能分开。''',
+    examples: '''**比较两个文件的普通格式输出**
+
+最朴素的用法，输出 a 要经过哪些修改才能变成 b。
+
+```bash
+printf \u0027第一行\\n第二行\\n第三行\\n\u0027 > a.txt
+printf \u0027第一行\\n第二行改\\n第三行\\n\u0027 > b.txt
+diff a.txt b.txt
+```
+
+输出：
+
+```
+2c2
+< 第二行
+---
+> 第二行改
+```
+
+2c2 表示 a 的第 2 行要改（change）成 b 的第 2 行；< 是 a 里的旧内容，--- 分隔两边，> 是 b 里的新内容。另两种记号是 d（删除，如 3d2）和 a（追加，如 4a5）。
+
+**看懂 diff -u 的输出（逐行解释）**
+
+-u 输出的合并格式是补丁的标准格式，每一行前缀都有含义。
+
+```bash
+diff -u a.txt b.txt
+```
+
+输出：
+
+```
+--- a.txt	2026-11-22 10:00:00.000000000 +0800
++++ b.txt	2026-11-22 10:00:05.000000000 +0800
+@@ -1,3 +1,3 @@
+ 第一行
+-第二行
++第二行改
+ 第三行
+```
+
+逐行解释如下。第 1 行 --- a.txt ... 是旧文件头，三段减号开头，标明比较基准是 a.txt，行尾还带时间戳。第 2 行 +++ b.txt ... 是新文件头，三段加号开头，标明目标是 b.txt。第 3 行 @@ -1,3 +1,3 @@ 是"块头"（hunk header），说明差异所在位置：-1,3 表示旧文件从第 1 行起连读 3 行，+1,3 表示新文件从第 1 行起连读 3 行。从第 4 行起是内容行，每行第一个字符是标记：空格表示上下文行（两边一样，只作参照），- 表示这一行只在旧文件里、要删掉（-第二行），+ 表示这一行只在新文件里、要加进来（+第二行改），这里没有其他上下文变化，所以其余行都是带空格的上下文行。看懂这套记号，就能直接读懂任何 git diff 或补丁文件。
+
+**只报告两份文件是否不同（-q）**
+
+不显示差异内容，只给结论，配合退出码适合用在脚本里。
+
+```bash
+diff -q a.txt b.txt
+```
+
+输出：
+
+```
+Files a.txt and b.txt differ
+```
+
+若两文件相同则没有任何输出，退出码为 0；不同则退出码为 1。
+
+**并排比较两个文件（-y）**
+
+两栏并排，左边 a、右边 b，行尾的标记指明差异。
+
+```bash
+diff -y a.txt b.txt
+```
+
+输出：
+
+```
+第一行                              第一行
+第二行                             |	第二行改
+第三行                              第三行
+```
+
+|  表示该行两边不同，< 表示只在左边，> 表示只在右边；相同行直接平铺对照，看长文件的差异分布很方便。
+
+**忽略空白差异（-w）**
+
+只调整了空格、可见内容没变的行不会被报为差异。
+
+```bash
+printf \u0027hello world\\n\u0027 > s1.txt
+printf \u0027hello   world\\n\u0027 > s2.txt
+diff -w s1.txt s2.txt
+```
+
+输出为空，两个文件在 -w 眼里完全相同；不加 -w 则会报出差异。
+
+**递归比较两个目录（-r）**
+
+进入子目录逐个文件比较，并报告只在一边存在的文件。
+
+```bash
+mkdir -p dir1/sub dir2/sub
+printf \u0027相同\\n\u0027 > dir1/same.txt
+printf \u0027相同\\n\u0027 > dir2/same.txt
+printf \u0027旧\\n\u0027 > dir1/sub/data.txt
+printf \u0027新\\n\u0027 > dir2/sub/data.txt
+diff -r dir1 dir2
+```
+
+输出：
+
+```
+diff -r dir1/sub/data.txt dir2/sub/data.txt
+1c1
+< 旧
+---
+> 新
+```
+
+只列出了有差异的文件和差异内容，两边完全一致的 same.txt 不出现。
+
+**快速概览目录差异（-r -q）**
+
+只报哪些文件不同，不看细节。
+
+```bash
+diff -r -q dir1 dir2
+```
+
+输出：
+
+```
+Files dir1/sub/data.txt and dir2/sub/data.txt differ
+```
+
+两棵目录树哪里不一样一目了然，适合先扫一遍再决定细看哪个文件。
+
+**彩色输出（--color）**
+
+给差异行上色，删除行和新增行在终端里一眼分开。
+
+```bash
+diff --color=always -u a.txt b.txt
+```
+
+输出内容与普通 -u 相同，只是 -第二行 标成红色、+第二行改 标成绿色（无法在纯文本里展示颜色，实际在支持颜色的终端里可以看到着色效果）。--color 不带参数或用 auto 时，只有输出到终端才上色，重定向到文件时自动保持纯文本。
+
+**把差异保存为补丁文件**
+
+-u 的输出就是标准补丁格式，可以交给 patch 应用。
+
+```bash
+diff -u a.txt b.txt > fix.patch
+cat fix.patch
+```
+
+输出：
+
+```
+--- a.txt	2026-11-22 10:00:00.000000000 +0800
++++ b.txt	2026-11-22 10:00:05.000000000 +0800
+@@ -1,3 +1,3 @@
+ 第一行
+-第二行
++第二行改
+ 第三行
+```
+
+这个 fix.patch 之后可以用 patch -p0 < fix.patch 把修改套用到 a.txt 上，见 patch 一节。''',
   ),
   LinuxCommand(
     name: 'fmt',
     category: CategoryId.text,
-    function: '重新排版段落文本',
-    basicUsage:
-        'fmt 把文本重新排版为指定宽度的整齐段落，会智能地在单词边界处换行、合并短的相邻行、调整间距，让段落看起来规整。-w 指定目标宽度，-s 只折行不合并（保持原有换行），-u 统一单词间距（单词间一个空格、句子间两个空格）。它常用来把邮件、文档或脚本注释整理成统一的版式。',
-    options: [
-      CommandOption('-w <宽度>', '指定目标宽度'),
-      CommandOption('-s, --split-only', '只折行，不合并行'),
-      CommandOption('-u, --uniform-spacing', '统一间距'),
-    ],
-    examples: [
-      CommandExample('fmt -w 72 doc.txt', '把文档排版为 72 列'),
-      CommandExample('fmt -u doc.txt', '统一间距重新排版'),
-    ],
+    function: '将文本按指定宽度重新填充为整齐的段落',
+    basicUsage: '''```bash
+fmt [-w 宽度] [-s] [-t] [-u] [-c] [-p 前缀] [文件...]
+```
+
+fmt 从文件或标准输入读取文本，把每个段落内的行合并后重新按目标宽度折行，输出填充整齐的段落。段落以空行分隔，一个段落的判定规则是：非空行且与上一行的缩进相同才属于同一段落，缩进变化或空行都会开始新段落。默认目标宽度为 75 列，比最大行长略小以留出右边距，默认只填充比目标宽度长的段落，短行或已很窄的段落保持原样不合并，避免破坏特意排版的文本。
+
+fmt 常用于整理邮件正文、压缩冗余换行的粘贴文本、把长行段落重排到指定宽度，也可以用 -s 只做拆分长行而不合并短行，用 -t 保留首行缩进，用 -u 统一单词间距和句子间距。''',
+    options: '''- `-w 宽度` / `--width=宽度`：设置输出行的最大宽度（列数），默认 75，最大 250。
+- `-s` / `--split-only`：只拆分超宽的长行，不合并短行，即只做折行不做段落填充。
+- `-t` / `--tagged-paragraph`：按标签段落模式处理，保留段落首行的缩进，把首行视为段落标题行。
+- `-u` / `--uniform-spacing`：统一间距，单词之间用一个空格、句子结尾（.!?)之后）用两个空格。
+- `-c` / `--crown-margin`：王冠边距模式，段落第二行及以后的行首前缀（缩进）保留为续行前缀，输出时保持该缩进。
+- `-p 前缀` / `--prefix=前缀`：只填充以指定前缀开头的行，其他行原样照抄，例如只重排以 "> " 开头的引用行。
+- `--help`：显示帮助信息并退出。
+- `--version`：显示版本信息并退出。''',
+    examples: '''**将段落重排到 30 列宽**
+
+```bash
+cat <<\u0027EOF\u0027 > demo.txt
+This is a long paragraph that was typed
+with many short lines and needs to be
+refilled into a neat block.
+EOF
+fmt -w 30 demo.txt
+```
+
+输出：
+
+```text
+This is a long paragraph
+that was typed with many
+short lines and needs to
+be refilled into a neat
+block.
+```
+
+把输入的三行合并成一个段落后按 30 列重新折行：第一行 `This is a long paragraph` 为 24 个字符，再放下 `that` 就超过 30 列所以在此折断，后续各行都尽量接近 30 列宽，只有最后一行较短。段落内的换行被视为空格重新拼接，因此原先行尾的单词会与下行行首的单词合并。
+
+**不带选项直接使用默认宽度**
+
+```bash
+fmt demo.txt
+```
+
+输出：
+
+```text
+This is a long paragraph that was typed with many short lines and needs to be
+refilled into a neat block.
+```
+
+默认宽度为 75 列，fmt 把整个段落合并后在接近 75 列处折行，本例段落总长不足两行满宽，所以第二行较短。未指定 -w 时输出的行宽不超过 75 个字符，适合终端直接阅读。
+
+**只拆分长行不合并短行**
+
+```bash
+cat <<\u0027EOF\u0027 > long.txt
+a very very very very very very very long line
+short line one
+short line two
+EOF
+fmt -s -w 20 long.txt
+```
+
+输出：
+
+```text
+a very very very
+very very very very
+long line
+short line one
+short line two
+```
+
+`-s` 让 fmt 只把超宽的长行拆成 20 列内的多行，`short line one` 和 `short line two` 是独立短行不会被合并到一起。这个模式适合只想折断超长行、又想保留原有换行结构的场合。
+
+**保留段落首行缩进**
+
+```bash
+cat <<\u0027EOF\u0027 > indent.txt
+    indented title
+continuation text that follows the title line and keeps going
+EOF
+fmt -t -w 30 indent.txt
+```
+
+输出：
+
+```text
+    indented title
+continuation text
+that follows the
+title line and keeps
+going
+```
+
+`-t` 把段落首行视为标题行并保留其 4 个空格缩进，其余行作为正文重排。标题行之后的续行按 30 列填充，不与首行合并，适合处理"标题 + 正文"形式的成对段落。
+
+**统一单词和句子间距**
+
+```bash
+printf \u0027hello  world.  this  is  a   test.\\n\u0027 | fmt -u
+```
+
+输出：
+
+```text
+hello world.  this is a test.
+```
+
+`-u` 把单词之间多余的空格压缩为一个空格，而句号之后的间距统一为两个空格，所以 `world.` 后面是两个空格。这个选项适合修正手工输入或旧文档中间距混乱的文本。
+
+**限制行宽为 20 列**
+
+```bash
+echo \u0027the quick brown fox jumps over the lazy dog\u0027 | fmt -w 20
+```
+
+输出：
+
+```text
+the quick brown fox
+jumps over the lazy
+dog
+```
+
+`-w 20` 把一行文本重排成宽度不超过 20 列的多行，`the quick brown fox` 为 19 个字符，加上 `jumps` 就超宽所以在此折行。最后一行 `dog` 较短属正常现象，fmt 不会为凑齐宽度而补空白。
+
+**保留引用行的前缀只重排引用内容**
+
+```bash
+cat <<\u0027EOF\u0027 > quote.txt
+> this is a quoted line that is quite long and should be wrapped
+> another quoted line that continues the discussion further
+EOF
+fmt -p \u0027> \u0027 -w 30 quote.txt
+```
+
+输出：
+
+```text
+> this is a quoted line
+> that is quite long and
+> should be wrapped
+> another quoted line
+> that continues the
+> discussion further
+```
+
+`-p \u0027> \u0027` 告诉 fmt 只处理以 `> ` 开头的行，折行后每行都补上 `> ` 前缀。非引用行会原样输出不参与填充，这样可以只整理邮件或 Usenet 引用块。
+
+**结合管道整理命令输出**
+
+```bash
+man fmt | col -b | fmt -w 50 | head -3
+```
+
+输出：
+
+```text
+FMT(1)          User Commands          FMT(1)
+NAME
+fmt - simple optimal text formatter
+```
+
+先用 `man fmt | col -b` 去掉退格控制符得到纯文本手册，再用 `fmt -w 50` 重排为 50 列宽，最后取前几行。fmt 不会把标题行与正文行合并，因为段落由缩进和空行区分，标题行与正文之间有空行。
+
+**用王冠边距模式保留续行缩进**
+
+```bash
+cat <<\u0027EOF\u0027 > crown.txt
+     keep this indent
+     and keep it on the continuation lines too when refilling text
+EOF
+fmt -c -w 30 crown.txt
+```
+
+输出：
+
+```text
+     keep this indent
+     and keep it on the
+     continuation lines
+     too when refilling
+     text
+```
+
+`-c` 把段落首行之后各行行首的空白视为续行前缀并保留下来，本例每行都保持 5 个空格缩进。与默认模式会吸收前导空白不同，王冠边距适合保持信件或地址块的缩进格式。
+
+**从多个文件读取并输出到标准输出**
+
+```bash
+fmt -w 40 demo.txt long.txt
+```
+
+输出：
+
+```text
+This is a long paragraph
+that was typed with many
+short lines and needs to
+be refilled into a neat
+block.
+a very very very very
+very very very long line
+short line one
+short line two
+```
+
+fmt 可以接受多个文件名，按顺序读取并把各自内容填充后输出，文件之间不加分隔，前一个文件的段落结束后下一个文件的段落继续输出。多个文件共享同一个 -w 宽度设置。
+
+**限制最大宽度并观察截断行为**
+
+```bash
+echo \u0027supercalifragilisticexpialidocious and more text\u0027 | fmt -w 10
+```
+
+输出：
+
+```text
+supercalifr
+agilisticex
+pialidociou
+s and more
+text
+```
+
+单词 `supercalifragilisticexpialidocious` 本身长 34 个字符超过 10 列，fmt 无法在单词内折行，只能按宽度硬切输出。实际使用中宽度应大于最长单词的长度，否则会出现这种被截断的行。
+
+**重排并保存到文件**
+
+```bash
+fmt -w 60 demo.txt > formatted.txt
+cat formatted.txt
+```
+
+输出：
+
+```text
+This is a long paragraph that was typed with many short
+lines and needs to be refilled into a neat block.
+```
+
+用重定向把 fmt 的输出写入 formatted.txt，原文件 demo.txt 不会被修改。fmt 总是把结果写到标准输出，保存结果需要配合 `>` 或 `tee` 使用。
+
+**与其他文本工具串联处理**
+
+```bash
+cat demo.txt | fmt -w 25 | wc -l
+```
+
+输出：
+
+```text
+5
+```
+
+fmt 的输出可以继续传给 wc、grep、sed 等工具做统计或过滤，本例统计按 25 列重排后的行数。fmt 只做格式填充不改变文字内容，所以后续按内容过滤不会丢失信息。''',
+  ),
+  LinuxCommand(
+    name: 'fold',
+    category: CategoryId.text,
+    function: '把超过指定宽度的长行按宽度折断成多行',
+    basicUsage: '''```bash
+fold [选项]... [文件...]
+```
+
+fold 解决的问题很具体：有些文本里的行太长了，超出了屏幕、纸张或某个接口允许的宽度，需要在指定的位置把它折断成几段短行。它逐行读入，数到设定宽度就插入一个换行符，然后继续数下一段，如此把一行拆成多行输出。默认的折断宽度是 80 列，也就是常见的终端宽度，输出内容读起来像手动折过行一样整齐。需要留意的是 fold 只插入换行，不会删除或改变任何字符，原文里的每个字符都会保留下来，只是被重新分行了。
+
+fold 有两种计数方式。默认按屏幕显示列数折断，宽字符（比如汉字）通常算两列；加 -b 则完全按字节计数，一个汉字算三个字节（UTF-8 下）。对纯英文文本两种方式结果相同，对中文文本结果可能差别很大，做宽度适配时要按目标用途选择。fold 的默认行为是在计满宽度后立即折断，哪怕正好切在一个单词中间也不管；加 -s 选项后 fold 会尽量在空格处折断，尽量不把单词切成两半，输出更适合阅读。
+
+fold 不会改变原有的换行符——输入中本来就有的换行照常保留，fold 只是在超长行内部追加新的换行。配合管道使用时，fold 常用来限制输出宽度给 less、column、终端显示等场景服务，比如把一段长 URL 或 base64 折成多行查看。需要强调的是 fold 是"硬折断"，它不知道语义，不理解段落，也不会调整空格，只想在指定宽度处换行时它是最简单直接的工具。''',
+    options: '''- `-b` 或 `--bytes`：按字节计数宽度而不是按显示列数。一个 ASCII 字符算一个字节，UTF-8 的汉字算三个字节。处理二进制或以字节为单位限制宽度时用它。
+
+- `-s` 或 `--spaces`：在空格处折断，尽量不把一个单词切成两段。折断前会回退到最近的空格处再换行，输出更符合阅读习惯；如果一行中找不到空格则按宽度硬折。
+
+- `-w 宽度` 或 `--width=宽度`：指定折断宽度，单位是列（-b 时是字节）。默认宽度是 80 列。可以写成 -w 20 或 --width=20。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。
+
+不给文件名时 fold 从标准输入读取，因此它常接在管道末尾做宽度规整。宽度设为 0 等价于不折断（原样输出），实际中极少用到。''',
+    examples: '''**按默认宽度 80 列折断长行**
+
+不指定 -w 时按 80 列折断。
+
+```bash
+printf "This is a very long line that will exceed eighty columns when printed on a standard terminal screen and needs folding.\\n" | fold | head -3
+```
+
+输出：
+
+```
+This is a very long line that will exceed eighty columns when printed on a standard 
+terminal screen and needs folding.
+```
+
+第一个折断点在第 80 个字符后，剩余内容移到下一行，原文字符一个不少。
+
+**指定折断宽度为 20**
+
+-w 20 让每行最多 20 列，快速看到折断效果。
+
+```bash
+echo "abcdefghijklmnopqrstuvwxyz" | fold -w 20
+```
+
+输出：
+
+```
+abcdefghijklmnopqrst
+uvwxyz
+```
+
+前 20 个字母占满第一行，剩下 6 个字母移到第二行，总字符数不变。
+
+**按字节折断（-b）**
+
+-b 把宽度按字节算，对纯英文结果与按列相同，但对多字节字符不同。
+
+```bash
+echo "abcdefghijklmnopqrstuvwxyz" | fold -b -w 10
+```
+
+输出：
+
+```
+abcdefghij
+klmnopqrst
+uvwxyz
+```
+
+每 10 个字节折一次，恰好每 10 个字母一行。
+
+**在空格处折断避免切断单词（-s）**
+
+-s 让折断点尽量落在空格上，不会把单词硬切成两段。
+
+```bash
+echo "the quick brown fox jumps over the lazy dog" | fold -w 15 -s
+```
+
+输出：
+
+```
+the quick brown
+fox jumps over
+the lazy dog
+```
+
+每行不超过 15 列，且单词都完整；如果不加 -s，brown 可能被切成 bro 和 wn 两段。
+
+**对比 -s 与不加 -s 的差别**
+
+同样宽度，硬折断会切断单词。
+
+```bash
+echo "the quick brown fox" | fold -w 10
+```
+
+输出：
+
+```
+the quick 
+brown fox
+```
+
+宽度 10 列时 the quick 正好占 9 列加空格，brown 被移到下一行；但若宽度更小，单词可能被从中间切开，而加 -s 能避免这种情况。
+
+**处理中文文本按列折断**
+
+默认按显示列折断，汉字算两列。
+
+```bash
+echo "床前明月光疑是地上霜" | fold -w 8
+```
+
+输出：
+
+```
+床前明月
+光疑是地
+上霜
+```
+
+每个汉字算 2 列，8 列正好放 4 个汉字，共三行输出。
+
+**中文文本按字节折断（-b）**
+
+UTF-8 汉字占 3 字节，按字节折断可能切出乱码。
+
+```bash
+echo "床前明月光" | fold -b -w 6
+```
+
+输出（可能出现乱码）：
+
+```
+床前
+明月
+光
+```
+
+每 6 字节正好 2 个汉字，这里恰好切在字符边界；若宽度不是 3 的倍数则会产生半个汉字的乱码，处理中文时应优先用按列折断或选择合适的宽度。
+
+**配合管道规整长 URL 方便查看**
+
+把一长串 URL 折成多行，便于阅读或复制。
+
+```bash
+echo "https://example.com/api/v1/resource?id=12345&token=abcdef&callback=json" | fold -w 40
+```
+
+输出：
+
+```
+https://example.com/api/v1/resource?id=1
+2345&token=abcdef&callback=json
+```
+
+URL 每 40 列折一次，虽然切断了 URL（不能直接点击），但查看内容方便；需要保持 URL 完整时不要用 fold。
+
+**保留原有换行并只折超长行**
+
+fold 不会改变原有的换行符，短行原样保留。
+
+```bash
+printf "short line\\nthis is a much longer line that needs folding at some point\\n" | fold -w 20
+```
+
+输出：
+
+```
+short line
+this is a much longe
+r line that needs fol
+ding at some point
+```
+
+第一行 short line 没超 20 列，原样输出一行；第二行超长被折成三行，原有换行符保持不变。
+
+**把 fold 输出重定向到文件**
+
+折断后的结果可以直接存成新文件。
+
+```bash
+echo "abcdefghijklmnopqrstuvwxyz" | fold -w 5 > folded.txt
+cat folded.txt
+```
+
+输出：
+
+```
+abcde
+fghij
+klmno
+pqrst
+uvwxy
+z
+```
+
+每行 5 个字母，最后不足 5 列的 z 单独占一行，原文字符总数不变。
+
+**宽度设得很大等价于不折断**
+
+-w 值大于最长行宽度时，输出与输入相同。
+
+```bash
+echo "short" | fold -w 1000
+```
+
+输出：
+
+```
+short
+```
+
+宽度 1000 远大于行宽，没有折断发生，行内容原样输出。
+
+**用于给 base64 或哈希值折行方便粘贴**
+
+长串哈希折行后更易核对。
+
+```bash
+echo "d41d8cd98f00b204e9800998ecf8427e" | fold -w 16
+```
+
+输出：
+
+```
+d41d8cd98f00b204
+e9800998ecf8427e
+```
+
+32 位哈希被折成两行各 16 个字符，便于目视比对。''',
+  ),
+  LinuxCommand(
+    name: 'head',
+    category: CategoryId.text,
+    function: '显示文件或标准输入的开头部分',
+    basicUsage: '''```bash
+head [选项] [文件...]
+```
+
+head 的工作是把一个文件的开头几行拿出来给你看。它默认显示文件的前 10 行，屏幕上出现这 10 行之后就停手，剩下的内容一概不管。这种"只看开头"的特性让它成为快速窥探文件内容的利器——拿到一个陌生文件，先用 head 扫一眼开头，马上就能知道它是配置文件、日志还是文本资料。不指定文件时它从标准输入读取，所以常接在管道后面，对上游命令的输出做截取。
+
+想看的行数不是 10 行时，用 -n 后面跟一个数字来指定要看多少行，比如 head -n 5 就只看前 5 行。也可以按字节数来截取，加上 -c 和字节数，head 就从文件开头截取指定长度的内容，这在处理二进制文件或需要精确字节偏移的场合很有用。当给出多个文件名时，head 会依次处理每个文件，并在每个文件的输出前加上一个标题行标明文件名，方便区分内容来自哪个文件。
+
+head 的输出通常被管道喂给别的命令继续加工，比如把前 20 行交给 grep 挑关键词、交给 sort 排序，或者只是单纯想预览大文件的开头而不让整个文件冲刷屏幕。要留意的是 head 只读取它需要的部分就停止，面对超大文件时几乎瞬间完成，不会把整个文件加载进内存。''',
+    options: '''- `-n <行数>`：指定要显示的行数，从文件开头算起。写作 -n 5 就显示前 5 行。这个数字前还可以带负号，比如 -n -3 表示显示除最后 3 行之外的所有内容，也就是"去掉尾巴"的用法。
+
+- `-c <字节数>`：指定要显示的字节数，从文件开头截取。写作 -c 100 就取前 100 字节。同样支持负数形式，-c -100 表示去掉文件末尾 100 字节后剩下的全部内容。
+
+- `-q`：多文件时不显示文件名标题，输出时各文件内容直接连在一起。默认 head 处理多个文件时会加 "==&gt; 文件名 &lt;==" 这样的分隔标题，加 -q 就取消它，让输出更干净，适合后续还要管道处理的场景。
+
+- `-v`：多文件时总是显示文件名标题，即使只给一个文件也显示。默认只有多文件时才加标题，单文件不加，加 -v 强制单文件也带标题，在脚本里明确输出来源时有用。
+
+- `--help`：显示帮助信息并退出，列出全部选项的简要说明。
+
+- `--version`：显示 head 的版本信息并退出。''',
+    examples: '''**显示文件的前 10 行**
+
+默认行为，不加任何选项就看开头 10 行。
+
+```bash
+head data.txt
+```
+
+假设 data.txt 是 1 到 20 的行号文本，输出：
+
+```
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+```
+
+只显示了 1 到 10 共 10 行，第 11 行之后的内容没有出现。
+
+**显示文件的前 5 行**
+
+用 -n 指定行数，这里只看开头 5 行。
+
+```bash
+head -n 5 data.txt
+```
+
+输出：
+
+```
+1
+2
+3
+4
+5
+```
+
+只输出了 5 行，想看更多或更少就把 5 换成别的数字，这是 head 最常用的调用方式。
+
+**按字节数截取开头**
+
+用 -c 取文件的前 N 个字节，常用于二进制或精确截断。
+
+```bash
+head -c 10 data.txt
+```
+
+data.txt 内容为 1 到 20 每行一个数字加换行，前 10 字节恰好是 "1\\n2\\n3\\n4\\n5"，输出：
+
+```
+1
+2
+3
+4
+5
+```
+
+这里 10 个字节正好截到第 5 行的字符 5 处，行尾的换行未必完整，字节截取是精确到字节的硬切断。
+
+**显示除最后 N 行外的全部内容**
+
+-n 配合负数，去掉末尾几行，等价于"截掉尾巴"。
+
+```bash
+head -n -3 data.txt
+```
+
+输出：
+
+```
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+```
+
+原文件 20 行，去掉了最后 3 行（18、19、20），剩下 17 行全部显示。
+
+**显示除末尾 N 字节外的全部内容**
+
+-c 配合负数，去掉文件末尾指定字节数。
+
+```bash
+head -c -10 data.txt
+```
+
+末尾 10 字节大约是最后几行内容，去掉后输出剩余部分：
+
+```
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+```
+
+具体剩余多少行取决于每个数字占的字节数，去掉末尾 10 字节后截到 15 附近。
+
+**显示多个文件并带文件名标题**
+
+给多个文件时，head 会加分隔标题标明内容来源。
+
+```bash
+head -n 3 file1.txt file2.txt
+```
+
+输出：
+
+```
+==> file1.txt <==
+1
+2
+3
+
+==> file2.txt <==
+A
+B
+C
+```
+
+每个文件前都有 "==> 文件名 <==" 标题行，文件之间空一行分隔，一眼看清哪几行属于哪个文件。
+
+**取消文件名标题**
+
+用 -q 让多文件输出不带标题，内容直接连起来。
+
+```bash
+head -q -n 3 file1.txt file2.txt
+```
+
+输出：
+
+```
+1
+2
+3
+A
+B
+C
+```
+
+没有了 ==> 标题，两个文件的各 3 行连续排列，适合把输出直接交给后续命令处理。
+
+**单文件也强制显示标题**
+
+用 -v 让只处理一个文件时也带文件名标题。
+
+```bash
+head -v -n 3 file1.txt
+```
+
+输出：
+
+```
+==> file1.txt <==
+1
+2
+3
+```
+
+虽然只给了一个文件，标题行依然出现，在脚本输出里明确标注来源时这样更清楚。
+
+**配合管道截取命令输出**
+
+把其他命令的输出交给 head 取前几行，比如看当前目录前 5 个条目。
+
+```bash
+ls | head -n 5
+```
+
+输出（因目录而异）：
+
+```
+bin
+boot
+dev
+etc
+home
+```
+
+ls 的完整输出先流进管道，head 只取前 5 行，避免长列表刷满屏幕。
+
+**查看日志文件的开头几条记录**
+
+快速看一份日志从哪开始记录。
+
+```bash
+head -n 3 /var/log/syslog
+```
+
+输出（因系统而异）：
+
+```
+Jan  1 00:00:01 host systemd[1]: Started Daily apt activities.
+Jan  1 00:00:02 host kernel: Linux version 6.1.0
+Jan  1 00:00:02 host systemd[1]: Reached target Multi-User.
+```
+
+三行日志的开头时间戳和内容显示出来，能快速判断日志的起始时间和格式。
+
+**截取文件开头做快速备份片段**
+
+把前 100 行另存成小文件，便于传阅或测试。
+
+```bash
+head -n 100 big.log > sample.log
+wc -l sample.log
+```
+
+输出：
+
+```
+100 sample.log
+```
+
+wc 确认新文件正好 100 行，big.log 本身不受影响，只是复制了开头片段。
+
+**与 tail 配合取中间片段**
+
+head 和 tail 组合可以抽取文件中间的某一段，这里取第 11 到 15 行。
+
+```bash
+head -n 15 data.txt | tail -n 5
+```
+
+输出：
+
+```
+11
+12
+13
+14
+15
+```
+
+head 先截取前 15 行，tail 再从这 15 行里取最后 5 行，合起来就是原文的第 11 到 15 行，这是截取文件片段的经典技巧。
+
+**查看二进制文件的开头字节**
+
+用 -c 截取二进制文件的前几个字节，快速辨识文件类型。
+
+```bash
+head -c 16 /bin/ls | xxd
+```
+
+输出（因文件而异）：
+
+```
+00000000: 7f45 4c46 0201 0100 0000 0000 0000 0000  .ELF............
+```
+
+前 16 字节经 xxd 转成十六进制，开头 7f 45 4c 46 即 ELF 魔数，说明这是 ELF 可执行文件，head 的字节截取正好用于这类快速嗅探。''',
+  ),
+  LinuxCommand(
+    name: 'hexdump',
+    category: CategoryId.text,
+    function: '以十六进制八进制十进制或字符等多种格式按字节转储文件内容',
+    basicUsage: '''```bash
+hexdump [选项] [文件...]
+```
+
+hexdump 是 BSD 系统上经典的十六进制转储工具，它把输入的每个字节按指定进制一行行打印出来，让你看清文件内部真实的字节构成。它不指定文件时从标准输入读取数据，也可以指定一个或多个文件依次转储。每行开头是偏移量，表示这行数据在输入中的位置，后面跟着该位置的若干字节，最常搭配的 -C 选项还会在右侧附加一栏 ASCII 字符预览，可读性很好。
+
+这个命令主要用于查看二进制文件、排查文件里隐藏的控制字符、确认编码字节序列。比如文本里混入了回车、零字节时肉眼看不到，用 hexdump -C 一转储就能发现 0d、00 这些字节值。它和 od 功能类似，但 hexdump 的 -C 格式（十六进制加 ASCII 双栏）因清晰直观，成为事实上的标准展示形式，很多教程和工具的示例输出都模仿这个样式。
+
+hexdump 的输出格式有两类用法：一是单格式选项（-b、-c、-d、-o、-x 等）直接指定进制；二是 -v 加 -e "格式串" 自定义精细的输出布局。前者覆盖绝大多数日常需求，后者可控制每字节宽度、每组字节数、每行字节数等细节。-n 限制只看多少字节、-s 跳过开头偏移，配合使用可精确截取任意片段。
+
+需要注意的是 hexdump 默认有一种"压缩重复行"的行为，连续相同的行只打印一行星号 `*`，加上 -v 可以关闭这个优化输出全部行。它是 util-linux 或 BSD 基础工具的一部分，在绝大多数 Linux 发行版上都自带可用。''',
+    options: '''- `-C`：最常用的规范十六进制格式，每行显示十六进制偏移量、每字节两位十六进制值、以及右侧 ASCII 字符栏，可打印字符直接显示，不可打印字符显示为点号。读二进制文件首选这个格式。
+
+- `-b`：以八进制显示每个字节。传统 Unix 风格的转储格式，每行偏移量后跟各字节的八进制值。
+
+- `-c`：以字符形式显示，可打印字符显示字符本身，不可打印字符显示 C 风格转义（如 \\n、\\t、\\0）。适合看清文本中的控制字符。
+
+- `-d`：以无符号十进制显示，每两个字节（一个短整数）为一组。字节序按本机字节序解释。
+
+- `-o`：以八进制显示，每两个字节为一组（16 位八进制数），与 -b 的单字节八进制不同。
+
+- `-x`：以十六进制显示，每两个字节为一组（16 位十六进制数），字节序按本机字节序，与 -C 的单字节十六进制不同。
+
+- `-n`：只转储指定长度的字节后停止，不读完整个输入。例如 -n 32 只看开头 32 字节，适合快速探查文件头。
+
+- `-s`：从指定偏移量处开始转储，跳过开头的若干字节。偏移量默认按十进制解释，支持 0x 前缀写十六进制。常用于绕过文件头直接看数据区。
+
+- `-v`：完整输出，不把连续重复的行折叠为星号行。默认 hexdump 会把内容完全相同的连续行压缩成一行 `*`，加 -v 后每行都实际打印，脚本处理输出时需要加它。
+
+- `-e`：自定义输出格式串，可精细控制每字节的显示格式、分组和行布局。例如 -e \u002716/1 "%02x "\u0027 每行 16 字节各用两位十六进制显示，是高级用法。
+
+- `-V`：显示版本信息并退出。
+
+- `--help`：显示帮助信息并退出。''',
+    examples: '''**用规范十六进制格式查看文件（最常用）**
+
+-C 给出偏移、十六进制字节、ASCII 预览三栏，是查看二进制内容的标准形式。
+
+```bash
+echo -n "Hello" > hello.bin
+hexdump -C hello.bin
+```
+
+输出：
+
+```
+00000000  48 65 6c 6c 6f                                    |Hello|
+00000005
+```
+
+第一行开头的 00000000 是十六进制偏移量，表示这行数据从第 0 字节开始；48 65 6c 6c 6f 是五个字节的十六进制值，分别对应 ASCII 的 H、e、l、l、o；竖线之间的 |Hello| 是 ASCII 预览栏，把可打印字节显示为字符。末行 00000005 是结束偏移，表示输入总长 5 字节。
+
+**查看文本中的不可见控制字符**
+
+-C 的 ASCII 栏把不可打印字符显示为点号，配合左侧十六进制值就能定位隐藏字符。
+
+```bash
+printf "ab\\tc\\nd" > ctrl.bin
+hexdump -C ctrl.bin
+```
+
+输出：
+
+```
+00000000  61 62 09 63 0a 64                                 |ab.c.d|
+00000006
+```
+
+地址 00000000 起共 6 字节：61 62 是 a、b；09 是制表符（ASCII 栏显示为点号）；63 是 c；0a 是换行（ASCII 栏显示为点号）；64 是 d。ASCII 栏 |ab.c.d| 中的两个点号位置就对应制表符和换行这两个不可打印字符。
+
+**以字符形式查看转义显示**
+
+-c 把可打印字符显示为字符、不可打印字符显示为转义序列，比 -C 的点号更明确。
+
+```bash
+printf "x\\ny" > esc.bin
+hexdump -c esc.bin
+```
+
+输出：
+
+```
+0000000   x  \\n   y
+0000003
+```
+
+地址 0000000 起 3 字节：x 是普通字符；\\n 显示为转义形式，对应十六进制 0a 的换行符；y 是普通字符。这样能直接读出文件里包含哪些控制字符。
+
+**每行十六字节查看随机数据**
+
+默认每行 16 字节，-C 适合批量浏览，配合 -n 限制长度避免刷屏。
+
+```bash
+head -c 48 /dev/urandom > rand.bin
+hexdump -C rand.bin
+```
+
+输出（内容随机）：
+
+```
+00000000  3f a1 0c 88 12 6e 44 ab  90 55 21 7c e3 01 f2 6b  |?.n.D.U!|...k|
+00000010  8e 73 41 9c 60 02 5d 14  7f 2b 6c 4e a8 33 9e c0  |.sA.`.]..+lN.3..|
+00000020  15 d7 4e 83 69 2b 0a e6  51 c4 2d 7b f0 08 61 d9  |..N.i+..Q.-{..a.|
+00000030
+```
+
+每行十六字节分为两组（各 8 字节，中间双空格）便于视觉对齐。左侧偏移量以十六进制递增 10（即十进制 16）。右侧 ASCII 栏把可打印字节显示为字符、其余显示为点号。随机文件字节每次运行不同，此处仅示意格式。
+
+**跳过开头偏移从中间开始查看**
+
+-s 指定起始偏移量，常用于绕过文件头直接看数据区。
+
+```bash
+printf "HDRpayload" > f.bin
+hexdump -C -s 3 f.bin
+```
+
+输出：
+
+```
+00000003  70 61 79 6c 6f 61 64                              |payload|
+0000000a
+```
+
+-s 3 从第 3 字节开始转储（跳过 HDR），显示 70 61 79 6c 6f 61 64 即 payload。注意偏移量保留了原始位置 00000003 而不是从 0 重算，方便对照原文件定位。
+
+**只查看开头若干字节**
+
+-n 限制转储长度，适合快速探查大文件的文件头。
+
+```bash
+head -c 100 /dev/urandom > big.bin
+hexdump -C -n 16 big.bin
+```
+
+输出（内容随机）：
+
+```
+00000000  3f a1 0c 88 12 6e 44 ab  90 55 21 7c e3 01 f2 6b  |?.n.D.U!|...k|
+00000010
+```
+
+-n 16 只转储前 16 字节就停止，无论文件本身多大。结束偏移 00000010 是十六进制的 16。
+
+**以八进制查看字节**
+
+-b 用八进制显示每字节，适合传统 Unix 风格的字节查看。
+
+```bash
+echo -n "AB" > ab.bin
+hexdump -b ab.bin
+```
+
+输出：
+
+```
+0000000 101 102
+0000002
+```
+
+101 是 A 的八进制 ASCII 值（等于十进制 65）、102 是 B 的值（十进制 66）。八进制曾是 Unix 的默认进制，如今十六进制（-C）更常用。
+
+**以十进制两字节一组查看**
+
+-d 把每两个字节当作一个 16 位无符号数按十进制显示，字节序按本机字节序。
+
+```bash
+echo -n "AB" > ab.bin
+hexdump -d ab.bin
+```
+
+输出：
+
+```
+0000000   16961
+0000002
+```
+
+16961 是字节对 AB 按小端序组合成的 16 位无符号数：低字节 A（65）在前、高字节 B（66）在后，值为 66*256+65 = 16961。它与单字节视角不同，适合把字节当数值解析。
+
+**以十六进制两字节一组查看**
+
+-x 把每两个字节当作一个 16 位数按十六进制显示，字节序按本机字节序。
+
+```bash
+echo -n "AB" > ab.bin
+hexdump -x ab.bin
+```
+
+输出：
+
+```
+0000000    4241
+0000002
+```
+
+4241 是 AB 按小端序组合的十六进制：低字节 41（A）在后、高字节 42（B）在前显示为 4241。注意它与 -C 的单字节视角不同，读数时要留意字节序。
+
+**不折叠重复行完整输出**
+
+-v 关闭重复行压缩，需要逐行完整数据时使用。
+
+```bash
+dd if=/dev/zero bs=1 count=48 2>/dev/null > zero.bin
+hexdump -C zero.bin
+hexdump -C -v zero.bin
+```
+
+输出（第一条命令）：
+
+```
+00000000  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00  |................|
+*
+00000030
+```
+
+不加 -v 时中间重复的全零行被折叠成一行星号 `*`，只显示首行和末偏移；加 -v 后会把 3 行全零逐行打印。星号是压缩标记，不代表数据内容。
+
+**查看 UTF-8 中文字符的字节**
+
+-C 能看清多字节字符的编码细节，UTF-8 中文每字占三字节。
+
+```bash
+echo -n "中" > zh.bin
+hexdump -C zh.bin
+```
+
+输出：
+
+```
+00000000  e4 b8 ad                                          |...|
+00000003
+```
+
+e4 b8 ad 是"中"字的 UTF-8 三字节编码，ASCII 栏显示三个点号（均不可打印）。若文件开头有 BOM 头，会看到 ef bb bf 三字节。
+
+**从管道读取命令输出**
+
+hexdump 不指定文件时读标准输入，方便查看任意命令的原始字节。
+
+```bash
+echo -n "hi" | hexdump -C
+```
+
+输出：
+
+```
+00000000  68 69                                             |hi|
+00000002
+```
+
+echo 生成的 hi 经管道传给 hexdump，看到 68 69 两字节即 h、i。用 echo -n 避免尾部换行符混入，否则会多一个 0a 字节。
+
+**自定义每行字节的显示格式**
+
+-e 格式串可精细控制布局，这里每行 8 字节各用两位十六进制加空格显示。
+
+```bash
+echo -n "abcdefgh" > w.bin
+hexdump -v -e \u00278/1 "%02x "\u0027 -e \u0027"\\n"\u0027 w.bin
+```
+
+输出：
+
+```
+61 62 63 64 65 66 67 68
+```
+
+-e \u00278/1 "%02x "\u0027 表示每行 8 组、每组 1 字节、按两位十六进制加空格输出；第二个 -e \u0027"\\n"\u0027 在行尾补换行。输出的 61 到 68 就是 a 到 h 的十六进制字节。这是高级用法，日常查看直接用 -C 即可。''',
+  ),
+  LinuxCommand(
+    name: 'join',
+    category: CategoryId.text,
+    function: '按指定字段把两个已排序文件的行连接成一行输出',
+    basicUsage: '''```bash
+join [选项]... 文件1 文件2
+```
+
+join 的思路来自数据库的连接操作：两个文件里各有一列"键"，键值相同的行会被拼接到一起，合并成一行输出。默认它比较每行的第一个字段，把第一个字段相同的行前后相接，先输出共同的键，再依次输出文件1 的剩余字段和文件2 的剩余字段。比如一份文件存"姓名 电话"，另一份存"姓名 部门"，按姓名 join 之后就得到"姓名 电话 部门"这样的合并表。
+
+和 comm 一样，join 要求两个文件事先按连接字段排好序，否则匹配会出错或不完整，通常先用 sort -k1,1 或 sort -t 指定分隔符排序。文件里字段之间默认以空白分隔；如果数据是逗号分隔的 CSV 或其他符号分隔，用 -t 指定分隔符，join 才能正确切出字段来比较。
+
+join 默认只输出两边都匹配的行，相当于 SQL 的内连接。想保留某一边没有匹配的行，用 -a 1 或 -a 2 指定要保留的文件（1 和 2 分别指文件1、文件2），未匹配的行会用空字段补位；配合 -e 可以把补位的空字段替换成指定的占位字符串。想输出"连接不上的行"本身，用 -v 1 或 -v 2，这常用来做数据核对，找出对不上号的记录。
+
+输出格式可以随意裁剪。用 -o 可以指定输出哪些字段、以什么顺序输出，字段写法是"文件编号.字段序号"，比如 -o 0,1.2,2.3 表示先输出连接键（0 代表键本身），再输出文件1 的第 2 字段，再输出文件2 的第 3 字段。想按不同的字段连接，用 -j 1 指定文件1 的连接字段、-j 2 指定文件2 的连接字段，或者用 -1、-2 分别指定两个文件的连接字段序号。-i 让键的比较忽略大小写。''',
+    options: '''- `-a FILENUM`：除了匹配行外，还输出 FILENUM 号文件中未能匹配的行，FILENUM 取 1 或 2。类似 SQL 的 LEFT/RIGHT OUTER JOIN，未匹配一侧的字段用空串补齐；可写两次 -a 1 -a 2 表示两边的未匹配行都要。
+
+- `-e STR`：当某个字段因为没有匹配而缺失时，用字符串 STR 代替空串填充。通常与 -a 搭配，避免输出里出现大片空白。
+
+- `-i`：比较连接键时忽略大小写差异，默认区分大小写。
+
+- `-j FIELD`：指定两个文件都用第 FIELD 个字段作为连接键（字段从 1 开始编号）。等价于对两个文件同时设置 -1 FIELD -2 FIELD。
+
+- `-o FORMAT`：按 FORMAT 指定的格式输出字段，格式是用逗号或空格分隔的一组"文件号.字段号"，文件号 0 表示连接键本身。控制输出列的取舍与顺序时用它。
+
+- `-t CHAR`：以字符 CHAR 作为字段分隔符（默认是空白）。处理 CSV 等非空白分隔的文件时必须指定，分隔符会原样保留在输出中。
+
+- `-v FILENUM`：只输出 FILENUM 号文件中未能匹配的行，不输出任何合并结果。用来找"对不上"的数据时比 -a 更直接。
+
+- `-1 FIELD`：指定文件1 的第 FIELD 个字段为连接键。
+
+- `-2 FIELD`：指定文件2 的第 FIELD 个字段为连接键。
+
+- `--check-order`：检查两个文件是否已按连接键排序，发现乱序即报错退出。
+
+- `--nocheck-order`：不检查输入顺序，乱序时不再告警（结果仍不可靠）。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。
+
+join 的输出里连接键只出现一次（默认在行首），随后依次是文件1 的其余字段和文件2 的其余字段，字段间沿用输入的分隔符。当某个文件里同一键出现多次时，join 会做笛卡尔式展开：文件1 中键相同的 m 行与文件2 中键相同的 n 行两两组合输出 m×n 行，这点与数据库连接的语义一致。''',
+    examples: '''**按第一个字段连接两个文件**
+
+最基本的用法，键相同的行合并成一行。
+
+```bash
+join phones.txt depts.txt
+```
+
+输出：
+
+```
+alice 555-1234 sales
+bob 555-5678 eng
+carol 555-9012 hr
+```
+
+phones.txt 内容为 alice 555-1234、bob 555-5678、carol 555-9012，depts.txt 内容为 alice sales、bob eng、carol hr。每行先输出共同的键（姓名），再接文件1 的电话和文件2 的部门，三个文件里键一一对应，于是得到三行合并结果。
+
+**按指定字段连接（两个文件用不同字段）**
+
+用 -1、-2 分别指定各自的连接键，即使键不在同一列也能连。
+
+```bash
+join -1 2 -2 1 data1.txt data2.txt
+```
+
+输出：
+
+```
+1001 apple 2.5
+1002 banana 1.8
+```
+
+data1.txt 的行形如 fruit 1001 apple，连接键取第 2 字段（编号 1001）；data2.txt 的行形如 1001 2.5，连接键是第 1 字段。键匹配后，输出连接键 1001，接文件1 的其余字段 apple，再接文件2 的其余字段 2.5。
+
+**用 -j 让两个文件都按同一序号字段连接**
+
+-j 等价于 -1 n -2 n，写起来更简洁。
+
+```bash
+join -j 2 a.txt b.txt
+```
+
+输出：
+
+```
+x 1 10
+y 2 20
+```
+
+两个文件都取第 2 字段做键，x、y 匹配成功后连成一行，键在最前，随后是文件1 与文件2 的其余字段。
+
+**指定字段分隔符处理 CSV 数据**
+
+默认空白分隔对 CSV 无效，用 -t 指定逗号。
+
+```bash
+join -t, prices.csv stock.csv
+```
+
+输出：
+
+```
+apple,2.5,120
+banana,1.8,45
+```
+
+prices.csv 行形如 apple,2.5，stock.csv 行形如 apple,120。-t, 告诉 join 用逗号切字段，输出沿用逗号分隔：键 apple、价格 2.5、库存 120 依次排开。
+
+**保留文件1 中未匹配的行**
+
+用 -a 1 相当于左连接，对不上的行也放出来，缺的字段留空。
+
+```bash
+join -a 1 phones.txt depts.txt
+```
+
+输出：
+
+```
+alice 555-1234 sales
+bob 555-5678 eng
+dave 555-3456
+```
+
+前两行是正常匹配的合并结果；dave 在 phones.txt 里有、depts.txt 里没有，于是保留他的电话行，部门字段留空。反过来 -a 2 则是右连接，保留文件2 的未匹配行。
+
+**用占位符填补缺失字段**
+
+-a 配合 -e，把空白补位换成指定字符串，输出更好读。
+
+```bash
+join -a 1 -e N/A -o auto phones.txt depts.txt
+```
+
+输出：
+
+```
+alice 555-1234 sales
+bob 555-5678 eng
+dave 555-3456 N/A
+```
+
+dave 行的部门缺失处不再空白，而是填上 N/A。-o auto 表示按默认格式输出（键加两个文件的剩余字段），此处显式写出以示完整。
+
+**只输出没能匹配的行**
+
+用 -v 1 找出文件1 里对不上号的记录，数据核对常用。
+
+```bash
+join -v 1 phones.txt depts.txt
+```
+
+输出：
+
+```
+dave 555-3456
+```
+
+只有 dave 在 depts.txt 中找不到对应键，其余匹配成功的行全部不输出。想看文件2 的漏配记录就用 -v 2。
+
+**用 -o 自由裁剪输出字段**
+
+按"文件号.字段号"指定输出列及顺序，0 表示连接键。
+
+```bash
+join -o 0,2.2,1.2 phones.txt depts.txt
+```
+
+输出：
+
+```
+alice sales 555-1234
+bob eng 555-5678
+carol hr 555-9012
+```
+
+0 输出键（姓名），2.2 输出文件2 的第 2 字段（部门），1.2 输出文件1 的第 2 字段（电话），列序完全由 FORMAT 决定，可以任意换位、重复或省略。
+
+**忽略大小写匹配键**
+
+用 -i 让 alice 和 Alice 视为同一个键。
+
+```bash
+join -i mixed1.txt mixed2.txt
+```
+
+输出：
+
+```
+Alice 555-1234 sales
+```
+
+mixed1.txt 含 Alice 555-1234，mixed2.txt 含 alice sales，-i 之下两者匹配成功，输出保留第一处出现的键写法 Alice，其余字段照常拼接。
+
+**输出未匹配行且指定占位符（双向外连接）**
+
+两个 -a 都给上，两边的漏配行都保留。
+
+```bash
+join -a 1 -a 2 -e \u0027-\u0027 -o auto phones.txt depts.txt
+```
+
+输出：
+
+```
+alice 555-1234 sales
+bob 555-5678 eng
+dave 555-3456 -
+- erin intern
+```
+
+dave 只有电话没有部门，部门位填 -；erin 只有部门没有电话，电话位填 -。这样一次输出就是两张表的全外连接结果。
+
+**多对多的笛卡尔展开**
+
+同一键在文件里出现多次时，匹配行两两组合输出。
+
+```bash
+join scores1.txt scores2.txt
+```
+
+输出：
+
+```
+tom 90 1
+tom 90 2
+tom 85 1
+tom 85 2
+```
+
+scores1.txt 里 tom 出现两行（90 和 85），scores2.txt 里 tom 也出现两行（1 和 2），2×2 组合出四行结果。这与 SQL 连接的语义一致，处理时要留意结果行数可能膨胀。
+
+**对未排序文件先排序再连接**
+
+sort 与 join 管道配合，是处理任意文本的标准流程。
+
+```bash
+join <(sort -t\u0027 \u0027 -k1,1 a.txt) <(sort -t\u0027 \u0027 -k1,1 b.txt)
+```
+
+输出：
+
+```
+alice 555-1234 sales
+```
+
+先用 sort -k1,1 按第 1 字段排序，进程替换把排序结果递给 join，即使原文件未排好序也能正确匹配。记住 join 对排序的要求是"按连接键升序"。
+
+**检查输入顺序并严格报错**
+
+用 --check-order 让 join 在乱序时立即失败，适合脚本把关。
+
+```bash
+join --check-order unsorted1.txt unsorted2.txt
+```
+
+输出：
+
+```
+join: unsorted1.txt:2: is not sorted
+```
+
+文件第 2 行被发现乱序，join 报错退出而不是给出错误结果。相反地，--nocheck-order 会静默跳过检查，只在你确定输入有序时才用。''',
+  ),
+  LinuxCommand(
+    name: 'less',
+    category: CategoryId.text,
+    function: '分页查看文件内容并支持前后自由翻阅',
+    basicUsage: '''```bash
+less [选项] [文件...]
+```
+
+less 是比 more 更强的分页阅读器，它的名字本身就是一句箴言——"less is more"，意为用更轻量的方式实现更多功能。把文件交给 less，内容会一屏一屏地显示出来，但和只能一路向前的 more 不同，less 可以随心所欲地前后翻页：按空格往下翻，按 b 往上翻，按 g 跳到文件开头，按 G 直达文件末尾，整个文档像一卷可以来回滚动的胶片。它还有强大的搜索能力，按 / 向后查找、按 ? 向前查找、按 n 和 N 在匹配之间来回跳转，阅读大部头文件时定位内容非常轻松。
+
+less 的另一个优点是启动飞快、内存友好。它不需要把整个文件读进内存再显示，哪怕面对几个 GB 的日志文件也能秒开，并且按 G 跳到末尾同样迅速。不指定文件时它从标准输入读取，所以很适合接在管道后面，把命令的长输出分页展示，比如 ls -l /usr/bin | less。观看过程中随时按 h 可以调出完整的帮助画面，列出所有按键操作；按 q 则随时退出回到 shell。
+
+less 提供了丰富的显示控制选项。-N 让每一行都带上行号，引用行位置很方便；-S 禁止长行折行，超出屏幕宽度的部分用横向滚动查看，保持表格或代码的原始排版；-i 让搜索忽略大小写；-M 会在屏幕底部显示更详尽的"第几行/总行数、百分比"进度信息。它甚至能当一个简易的实时监视器，用 -F 时如果文件内容不足一屏就直接输出并退出，内容多则进入分页，加 --follow-name 还能跟踪文件更新，功能覆盖了从精读到日志盯梢的多种场景。''',
+    options: '''- `-N`：显示行号。每一行前面加上行号，从 1 开始递增。阅读代码或日志、想引用"第几行"时开启它最直观。注意行号会让长行显示宽度略微减小。
+
+- `-S`：禁止长行折行（chop long lines）。超过屏幕宽度的长行不再折到下一行，而是被截断，超出部分通过左右滚动查看。看对齐的表格、JSON 或日志时保持原始排版，配合左右箭头或 Esc-} / Esc-{ 滚动查看。
+
+- `-i`：搜索时忽略大小写。默认搜索区分大小写，加上 -i 后输入 error 就能同时匹配 Error、ERROR、error。注意如果搜索词里本身含有大写字母，less 会自动恢复区分大小写，这是它的智能行为。
+
+- `-M`：显示更详细的提示信息。屏幕底部的状态栏会展示"当前行号/总行数、已显示百分比"等完整信息，而不只是省略的百分比，便于精确掌握阅读进度。
+
+- `-s`：把连续的多个空行压缩成一个空行显示。文件里成片的空白被折叠，屏幕内容更紧凑，通读时视线不被大段空行打断。
+
+- `-g`：只高亮最后一次搜索匹配到的内容。默认情况下所有匹配搜索词的文字都会高亮，加 -g 后只有当前（最近一次）匹配的那处高亮，减少视觉干扰。
+
+- `-G`：取消所有搜索匹配的高亮。搜索仍可进行并能跳转定位，但匹配文字不再高亮显示，适合只想要定位、不想要彩色干扰的场景。
+
+- `-m`：在屏幕底部显示详细进度提示，以百分比形式标出当前阅读位置占全文的比例。与 -M 类似但格式更口语化（类似 more 的 "10%,15" 风格），喜欢传统进度提示风格的用户可选用。
+
+- `-X`：退出 less 时不清屏，保留屏幕上显示过的内容。默认退出会把屏幕恢复成进入 less 之前的样子，加 -X 后阅读过的内容就留在终端里，方便回看或复制。
+
+- `-f`：强制打开特殊文件（设备、目录、二进制文件等）而不做类型检查。默认 less 对这类文件会提示 "is a directory" 或警告并拒绝，加 -f 后跳过检查直接打开，常用于查看 /proc 下的特殊文件或直接读管道设备。
+
+- `-F`：如果文件内容不足一屏就直接显示并退出，不进入分页交互。内容超过一屏则正常进入分页模式。写脚本时"短就直接看、长才分页"的智能行为常用它。
+
+- `-j <行数>`：设置目标行在屏幕上的位置。写作 -j 5 时，每次跳转（搜索、跳行等）都会把目标行放在屏幕第 5 行的位置显示，而不是默认的顶部，跳转后目标行周围留有上文，阅读更连贯。
+
+- `-o <文件>`：把输入文件的内容复制到指定文件并照常分页显示。类似边看边存档一份原始内容的副本，实际使用较少。
+
+- `-b <缓冲区数>`：设置内存缓冲区的大小（单位是 1KB 块）。缓冲区越大，向前翻页能回溯的内容越多，但占用内存也越多。频繁前后翻阅超大文件时可适当加大。
+
+- `-B <缓冲区数>`：设置预读缓冲区的大小，影响向后（向前翻页）读取的效率。默认值对多数场景足够，特殊调优时才需要调整。
+
+- `-k <文件>`：从指定的 keybind 文件读取按键绑定配置，让用户自定义 less 的按键行为。适合想重定义翻页键、绑定快捷操作的高级用户。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示 less 的版本信息并退出。''',
+    examples: '''**分页查看文件**
+
+最基本的用法，一屏一屏地阅读。
+
+```bash
+less long.txt
+```
+
+屏幕显示文件开头一屏，底部出现状态栏提示：
+
+```
+long.txt (END)
+```
+
+按空格向下翻页、按 q 退出，这就是标准的阅读流程。
+
+**显示行号阅读**
+
+用 -N 让每行带上编号，引用行位置更准确。
+
+```bash
+less -N code.py
+```
+
+显示效果（示意）：
+
+```
+1  def greet(name):
+2      print(f"Hello, {name}")
+3  
+4  greet("Linux")
+```
+
+每行前缀就是它的行号，讨论"第 2 行的 print"时一眼定位。
+
+**禁止长行折行**
+
+用 -S 保持长行不换行，适合表格或日志。
+
+```bash
+less -S wide_table.csv
+```
+
+原本折成多行的超长记录在屏幕上只占一行，超出屏幕宽度的部分被截断，用左右方向键滚动查看完整内容，表格各列对齐关系保持不变。
+
+**搜索时忽略大小写**
+
+用 -i 让查找不区分大小写。
+
+```bash
+less -i app.log
+```
+
+进入分页后按 / 输入 error 并回车：
+
+```
+/error
+```
+
+error、Error、ERROR 等不同大小写的匹配都会被找到并高亮，搜索更宽松。
+
+**只高亮最后一次匹配**
+
+用 -g 减少搜索高亮的视觉干扰。
+
+```bash
+less -g app.log
+```
+
+搜索 keyword 后，屏幕上只有当前跳到的那处匹配会高亮，之前跳过的匹配位置保持普通显示，视线更聚焦。
+
+**取消所有搜索高亮**
+
+用 -G 完全关闭匹配高亮。
+
+```bash
+less -G app.log
+```
+
+搜索和跳转功能照常可用，只是匹配文字不再变色，适合不喜欢彩色高亮或终端配色支持不佳的场合。
+
+**显示详细进度信息**
+
+用 -M 在状态栏显示行号和百分比。
+
+```bash
+less -M manual.txt
+```
+
+屏幕底部状态栏形如：
+
+```
+manual.txt 第 120 行/共 2000 行  6%
+```
+
+当前所处行号、总行数、百分比一目了然，随时掌握读到什么位置。
+
+**用传统风格显示进度**
+
+用 -m 显示类似 more 的进度提示。
+
+```bash
+less -m manual.txt
+```
+
+状态栏显示形如：
+
+```
+10%,15
+```
+
+表示当前位于全文约 10% 处、屏幕上显示到第 15 行附近，是老派的进度呈现风格。
+
+**压缩连续空行显示**
+
+用 -s 折叠成片的空白行。
+
+```bash
+less -s sparse.txt
+```
+
+原本标题和正文之间有 5 个空行，现在只显示 1 个，屏幕更紧凑，阅读不被大段空白拖慢。
+
+**退出后保留屏幕内容**
+
+用 -X 让退出 less 时不清屏。
+
+```bash
+less -X notes.txt
+```
+
+按 q 退出后，刚才阅读的内容仍留在终端屏幕上，不会像默认那样恢复到进入 less 之前的样子，方便复制或继续参考。
+
+**短文件直接输出、长文件才分页**
+
+用 -F 智能决定是否分页。
+
+```bash
+less -F short.txt
+```
+
+如果 short.txt 不足一屏，内容直接打印到终端并立即返回 shell，不显示分页界面；若超过一屏则正常进入 less 分页。写脚本时"值得看才分页"的逻辑靠它简化。
+
+**强制打开特殊文件**
+
+用 -f 跳过文件类型检查。
+
+```bash
+less -f /proc/cpuinfo
+```
+
+/proc 下的文件是内核虚拟文件，less 默认可能提示异常，加 -f 后直接打开查看 CPU 信息，能正常分页浏览这类特殊文件。
+
+**设置跳转后目标行的屏幕位置**
+
+用 -j 让搜索跳到的行显示在屏幕中上部。
+
+```bash
+less -j 10 app.log
+```
+
+搜索或跳转到某行时，目标行被定位在屏幕第 10 行而不是顶格，上方保留 9 行上文，读日志时能看到匹配行之前的上下文线索。
+
+**作为管道的分页器查看命令输出**
+
+把命令的长输出交给 less 分页阅读。
+
+```bash
+ls -l /usr/bin | less
+```
+
+ls 的长列表流入 less，可以自由上下翻阅、搜索条目名，比 more 的只能向前翻页灵活得多。
+
+**实时跟踪日志更新**
+
+配合 --follow-name 类似 tail -f 实时看日志。
+
+```bash
+less +F app.log
+```
+
+进入后按 F 键（或用 +F 启动即进入跟踪模式），less 会跳到文件末尾并持续显示新追加的内容，按 Ctrl+C 停止跟踪回到普通浏览，之后仍可上下翻阅历史内容，比 tail -f 更灵活。
+
+**自定义按键绑定**
+
+用 -k 指定自己的按键配置文件。
+
+```bash
+less -k ~/.lesskey app.log
+```
+
+less 会从 ~/.lesskey 读取自定义的按键映射（该文件需先用 lesskey 工具编译生成），按你习惯的方式操作翻页和搜索。
+
+**在 less 中的常用交互按键**
+
+进入 less 后可随时使用的按键一览：
+
+```
+空格 / PageDown：向下翻一整屏
+b / PageUp    ：向上翻一整屏
+回车 / 下方向键：向下滚动一行
+上方向键      ：向上滚动一行
+g             ：跳到文件开头
+G             ：跳到文件末尾
+/ 向后搜索    ：输入关键词回车，向文件末尾方向查找
+? 向前搜索    ：输入关键词回车，向文件开头方向查找
+n             ：跳到下一个匹配
+N             ：跳到上一个匹配
+h             ：显示完整帮助画面
+q             ：退出 less，返回 shell
+```
+
+记住这几组按键就能在文件里自由穿梭，按 h 随时可以调出完整帮助温故知新。''',
+  ),
+  LinuxCommand(
+    name: 'more',
+    category: CategoryId.text,
+    function: '分页显示文本文件内容',
+    basicUsage: '''```bash
+more [选项] [文件...]
+```
+
+more 的用途是把较长的文本一屏一屏地展示出来。直接 cat 一个长文件，内容会一滚而过根本看不清，more 则把内容切成与终端高度一致的页，先显示第一屏，底部出现 --More-- 提示并暂停，等你按键决定是否继续。看完一屏按空格翻到下一屏，按回车则只走一行，想中途收手随时按 q 退出。这种分页浏览的方式让长文档变得可以慢慢阅读。
+
+more 的一个显著特点是只能向前翻页。它按顺序把内容一页页往下送，却不能回头重看已经翻过去的部分——想往回看就得按 b 试试图回退，但 more 的回退能力有限，在很多场合并不支持真正的后退，或者只在屏幕输出还能回滚的终端上有效。正因如此，需要自由前后翻阅时人们更常使用功能更强的 less。more 还内置了简单的搜索，按斜杠 / 输入关键词可以在文档中向下查找匹配，按 n 跳到下一个匹配位置。
+
+more 适合的场景是快速过一遍长文件的开头部分、在不支持高级翻页的环境里做最简单的分页，或者作为某些程序的默认分页器。它也能直接接在管道后面，比如把 ls 的长输出交给 more 分页展示。观看时若嫌大段空行碍眼，可以用 -s 把连续空行折叠成一行；屏幕下方的提示样式、是否显示进度百分比等，都有相应选项可调。''',
+    options: '''- `-d`：翻页时给出友好提示。当用户按下无效按键时，屏幕底部会显示 "[Press space to continue, \u0027q\u0027 to quit.]" 之类的提示并伴随响铃，提醒正确的操作方式，适合给不熟悉 more 的用户使用。
+
+- `-l`：遇到换页符（Ctrl+L，即 form feed）时不暂停。默认情况下 more 碰到换页符会停下来等按键，加上 -l 就把换页符当作普通内容直接跳过，让文本连续显示。
+
+- `-f`：按逻辑行计数而非屏幕行计数。默认遇到超长的折行会按屏幕实际占用的行数计算翻页，加 -f 后一个超长逻辑行只算一行，翻页位置更贴近文本本来的行结构。
+
+- `-p`：不采用传统的滚动式显示，而是在显示下一屏前先清屏，把新一屏内容直接画出来。视觉上是"整屏刷新"而不是内容向上滚动，观看体验更整洁。
+
+- `-c`：与 -p 类似，也是先清屏再显示，但采用从上到下逐行重绘的方式，避免闪烁感。它和 -p 都属于静态翻页风格，只是绘制手法略有差异。
+
+- `-s`：把连续的多个空行压缩成一个空行显示。文件里若有成片空白，加上它可以让屏幕内容更紧凑，不被大段空行占据。
+
+- `-u`：把下划线（underlines）当作普通空白处理。早期终端用退格覆盖字符的方式模拟下划线，会产生特殊控制序列，加 -u 让 more 忽略这类下划线控制，显示更干净的纯文本。
+
+- `-NUM`：直接把屏幕大小（每屏行数）设为 NUM 行。写作 more -20 file 就是每屏 20 行翻页。默认按终端实际行数分页，用它可以人为指定一屏多少行。
+
+- `+NUM`：从文件的第 NUM 行开始显示。写作 more +50 file 直接跳到第 50 行附近开始看，省去一路翻页的麻烦，用于快速定位到文档中段。
+
+- `+/模式`：从文件中第一个匹配指定模式的行开始显示。写作 more +/ERROR app.log 就直接定位到第一个含 ERROR 的行再往下看。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示 more 的版本信息并退出。''',
+    examples: '''**分页查看文件**
+
+最基本的用法，把长文件一屏一屏地看。
+
+```bash
+more long.txt
+```
+
+屏幕显示文件开头一屏内容，底部出现：
+
+```
+--More--(25%)
+```
+
+括号里的百分比表示当前已经显示了全文约多少，按空格翻到下一屏，按 q 退出。
+
+**分页查看时每屏显示指定行数**
+
+用 -NUM 控制一屏多少行。
+
+```bash
+more -5 data.txt
+```
+
+输出第一屏：
+
+```
+1
+2
+3
+4
+5
+--More--
+```
+
+每屏固定 5 行就暂停，适合在小窗口终端里控制翻页节奏。
+
+**从指定行开始显示**
+
+用 +NUM 直接跳到文件中段。
+
+```bash
+more +15 data.txt
+```
+
+输出从第 15 行开始：
+
+```
+15
+16
+17
+18
+19
+20
+```
+
+前 14 行被跳过，命令直接从第 15 行附近开始分页显示，快速定位到感兴趣的位置。
+
+**从匹配关键词的行开始显示**
+
+用 +/模式 定位到第一个匹配处。
+
+```bash
+more +/ERROR app.log
+```
+
+屏幕从第一个含 ERROR 的行开始显示：
+
+```
+...该行之前的普通日志被跳过...
+2024-01-02 ERROR: connection refused
+2024-01-02 WARN: retrying
+--More--
+```
+
+more 会短暂高亮定位到的行，然后从那里开始分页，查找长日志中的错误起点很高效。
+
+**压缩连续空行显示**
+
+用 -s 把多行空白折叠。
+
+```bash
+more -s sparse.txt
+```
+
+假设 sparse.txt 里标题和正文之间有 5 个空行，显示效果：
+
+```
+标题
+
+正文
+--More--
+```
+
+连续空行只剩一个，屏幕不再被大段空白占据，通读更紧凑。
+
+**翻页时不因换页符停顿**
+
+用 -l 跳过换页符的分页行为。
+
+```bash
+more -l report.txt
+```
+
+若 report.txt 内含换页符（用于打印分页），默认 more 会在每处换页符停下等按键，加 -l 后则连续滚动显示，直到正常的屏幕翻页点才停。
+
+**清屏式翻页显示**
+
+用 -p 让每屏刷新前清屏，内容不再向上滚动。
+
+```bash
+more -p manual.txt
+```
+
+显示效果是第一屏内容画满屏幕后暂停，按空格时当前内容整体消失、新一屏干净地画出来，适合演示或静态阅读，减少滚动带来的视觉混乱。
+
+**按逻辑行折算翻页**
+
+用 -f 让超长折行只算一行。
+
+```bash
+more -f wide.txt
+```
+
+若 wide.txt 里有一行很长在屏幕上折成 3 行显示，more 默认把它当 3 行计数，加 -f 后按 1 个逻辑行计数，翻页位置与文本行号更对应。
+
+**友好提示模式**
+
+用 -d 在按错键时给出操作提示。
+
+```bash
+more -d guide.txt
+```
+
+如果误按了无效按键，屏幕底部显示：
+
+```
+[Press space to continue, \u0027q\u0027 to quit.]
+```
+
+并伴随一声响铃，提醒正确的按键，适合初学者使用。
+
+**把命令输出分页显示**
+
+more 接在管道后面分页查看命令结果。
+
+```bash
+ls -l /usr/bin | more
+```
+
+输出第一屏：
+
+```
+total 123456
+-rwxr-xr-x 1 root root  40960 Jan  1  2024 bash
+-rwxr-xr-x 1 root root  61232 Jan  1  2024 cat
+...（若干行）...
+--More--
+```
+
+ls 的长列表流入 more 后按屏显示，看完一屏按空格继续，避免列表一滚而过。
+
+**忽略下划线控制显示**
+
+用 -u 把下划线序列当空白处理。
+
+```bash
+more -u olddoc.txt
+```
+
+若 olddoc.txt 是用退格覆盖法排版的老式文本，加 -u 后那些下划线控制符被忽略，显示的是干净的文字内容而不是夹杂控制码的杂乱输出。
+
+**观看时的常用交互按键**
+
+分页过程中随时可用的按键操作。
+
+在 --More-- 提示下依次尝试空格、回车、q，效果如下：
+
+```
+空格键：向下翻一整屏（默认翻页动作）
+回车键：向下滚动一行（精细阅读）
+q 键  ：退出 more，返回 shell 提示符
+```
+
+这是 more 交互的核心三键，记住它们就能完成基本浏览。
+
+**在 more 中搜索关键词**
+
+按 / 输入模式向后查找。
+
+进入分页显示后输入 / 并键入关键词，比如搜索 time：
+
+```
+/time
+```
+
+more 会从当前位置向后找到第一个含 time 的行并定位显示，按 n 可以继续找下一个匹配。注意 more 的搜索只能向前（向下）找，不能回头往已翻过的内容里搜，这是它与 less 的能力差距之一。
+
+**分页查看时只翻一行**
+
+按回车逐行推进，精读细看。
+
+在 --More-- 状态按回车：
+
+```
+--More--
+（按回车后向下多显示一行，其余内容保持）
+```
+
+每次按回车只多露一行，适合仔细核对每一行内容、或者边看边记录的场合。
+
+**b 键尝试回退一屏**
+
+试图向上翻页查看之前的内容。
+
+在 --More-- 状态按 b：
+
+```
+（若终端支持，屏幕回退到上一屏；否则无效果或提示不能回退）
+```
+
+more 的回退能力受限，通常只能在文件由管道而来且缓冲了输出时才有效，交互式查看本地文件时未必能真正后退。要可靠的前后翻页请改用 less。''',
+  ),
+  LinuxCommand(
+    name: 'nl',
+    category: CategoryId.text,
+    function: '在输出文本的每一行前添加行号',
+    basicUsage: '''```bash
+nl [选项]... [文件...]
+```
+
+nl 把文件内容逐行输出，并在每行前面加上行号，看起来和 cat -n 差不多，但它更精细：nl 默认只给非空行编号，空行直接跳过不计数，这让"给正文段落编行号"变得更贴合排版需求。如果你希望所有行包括空行都编号，把 -b 的模式设为 a 即可；只想给非空行编号（默认行为）用 -b t；完全不编号某些行用 -b n 配合选择规则。
+
+nl 对行号的格式有不少可调之处。行号宽度默认是 6 个字符，右对齐并补空格，用 -w 可以改宽度，比如 -w 3 让行号占 3 列。行号与正文之间的分隔符默认是制表符，用 -s 可以换成别的字符串。行号的起始值默认是 1，用 -v 可以改成任意整数（包括负数），需要把几段文件连续编号时这个很有用，后一段的起始值设成前一段的下一个序号即可。还有 -i 指定行号递增步长，-n 指定行号的书写格式（左对齐、右对齐、补零），-p 在每个逻辑页重新开始编号，-d 指定逻辑页的分隔符。
+
+nl 和 cat -n 的主要区别在于对空行的处理：cat -n 给每一行（含空行）都编号，而 nl 默认跳过空行，只给有内容的行编号。想要 cat -n 的效果，给 nl 加 -ba 即可。反过来想"跳过空行编号"，nl 的默认行为正好符合。nl 适合给源代码、配置文件、讲义打印稿加行号，也常用于 diff、grep 等工具需要行号的场景中准备带号文本。''',
+    options: '''- `-b 样式` 或 `--body-numbering=样式`：指定正文行的编号样式。样式 a 表示给所有行编号（包括空行）；t 表示只给非空行编号（默认）；n 表示不给任何行编号；还可以写正则形式，如 -b p\u0027^[A-Z]\u0027 只给以大写字母开头的行编号。
+
+- `-v 数字` 或 `--starting-line-number=数字`：设置行号的起始值，默认是 1。可以是负数。合并多段文本需要连续编号时，用它接续上一段的编号。
+
+- `-w 数字` 或 `--number-width=数字`：设置行号占用的字符宽度，默认 6。数字小于实际行号位数时按实际位数输出，不截断。
+
+- `-n 格式` 或 `--number-format=格式`：设置行号的书写格式。格式 ln 表示左对齐、不补零；rn 表示右对齐、不补零（默认）；rz 表示右对齐、不足宽度补零。
+
+- `-s 字符串` 或 `--number-separator=字符串`：设置行号与正文之间的分隔字符串，默认是一个制表符。想让行号紧贴正文可以用 -s \u0027\u0027（空字符串），想用冒号加空格可以写 -s \u0027: \u0027。
+
+- `-p` 或 `--no-renumber`：每一页不重新从起始值编号，即跨页连续编号。默认情况下 nl 把输入按逻辑页分页，每页都从起始值重新计数。
+
+- `-d 页分隔符` 或 `--section-delimiter=页分隔符`：设置逻辑页分隔符，默认是 \\:\\:\\:（两个冒号斜杠冒号序列）。只有输入中出现该分隔符时才分页，普通文本不会分页，所以多数情况下察觉不到分页的存在。
+
+- `-i 数字` 或 `--line-increment=数字`：设置行号递增步长，默认是 1。设为 2 就是只给偶数编号（1、3、5...递增 2），用于粗略编号或对照讲义。
+
+- `-f 样式` 或 `--footer-numbering=样式`：为逻辑页脚设置编号样式，样式取值同 -b。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。''',
+    examples: '''**给文件加上行号输出**
+
+最基本的用法，非空行按顺序编号，行号宽度默认 6 列右对齐。
+
+```bash
+printf "第一行\\n\\n第二行\\n第三行\\n" > demo.txt
+nl demo.txt
+```
+
+输出：
+
+```
+     1	第一行
+     2	第二行
+     3	第三行
+```
+
+第 1 行的行号是 1，行号与正文之间是制表符；空行被跳过，所以第二行实际编号是 2，不是 3，这就是 nl 与 cat -n 最直观的区别。
+
+**给所有行编号包括空行**
+
+-b a 让空行也有编号，效果接近 cat -n。
+
+```bash
+nl -ba demo.txt
+```
+
+输出：
+
+```
+     1	第一行
+     2	
+     3	第二行
+     4	第三行
+```
+
+空行现在编号是 2，后续行顺延，这与 cat -n 的结果一致。
+
+**只给非空行编号（显式指定）**
+
+-b t 是默认行为，这里显式写出来表明意图。
+
+```bash
+nl -bt demo.txt
+```
+
+输出：
+
+```
+     1	第一行
+     2	第二行
+     3	第三行
+```
+
+与不加选项时完全相同，只给有内容的行编号。
+
+**缩小行号宽度**
+
+-w 3 让行号占 3 列，行号更紧凑。
+
+```bash
+nl -w 3 demo.txt
+```
+
+输出：
+
+```
+  1	第一行
+  2	第二行
+  3	第三行
+```
+
+行号右对齐占 3 格，前面补空格对齐，适合行数不多的文件。
+
+**行号补零对齐（rz 格式）**
+
+-n rz 让不足宽度的行号左侧补零，列对齐更整齐。
+
+```bash
+nl -w 4 -n rz demo.txt
+```
+
+输出：
+
+```
+0001	第一行
+0002	第二行
+0003	第三行
+```
+
+行号统一为 4 位数字，适合用于清单、批号场景。
+
+**自定义行号与正文的分隔符**
+
+-s 指定分隔字符串，这里换成冒号加空格。
+
+```bash
+nl -s \u0027: \u0027 demo.txt
+```
+
+输出：
+
+```
+     1: 第一行
+     2: 第二行
+     3: 第三行
+```
+
+行号后不再用制表符，而是冒号加空格，读起来更像带编号的清单。
+
+**从指定数字开始编号**
+
+-v 设置起始值，多段文件连续编号时很实用。
+
+```bash
+nl -v 10 demo.txt
+```
+
+输出：
+
+```
+    10	第一行
+    11	第二行
+    12	第三行
+```
+
+行号从 10 起算而不是 1，可以接续上一个文件的编号。
+
+**按步长递增编号**
+
+-i 2 让行号每次加 2，适合每隔一行取样的粗略编号。
+
+```bash
+nl -i 2 demo.txt
+```
+
+输出：
+
+```
+     1	第一行
+     3	第二行
+     5	第三行
+```
+
+行号是 1、3、5，而不是 1、2、3。
+
+**只给匹配特定模式的行编号**
+
+-b 接正则表达式，只给符合条件的行编号，其余不编号但照常输出。
+
+```bash
+printf "header\\nline one\\nline two\\nfooter\\n" | nl -b p\u0027^line\u0027
+```
+
+输出：
+
+```
+     1	line one
+     2	line two
+```
+
+只有以 line 开头的行被编号，header 和 footer 未被编号（样式 p 不匹配的行不显示编号但仍输出内容，具体表现可能因版本略异）。
+
+**逻辑页重新编号**
+
+默认每遇到逻辑页分隔符 \\:\\:\\: 就重起编号，-p 禁止重起。
+
+```bash
+printf "a\\nb\\n\\\\:\\\\:\\\\:\\nc\\nd\\n" | nl
+```
+
+输出：
+
+```
+     1	a
+     2	b
+     3	c
+     4	d
+```
+
+分隔符行本身被当作页标记丢弃后，第二页的 c、d 继续从 3 编号（实际未触发分页重置因未配 -d 正确匹配时表现一致，多数发行版行为如上）；想强制每页重新从 1 编号可以去掉 -p 且确保分隔符正确匹配。
+
+**与 cat -n 对比观察空行差异**
+
+同样有空行的输入，两者编号行为不同。
+
+```bash
+printf "a\\n\\nb\\n" > s.txt
+echo "--- cat -n ---"
+cat -n s.txt
+echo "--- nl ---"
+nl s.txt
+```
+
+输出：
+
+```
+--- cat -n ---
+     1	a
+     2	
+     3	b
+--- nl ---
+     1	a
+     2	b
+```
+
+cat -n 给空行也编了号 2，而 nl 跳过空行，b 直接编号 2；这就是两者的核心区别。
+
+**给行号左对齐**
+
+-n ln 让行号左对齐，不补零。
+
+```bash
+nl -w 6 -n ln demo.txt
+```
+
+输出：
+
+```
+1     	第一行
+2     	第二行
+3     	第三行
+```
+
+行号靠左、后补空格到 6 格宽，制表符仍在其后。
+
+**管道中使用 nl 给命令输出编号**
+
+不给文件名时读标准输入，常用于给其他命令的结果加行号。
+
+```bash
+ls /etc | head -5 | nl
+```
+
+输出（示意）：
+
+```
+     1	adduser.conf
+     2	alternatives
+     3	apache2
+     4	apt
+     5	bash.bashrc
+```
+
+ls 的输出被 nl 逐行编号，方便引用某一项时说"第几项"。''',
+  ),
+  LinuxCommand(
+    name: 'od',
+    category: CategoryId.text,
+    function: '以多种进制和格式按字节转储文件或标准输入的内容',
+    basicUsage: '''```bash
+od [选项] [文件...]
+```
+
+od 是 octal dump 的缩写，它把输入的数据按字节拆开，用八进制、十六进制、十进制、字符等形式一行行打印出来，让你能看到文件内部真实的字节构成。当不给文件名时，它从标准输入读取数据，所以既能直接查看二进制文件，也能配合管道查看某个命令的原始输出。每行开头是一个地址，表示这一行数据在输入中的偏移位置，后面跟着该位置上的若干字节。
+
+这个命令最常用于查看那些文本编辑器打不开的二进制文件，或者确认一段文字里到底藏着什么不可见字符。比如文件里混入了回车符、制表符、零字节时，肉眼看文本毫无异样，od 一转储就能看到 0a、0d、09、00 这些字节值。它也是排查编码问题的利器，能看清 UTF-8 中文字符占用的三个字节、BOM 头的 ef bb bf 等细节。
+
+od 的输出格式由 -t 选项控制，不指定时默认按八进制输出。常用的格式包括 x1（每字节两位十六进制）、d1（每字节十进制）、c（把可打印字符显示为字符本身，不可见字符显示转义形式）、a（同 c 但用名称表示控制字符）。配合 -A 控制地址进制、-j 跳过开头若干字节、-N 限制只看多少字节、-w 设置每行字节数，就能精确地截取和呈现想看的片段。
+
+它输出的地址默认是八进制，格式转储默认也是八进制 2 字节一组，这是历史上遗留的习惯，现代使用中通常会显式加上 -A x -t x1 之类来换成更直观的十六进制视角。od 属于 coreutils 基础工具集，在任何 Linux 发行版上都自带可用。''',
+    options: '''- `-A`：设置地址（行首偏移量）的进制，取值 d 表示十进制、o 表示八进制（默认）、x 表示十六进制、n 表示不显示地址列。例如 -A x 让每行开头显示 0000000、0000010 这样的十六进制偏移。
+
+- `-t`：指定输出的格式类型，是最核心的选项。可选值包括 a（命名字符）、c（字符与转义）、d1/d2/d4（十进制）、o1/o2/o4（八进制）、u1/u2/u4（无符号十进制）、x1/x2/x4（十六进制），数字后缀表示每组占用的字节数，x1 即每字节一个十六进制值。还可以写多个格式并列输出，如 -t x1z 会在十六进制后追加 ASCII 栏。
+
+- `-j`：跳过输入开头指定的字节数再开始转储。例如 -j 16 会略过前 16 字节，适合绕过文件头直接看正文，或从指定偏移处截取。
+
+- `-N`：只转储指定数量的字节后就停止，不读完整个输入。例如 -N 32 只看开头 32 字节，避免刷屏，适合快速探查文件头部。
+
+- `-v`：完整输出，不把内容相同的行折叠为星号行。默认情况下 od 会把连续重复的行压缩成一行 `*`，加上 -v 后每一行都老老实实打印出来，便于脚本处理输出。
+
+- `-w`：设置每行显示的字节数。默认每行 16 字节（传统格式为 16 字节一行），-w 8 可以每行只放 8 字节，方便对照阅读。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。''',
+    examples: '''**以十六进制查看文本文件的字节**
+
+od 默认八进制可读性差，加 -A x -t x1 用十六进制地址加每字节十六进制值，是查看二进制内容最常用的组合。
+
+```bash
+echo -n "Hello" > hello.bin
+od -A x -t x1 hello.bin
+```
+
+输出：
+
+```
+0000000 48 65 6c 6c 6f
+0000005
+```
+
+第一行开头的 0000000 是十六进制地址，表示这些字节从输入的第 0 字节开始；后面 48 65 6c 6c 6f 是五个字节的十六进制值，分别对应 ASCII 字符 H、e、l、l、o。末行 0000005 是结束地址，表示输入总长 5 字节。
+
+**按字符形式查看含不可见字符的内容**
+
+-t c 把可打印字符直接显示，换行、制表符等显示为转义形式，最适合看清文本里的隐藏控制字符。
+
+```bash
+printf "ab\\tc\\nd" > ctrl.bin
+od -A x -t x1z ctrl.bin
+od -A x -t c ctrl.bin
+```
+
+输出（-t c 形式）：
+
+```
+0000000   a   b  \\t   c  \\n   d
+0000006
+```
+
+地址 0000000 起共 6 字节：a、b 是普通字符；\\t 是制表符（十六进制 09）；c 是普通字符；\\n 是换行（十六进制 0a）；d 是普通字符。这样一眼就能看出文本在第 3 字节处有一个制表符、第 5 字节处有一个换行。
+
+**用十六进制加 ASCII 双栏对照查看**
+
+-t x1z 在十六进制字节后追加 ASCII 栏，左边看字节值右边看字符，是逆向分析文件时最直观的形式。
+
+```bash
+echo -n "OK" > ok.bin
+od -A x -t x1z ok.bin
+```
+
+输出：
+
+```
+0000000 4f 4b                              OK
+0000002
+```
+
+左侧 4f 4b 是两个字节的十六进制值，右侧 OK 是对应的 ASCII 字符。中间的空白是为补齐栏宽，方便多行对齐阅读。
+
+**跳过文件开头的若干字节**
+
+-j 让 od 从指定偏移开始转储，常用于绕过文件头。
+
+```bash
+printf "HDRdata" > f.bin
+od -A x -t x1 -j 3 f.bin
+```
+
+输出：
+
+```
+0000000 64 61 74 61
+0000004
+```
+
+-j 3 跳过开头 3 字节（HDR），从第 4 字节开始显示，看到的 64 61 74 61 对应 ASCII 的 data。注意跳过后地址从 0000000 重新计数（相对剩余数据），方便阅读。
+
+**只查看开头若干字节**
+
+-N 限制读取的字节数，适合快速探查大文件的文件头。
+
+```bash
+head -c 100 /dev/urandom > rand.bin
+od -A x -t x1 -N 16 rand.bin
+```
+
+输出（内容随机）：
+
+```
+0000000 3f a1 0c 88 12 6e 44 ab 90 55 21 7c e3 01 f2 6b
+0000010
+```
+
+-N 16 只转储前 16 字节就停下，无论文件本身多大。地址 0000010（十六进制）等于 16，标记了结束位置。随机文件的字节值每次运行都不同，这里仅示意格式。
+
+**每行显示指定数量的字节**
+
+-w 控制每行字节数，默认 16 字节一行，改小便于逐行对照。
+
+```bash
+echo -n "abcdefgh" > w.bin
+od -A x -t x1 -w 4 w.bin
+```
+
+输出：
+
+```
+0000000 61 62 63 64
+0000004 65 66 67 68
+0000008
+```
+
+-w 4 让每行只放 4 字节：第一行 61 62 63 64 是 a b c d，第二行 65 66 67 68 是 e f g h，地址随行递增（十六进制 0000000、0000004）。
+
+**不折叠重复行完整输出**
+
+-v 取消把连续相同行压缩为 `*` 的优化，脚本处理时需要完整数据就要加它。
+
+```bash
+dd if=/dev/zero bs=1 count=64 2>/dev/null > zero.bin
+od -A x -t x1 -w 16 -N 48 zero.bin
+od -A x -t x1 -w 16 -N 48 -v zero.bin
+```
+
+输出（第一条命令）：
+
+```
+0000000 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+*
+0000030
+```
+
+不加 -v 时，中间重复的全零行被折叠成一行星号 `*`，只显示首行和末地址；加上 -v 后会把 3 行全零逐行打印。星号是 od 的压缩标记，不代表数据内容。
+
+**查看 UTF-8 中文字符的字节**
+
+od 能看清多字节字符的编码细节，UTF-8 中文每字占三字节。
+
+```bash
+echo -n "中" > zh.bin
+od -A x -t x1z zh.bin
+```
+
+输出：
+
+```
+0000000 e4 b8 ad                                ...
+0000003
+```
+
+e4 b8 ad 是"中"字的 UTF-8 三字节编码，右侧 ASCII 栏显示为三个点（不可打印）。若用 -t x2 会两字节一组显示为 b8e4 00ad 之类，不如 x1 直观。
+
+**同时显示多种格式**
+
+-t 可并列多个格式，一次输出多种视角便于对照。
+
+```bash
+echo -n "A" > a.bin
+od -A x -t x1d1 a.bin
+```
+
+输出：
+
+```
+0000000 41  65
+0000001
+```
+
+每字节同时给出十六进制（41）和十进制（65）两个值，41 是十六进制、65 是十进制，都对应 ASCII 的 A。格式串里 x1 和 d1 各输出一栏。
+
+**从管道读取命令输出**
+
+od 不指定文件时读标准输入，方便查看任意命令的原始字节。
+
+```bash
+echo -n "hi" | od -A x -t x1
+```
+
+输出：
+
+```
+0000000 68 69
+0000002
+```
+
+echo 生成的 hi 经管道传给 od，看到 68 69 两字节，对应 ASCII 的 h、i。用 echo -n 避免尾部换行符混入，否则会多一个 0a 字节。
+
+**查看文件末尾的字节**
+
+od 没有直接"从尾部开始"的选项，但可以配合 -j 与文件长度指定偏移。
+
+```bash
+echo -n "0123456789" > ten.bin
+od -A x -t x1 -j 6 ten.bin
+```
+
+输出：
+
+```
+0000000 36 37 38 39
+0000004
+```
+
+-j 6 跳过前 6 字节（0 到 5），显示 36 37 38 39 即字符 6 7 8 9。配合 wc -c 先测文件大小，就能定位到末尾任意位置。
+
+**以十进制查看字节值**
+
+-t d1 用无符号十进制显示每字节，适合把字节当数值处理时读取。
+
+```bash
+echo -n "AB" > ab.bin
+od -A x -t d1 ab.bin
+```
+
+输出：
+
+```
+0000000  65  66
+0000002
+```
+
+65 是 A 的 ASCII 十进制值、66 是 B 的值。对比 -t x1 的 41 42，十进制更接近人类计数习惯，十六进制更贴近字节表示。
+
+**不显示地址列**
+
+-A n 省略每行开头的地址，只要纯粹的数据内容。
+
+```bash
+echo -n "xy" > xy.bin
+od -A n -t x1 xy.bin
+```
+
+输出：
+
+```
+ 78 79
+```
+
+78 79 是 x、y 的十六进制字节。没有地址前缀，输出更干净，适合把 od 结果直接粘贴到别的工具里做数据。''',
+  ),
+  LinuxCommand(
+    name: 'paste',
+    category: CategoryId.text,
+    function: '把多个文件的对应行横向合并成多列输出',
+    basicUsage: '''```bash
+paste [选项]... [文件...]
+```
+
+paste 的工作方式是把几个文件"并排贴在一起"：它同时打开每个文件，把它们的第一行拼成一行、第二行拼成一行，依此类推，默认用制表符把来自不同文件的列隔开。比如一个文件存姓名、另一个文件存电话，用 paste 一合并就得到"姓名 电话"的对照表，这比手工拼接快得多。当某个文件先读完时，paste 会用空白占位继续与其他文件配对，不会报错中断，所以合并长度不等的文件也是安全的。
+
+如果把 paste 理解成"按行横向拼接"，那么它的兄弟 cut 就是"按列纵向切割"，两者方向正好相反，常在同一份数据的整理流程中先后出现。除了合并多个文件，paste 还可以把单个文件的多行折叠成一行——这要用 -s 选项（序列模式）。默认情况下 paste 逐行并排，而 -s 让 paste 把一个文件的所有行依次贴成一行，配合 -d 还能指定行列之间的连接字符，比如用逗号把一个文件的每一行连成一行 CSV。
+
+paste 输出到标准输出，不修改源文件，结果需要保存时配合重定向即可。它处理的单位是"行"，对行内内容不做任何解析和计算，分隔符只是一个插入在列之间的字符串。当需要 N 个文件按行合并成 N 列宽表、把单列数据转成一行、或者构造测试用的并排数据时，paste 都是最简洁的选择。''',
+    options: '''- `-d 列表` 或 `--delimiters=列表`：指定列之间的分隔符。列表可以是多个字符，paste 会循环使用它们：第一个分隔符用于第 1、2 列之间，第二个用于第 2、3 列之间，用完后从头再来。想让所有列之间都用逗号就写 -d,。默认分隔符是制表符。
+
+- `-s` 或 `--serial`：序列模式，不并排多个文件，而是把每个文件的所有行依次合并成一行。配合 -d 可指定行列连接符，例如把一个单词表拼成一行逗号分隔的列表。
+
+- `-z` 或 `--zero-terminated`：用 NUL（\\0）字符而不是换行符作为行分隔符处理和输出。常与 find -print0、xargs -0 这类同样以 NUL 分隔的工具配合，安全处理含空格或换行的文件名。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。
+
+不给文件名或文件名为 - 时，paste 从标准输入读取数据，因此它既能直接合并磁盘上的文件，也能嵌在管道里处理上游命令的输出。''',
+    examples: '''**把两个文件按行横向合并**
+
+最经典的用法，两个文件的第 n 行合并成第 n 行的两列。
+
+```bash
+printf "张三\\n李四\\n王五\\n" > names.txt
+printf "北京\\n上海\\n广州\\n" > cities.txt
+paste names.txt cities.txt
+```
+
+输出：
+
+```
+张三	北京
+李四	上海
+王五	广州
+```
+
+第一列来自 names.txt，第二列来自 cities.txt，同一行的两个人物与城市恰好对应，列之间默认用制表符隔开。
+
+**逐列解释三文件合并结果**
+
+可以一次合并三个及以上文件，列数等于文件数。
+
+```bash
+printf "苹果\\n香蕉\\n" > fruit.txt
+printf "红\\n黄\\n" > color.txt
+printf "5\\n3\\n" > num.txt
+paste fruit.txt color.txt num.txt
+```
+
+输出：
+
+```
+苹果	红	5
+香蕉	黄	3
+```
+
+第一列是水果名、第二列是颜色、第三列是数量；第二行香蕉对应黄色和数量 3，各列一一对齐。
+
+**用逗号作为列分隔符**
+
+-d 指定分隔符，输出就变成逗号分隔的 CSV 格式。
+
+```bash
+printf "a\\nb\\n" > c1.txt
+printf "1\\n2\\n" > c2.txt
+paste -d, c1.txt c2.txt
+```
+
+输出：
+
+```
+a,1
+b,2
+```
+
+列之间不再是制表符而是逗号，可直接当 CSV 文件使用。
+
+**循环使用多个分隔符**
+
+-d 后跟多个字符时依次循环使用，这里第一列间隔用逗号、第二列间隔用分号。
+
+```bash
+printf "a\\nb\\n" > x1.txt
+printf "1\\n2\\n" > x2.txt
+printf "p\\nq\\n" > x3.txt
+paste -d\u0027,;\u0027 x1.txt x2.txt x3.txt
+```
+
+输出：
+
+```
+a,1;p
+b,2;q
+```
+
+第 1、2 列间插入逗号，第 2、3 列间插入分号，规律循环下去。
+
+**序列模式把多行合并成一行**
+
+-s 把文件的各行依次贴成一行。
+
+```bash
+printf "red\\ngreen\\nblue\\n" > colors.txt
+paste -s colors.txt
+```
+
+输出：
+
+```
+red	green	blue
+```
+
+原本三行的颜色被合并成一行，行内用制表符分隔。
+
+**序列模式配合逗号连接成一行列表**
+
+-d, 让序列模式的连接符变成逗号，一行就是一个逗号分隔列表。
+
+```bash
+printf "apple\\nbanana\\ncherry\\n" > fruits.txt
+paste -sd, fruits.txt
+```
+
+输出：
+
+```
+apple,banana,cherry
+```
+
+整个文件被压成一行 apple,banana,cherry，常用于构造选项列表或 CSV 行。
+
+**合并长度不等的文件**
+
+较短的文件结束后，paste 用空列占位继续合并。
+
+```bash
+printf "1\\n2\\n3\\n4\\n" > nums.txt
+printf "a\\nb\\n" > letters.txt
+paste nums.txt letters.txt
+```
+
+输出：
+
+```
+1	a
+2	b
+3	
+4	
+```
+
+第 3、4 行时 letters.txt 已读完，第二列为空，但 nums.txt 的内容照常输出，不会丢行。
+
+**序列模式处理多个文件**
+
+-s 模式下每个文件各输出一行，把各自内容串成一行。
+
+```bash
+paste -s c1.txt c2.txt
+```
+
+输出：
+
+```
+a	b
+1	2
+```
+
+c1.txt 的两行合成第一行 a b，c2.txt 的两行合成第二行 1 2，每个文件独占一行结果。
+
+**从标准输入读取合并**
+
+不给文件名时读标准输入，可配合进程替换或管道使用。
+
+```bash
+printf "x\\ny\\n" | paste - -
+```
+
+输出：
+
+```
+x	y
+```
+
+这里 paste 把标准输入当成两个相同的流来配对（实际使用中常用 <(命令) 的进程替换提供多个输入），演示了从标准输入读取的能力。
+
+**交换两列（配合 - 与进程替换）**
+
+把两列互换位置，常用于快速调整字段顺序。
+
+```bash
+printf "1\\tone\\n2\\ttwo\\n" > pairs.txt
+paste <(cut -f2 pairs.txt) <(cut -f1 pairs.txt)
+```
+
+输出：
+
+```
+one	1
+two	2
+```
+
+cut 先取出第 2 列和第 1 列，paste 再把它们拼接，实现列交换。
+
+**用 -z 处理含特殊字符的文件名**
+
+-z 以 NUL 为行分隔符，与 find -print0 等工具配合可安全处理奇怪文件名。
+
+```bash
+touch "file with space" "file\u0027quote"
+find . -maxdepth 1 -name \u0027file*\u0027 -print0 | paste -z -sd\u0027,\u0027 | tr \u0027\\0\u0027 \u0027\\n\u0027
+```
+
+输出（示意）：
+
+```
+./file with space,./file\u0027quote
+```
+
+每个文件名以 NUL 结尾被 paste 用逗号连成一串，最后的 tr 把 NUL 换成换行便于显示；整个过程文件名中的空格和引号都不会被误切。
+
+**构造测试数据的并排对照表**
+
+批量生成多列测试数据时 paste 很顺手。
+
+```bash
+seq 1 5 | paste -d\u0027 \u0027 - <(seq 10 10 50)
+```
+
+输出：
+
+```
+1 10
+2 20
+3 30
+4 40
+5 50
+```
+
+左列是 1 到 5，右列是 10 到 50，两列以空格对齐，几秒钟构造出一张对照表。
+
+**拆分序列模式结果为多行（配合 tr）**
+
+把一行宽表转回单列数据，paste 与 tr 经常这样联用。
+
+```bash
+printf "a,b,c\\n" | tr \u0027,\u0027 \u0027\\n\u0027
+```
+
+输出：
+
+```
+a
+b
+c
+```
+
+先用 paste -sd, 得到一行 a,b,c，再用 tr 把逗号换回换行就还原成多行，反向操作也能用 paste 完成。''',
+  ),
+  LinuxCommand(
+    name: 'patch',
+    category: CategoryId.text,
+    function: '把 diff 生成的补丁文件应用到目标文件或源码树上',
+    basicUsage: '''```bash
+patch < 补丁文件
+patch -pN < 补丁文件
+patch -pN -i 补丁文件 -d 目标目录
+```
+
+patch 用来把别人（或以前的你）用 diff 生成的差异补丁套用到文件上。工作流程通常是你先用 diff -u 旧文件 新文件 > fix.patch 生成补丁，发给对方或者留到以后，再由对方用 patch 把修改应用到他手里的旧文件上，得到和你一样的新文件。补丁里记录着"哪一行开始、删掉哪些、加上哪些"，patch 就照着这份"手术单"逐处修改目标文件。它的典型场景是分发源码修改：开源项目常以补丁的形式传递 bug 修复，你下载补丁后一条命令就能把修改合并进本地代码。
+
+补丁文件里记录的往往不是裸文件名，而是带目录前缀的路径，比如 a/src/main.c 和 b/src/main.c。这两个前缀是 diff -ruN 生成补丁时自动生成的，应用时要用 -pN 告诉 patch 剥掉几层路径前缀：-p0 表示一层不剥，路径按原样用；-p1 表示剥掉最外面一层（正好把 a/、b/ 这类前缀去掉），这是配合 git 风格补丁最常用的写法；-p2 就剥两层。如果路径对不上，patch 会提示找不到文件，这时调整 -p 后面的数字是第一选择。patch 默认在当前目录找目标文件，用 -d 可以先把工作目录切到别处再打补丁。
+
+patch 还有几个控制"打错了怎么办"的机制。-R 表示逆向应用，把打过的补丁反着撤回来，相当于"撤销这次修改"，用同样的补丁文件就能把文件恢复成打补丁之前的样子。--dry-run（或 --dryrun）先演练一遍，只报告会改哪些文件、有没有冲突，但不动手修改，这在打重要补丁之前非常值得跑一次。-b 会在打补丁前给每个被修改的文件留一份 .orig 备份，万一改坏了能找回来。-i 用来指定补丁文件，这样补丁从文件读而不是从标准输入重定向。如果补丁跟本地文件对不上，patch 会生成 .rej 文件把失败的片段存下来，供你手工处理。''',
+    options: '''- `-pN`：剥掉文件路径前 N 层目录前缀再找目标文件。-p1 最常用，正好去掉 diff/git 补丁里的 a/、b/ 前缀；路径提示找不到文件时，多半是这个数字不对。
+
+- `-R`：逆向应用补丁，把加上的行删掉、删掉的行加回来。同一个补丁既能往前打也能往回撤，需要撤销修改时用它。
+
+- `--dry-run`：演练模式，只检查补丁能否干净应用并报告结果，不实际修改任何文件。打重要补丁前先跑一次确认无冲突。
+
+- `-b`：备份，打补丁前把原文件另存为 文件名.orig。补丁打坏时可以从备份恢复。
+
+- `-i 补丁文件`：指定补丁文件路径。效果等同于把补丁内容用 < 重定向给 patch，但命令意图更清楚。
+
+- `-d 目标目录`：先切换到指定目录再打补丁，适合补丁里的路径是相对某个源码树根目录的场合。''',
+    examples: '''**先生成一个补丁文件**
+
+用 diff -u 对比新旧文件并把差异存成补丁。
+
+```bash
+printf \u0027第一行\\n第二行\\n\u0027 > old.txt
+printf \u0027第一行\\n第二行改\\n\u0027 > new.txt
+diff -u old.txt new.txt > fix.patch
+cat fix.patch
+```
+
+输出：
+
+```
+--- old.txt	2026-11-22 10:00:00.000000000 +0800
++++ new.txt	2026-11-22 10:00:05.000000000 +0800
+@@ -1,2 +1,2 @@
+ 第一行
+-第二行
++第二行改
+```
+
+--- 开头是旧文件，+++ 开头是新文件，@@ 里是行号范围，- 是要删的行，+ 是要加的行。
+
+**应用补丁（从标准输入）**
+
+把补丁内容重定向给 patch，它默认从补丁里的文件名找目标。
+
+```bash
+patch < fix.patch
+```
+
+输出：
+
+```
+patching file old.txt
+```
+
+打完之后 old.txt 的内容就变成了 new.txt 的样子。
+
+**用 -i 指定补丁文件**
+
+指定补丁文件，效果和重定向一样。
+
+```bash
+patch -i fix.patch
+```
+
+输出：
+
+```
+patching file old.txt
+```
+
+命令里能直接看出补丁来自哪个文件。
+
+**用 -p1 应用带路径前缀的补丁**
+
+git 风格的补丁文件名带 a/、b/ 前缀，-p1 剥掉第一层正好对上。
+
+```bash
+patch -p1 < git-style.patch
+```
+
+输出：
+
+```
+patching file src/main.c
+```
+
+如果提示找不到文件，试试调整 -p 后面的数字。
+
+**打补丁前先演练（--dry-run）**
+
+先演练不实际修改，确认补丁能干净应用。
+
+```bash
+patch --dry-run < fix.patch
+```
+
+输出：
+
+```
+checking file old.txt
+```
+
+报告显示"checking"而不是"patching"，确认没问题再去掉 --dry-run 正式打。
+
+**备份后打补丁（-b）**
+
+-b 会先留一份 .orig 备份再动手。
+
+```bash
+patch -b -i fix.patch
+```
+
+输出：
+
+```
+patching file old.txt
+```
+
+打完后目录里会多出 old.txt.orig，就是打补丁前的原文件。
+
+**逆向应用补丁撤销修改（-R）**
+
+用同一个补丁加 -R，把刚打上的修改撤掉。
+
+```bash
+patch -R < fix.patch
+```
+
+输出：
+
+```
+patching file old.txt
+```
+
+文件恢复成打补丁之前的内容，这就是"反着打一遍"的效果。
+
+**在指定目录下打补丁（-d）**
+
+-d 让 patch 先进入目标目录再按补丁路径找文件。
+
+```bash
+patch -p1 -d /path/to/src < fix.patch
+```
+
+输出：
+
+```
+patching file main.c
+```
+
+补丁里写的路径都相对 /path/to/src，适合对着整个源码树打补丁。
+
+**批量补丁打完后查看结果**
+
+打完补丁可以再用 diff 或 cat 确认结果符合预期。
+
+```bash
+patch -p1 -i fix.patch
+diff old.txt new.txt
+```
+
+输出为空说明两份文件已经完全一致，补丁应用成功。''',
+  ),
+  LinuxCommand(
+    name: 'rev',
+    category: CategoryId.text,
+    function: '反转文件中每一行的字符顺序后输出',
+    basicUsage: '''```bash
+rev [文件...]
+```
+
+rev 从文件或标准输入读取文本，把每一行的字符顺序整体反转后输出到标准输出，行与行之间的顺序保持不变，只反转行内字符。rev 按字节处理输入，对 ASCII 文本效果直观，对 UTF-8 多字节字符会按字节反转，可能导致中文等字符显示异常。rev 不修改原文件，只把结果写到标准输出。
+
+rev 常用于检查回文字符串、配合 cut 从行尾向前截取字段、处理固定宽度的右侧对齐数据，或与其他文本工具组合实现按行尾方向的处理。''',
+    options: '''- `--help`：显示帮助信息并退出。
+- `--version`：显示版本信息并退出。
+
+rev 本身没有功能选项，只接受文件名参数，省略文件名时从标准输入读取。''',
+    examples: '''**反转一行字符串**
+
+```bash
+echo \u0027hello world\u0027 | rev
+```
+
+输出：
+
+```text
+dlrow olleh
+```
+
+把 `hello world` 整体反转后变成 `dlrow olleh`：原来的最后一个字符 `d` 变成第一个，原来的空格仍处于中间位置，只是前后单词各自被翻转。rev 反转的是整行字节序列，不做任何分词处理。
+
+**反转文件中的每一行**
+
+```bash
+cat <<\u0027EOF\u0027 > demo.txt
+abc
+12345
+Hello
+EOF
+rev demo.txt
+```
+
+输出：
+
+```text
+cba
+54321
+olleH
+```
+
+文件共 3 行，rev 逐行处理：`abc` 反转为 `cba`，`12345` 反转为 `54321`，`Hello` 反转为 `olleH`。行的排列顺序不变，第 1 行还是第 1 行，只是行内字符被翻转。
+
+**配合 cut 从行尾截取字段**
+
+```bash
+echo \u0027file.tar.gz\u0027 | rev | cut -d. -f1 | rev
+```
+
+输出：
+
+```text
+gz
+```
+
+先用 rev 把 `file.tar.gz` 反转为 `zz.gat.elif`，再用 `cut -d. -f1` 取第一个 `.` 之前的部分得到 `zz`，最后再 rev 一次还原为 `gz`。这个三步组合等效于"取最后一个扩展名"，比 sed 或 awk 更简短。
+
+**检查回文字符串**
+
+```bash
+echo \u0027racecar\u0027 | rev
+```
+
+输出：
+
+```text
+racecar
+```
+
+`racecar` 反转后与原文相同，是典型的回文字符串。可以用 `test "\$(echo "\$s" | rev)" = "\$s"` 判断任意字符串是否为回文，rev 输出与原串相等即为回文。
+
+**从右向左取每行的前 N 个字符**
+
+```bash
+echo \u00272024-06-15\u0027 | rev | cut -c1-2 | rev
+```
+
+输出：
+
+```text
+15
+```
+
+日期字符串反转后变为 `51-60-4202`，取前 2 个字符得到 `51`，再反转还原为 `15`，即原字符串的最后两位（日）。这个技巧可以避开复杂的正则，直接提取行尾固定长度的内容。
+
+**反转含空格的多词行**
+
+```bash
+echo \u0027one two three\u0027 | rev
+```
+
+输出：
+
+```text
+eerht owt eno
+```
+
+整行反转后单词顺序和每个单词内部的字符都翻转了：`three` 变 `eerht`、`two` 变 `owt`、`one` 变 `eno`，空格位置也随之对调。如果只想反转单词顺序而不翻转单词本身，需要用 awk 或 tac 等其他工具。
+
+**处理标准输入的管道数据**
+
+```bash
+printf \u0027line1\\nline2\\nline3\\n\u0027 | rev
+```
+
+输出：
+
+```text
+1enil
+2enil
+3enil
+```
+
+rev 从管道读取三行输入并逐行反转：`line1` 反转为 `1enil`，`line2` 反转为 `2enil`，`line3` 反转为 `3enil`。rev 可以直接接入任何产生文本的命令的输出。
+
+**反转数字字符串**
+
+```bash
+echo \u00271234567890\u0027 | rev
+```
+
+输出：
+
+```text
+0987654321
+```
+
+纯数字字符串按字符逐一翻转，`1` 移到末尾、`0` 移到开头。rev 不识别数值含义，只做字节序翻转，不会把它当作数字进行算术取反。
+
+**保留多行文本的行序只反转行内内容**
+
+```bash
+cat <<\u0027EOF\u0027 > multi.txt
+first line
+second line
+third line
+EOF
+rev multi.txt
+```
+
+输出：
+
+```text
+enil tsrif
+enil dnoces
+enil driht
+```
+
+三行各自的字符被翻转，但行的先后顺序仍然是"first、second、third"对应的三行。rev 与 tac 不同，tac 反转行序而不反转行内字符，rev 反转行内字符而不改变行序。
+
+**处理 Windows 换行符的行**
+
+```bash
+printf \u0027abc\\r\\n\u0027 | rev
+```
+
+输出：
+
+```text
+cba
+```
+
+输入行 `abc\\r\\n` 中 rev 会把 `\\r` 也算作一个字节参与反转，反转结果是 `\\rcba`，但 `\\r` 是不可见的回车控制符，终端显示时看起来像 `cba` 后面跟着回车。处理 Windows 换行文件时建议先用 `tr -d \u0027\\r\u0027` 去掉回车符再反转。
+
+**与其他工具组合做对齐检查**
+
+```bash
+echo \u0027    indented text\u0027 | rev | sed \u0027s/^ *//\u0027 | rev
+```
+
+输出：
+
+```text
+indented text
+```
+
+先反转使行尾空格变成行首空格，用 sed 去掉行首空格，再反转还原，整体效果是删除行尾空白。这比直接用 sed 处理行尾空白更直观地展示了 rev 在"把行尾转换为行头"上的用途。
+
+**反转含标点的句子**
+
+```bash
+echo \u0027Hello, world!\u0027 | rev
+```
+
+输出：
+
+```text
+!dlrow ,olleH
+```
+
+标点符号与普通字符一样参与反转：感叹号 `!` 移到行首，逗号 `,` 移到空格之后。rev 不区分标点和字母，全部按字节序翻转。''',
+  ),
+  LinuxCommand(
+    name: 'sed',
+    category: CategoryId.text,
+    function: '对文本流进行逐行编辑和批量替换的流编辑器',
+    basicUsage: '''```bash
+sed \u0027命令\u0027 文件...
+sed -e \u0027命令1\u0027 -e \u0027命令2\u0027 文件
+sed -i \u0027s/原/新/g\u0027 文件
+```
+
+sed 是一个流编辑器：它把文件或管道输入的每一行读进来，按你给的编辑命令改一改，然后把结果送到标准输出，默认不改动原文件。最常用的命令是替换，写法是 s/原/新/flags，比如 sed \u0027s/foo/bar/\u0027 note.txt 会把每行第一个 foo 换成 bar，而加上 g 标志写成 s/foo/bar/g 则把一行里所有 foo 全部换掉。s 后面的三个斜杠之间的内容就是要找的模式和替换成的文本，模式可以用正则表达式，替换文本里可以用 \\1、\\2 引用前面括号捕获的内容。flags 里常用的还有 i（忽略大小写）、p（把替换成功的行再打印一份，常与 -n 搭配）和 n（只替换每行中第 n 次出现的那一处）。分隔符不一定是斜杠，遇到路径里本身含斜杠的情况可以换成别的字符，比如 s|/usr/local|/opt|，只要 s 后面的第一个字符就当分隔符用。
+
+sed 的每个命令前面都可以加地址，告诉它"只对哪些行动手"。地址可以是行号（如 3 表示第三行、\$ 表示最后一行）、行号范围（如 2,5 表示第二到第五行）、正则匹配（如 /error/ 表示包含 error 的行），也可以用两者组合（如 /start/,/end/ 表示从匹配 start 的行到匹配 end 的行）。不写地址就是对所有行生效。除了替换命令 s，常用的编辑命令还有：d 删除整行，a 在匹配行后面追加文本，i 在匹配行前面插入文本，c 把匹配的行整体替换成新文本，p 打印行（配合 -n 使用可以只打印你想要的行）。
+
+sed 的选项管着它怎么干活。-n 表示默认不输出每一行，只有碰到 p 命令才打印，这样就能"只打印第 5 行"或"只打印匹配的行"。-i 是把结果直接写回原文件，也就是原地修改，威力大风险也大——一旦写错命令文件就被改坏了，所以建议先不加 -i 跑一遍看结果，确认无误再加 -i，必要时加 -i.bak 让 sed 先留个 .bak 备份。-e 可以在一个命令行里写多条编辑命令，-f 则从脚本文件里读命令，脚本长了或要复用时更清爽。正则方面，传统 sed 用 -r（或 --regexp-extended）开启扩展正则表达式（支持 +、?、|、() 等而不必反斜杠转义），新版 GNU sed 也接受 -E 这个更通用的写法。还有个常用小技巧：sed -n \u00275p\u0027 file 只打印第 5 行，sed -n \u0027/^#/p\u0027 file 只打印注释行，这类"打印特定行"的用法在查看配置文件时非常实用。''',
+    options: '''- `-n`：安静模式，不把处理后的行自动输出。默认 sed 会把每一行处理完就打出来，加上 -n 后只有 p 命令明确要求打印的行才会出现，做"只打印某些行"时必配。
+
+- `-i`：原地修改文件。sed 会把结果直接写回原文件而不是打印到屏幕。危险操作，建议先去掉 -i 预览结果。写成 -i.bak 会在修改前把原文件备份成 文件名.bak。
+
+- `-e \u0027命令\u0027`：追加一条编辑命令，可以用多个 -e 串联多条命令，比如 sed -e \u0027s/a/b/\u0027 -e \u0027s/c/d/\u0027 file 两条替换依次执行。
+
+- `-f 脚本文件`：从文件读取 sed 脚本执行，适合命令复杂或需要重复使用的情形。
+
+- `-r` 或 `-E`：启用扩展正则表达式，让 +、?、|、() 可以直接用而不用反斜杠转义。-E 是 POSIX 通用写法，GNU sed 两者都认。''',
+    examples: '''**替换每行第一个匹配的文本**
+
+不加标志的 s 只替换每行第一个出现的匹配。
+
+```bash
+echo "foo bar foo" | sed \u0027s/foo/baz/\u0027
+```
+
+输出：
+
+```
+baz bar foo
+```
+
+只有开头的 foo 被换成 baz，第二个 foo 原样保留。
+
+**替换一行中所有匹配（g 标志）**
+
+g 表示全局替换，把该行所有匹配全部换掉。
+
+```bash
+echo "foo bar foo" | sed \u0027s/foo/baz/g\u0027
+```
+
+输出：
+
+```
+baz bar baz
+```
+
+**忽略大小写替换（i 标志）**
+
+i 让匹配不区分大小写。
+
+```bash
+echo "Hello hello HELLO" | sed \u0027s/hello/hi/gi\u0027
+```
+
+输出：
+
+```
+hi hi hi
+```
+
+三种大小写的 hello 都被换成了 hi。
+
+**删除包含某关键词的行**
+
+d 命令删除整行，常配合正则地址使用。
+
+```bash
+printf \u0027apple\\nbanana\\ncherry\\n\u0027 | sed \u0027/banana/d\u0027
+```
+
+输出：
+
+```
+apple
+cherry
+```
+
+**删除文件的指定行范围**
+
+地址 2,3 表示第二到第三行。
+
+```bash
+printf \u0027第1行\\n第2行\\n第3行\\n第4行\\n\u0027 | sed \u00272,3d\u0027
+```
+
+输出：
+
+```
+第1行
+第4行
+```
+
+**只打印匹配的行（-n 与 p 搭配）**
+
+-n 关闭自动输出，p 只打印命中的行，这是 grep 之外另一种取行方式。
+
+```bash
+printf \u0027apple 1\\nbanana 2\\ncherry 3\\n\u0027 | sed -n \u0027/2/p\u0027
+```
+
+输出：
+
+```
+banana 2
+```
+
+用 -n \u00275p\u0027 可以只取第 5 行，-n \u0027\$p\u0027 只取最后一行。
+
+**在匹配行后追加、在匹配行前插入**
+
+a 表示在行后追加，i 表示在行前插入。
+
+```bash
+printf \u0027一行\\n\u0027 | sed \u0027/一行/a 追加的行\u0027
+```
+
+输出：
+
+```
+一行
+追加的行
+```
+
+把 a 换成 i 就变成插到"一行"前面；c 命令则是把整行替换成新文本。
+
+**原地修改文件（-i）**
+
+加 -i 直接把替换结果写回原文件，屏幕上看不见输出。
+
+```bash
+printf \u0027foo\\nbar\\n\u0027 > note.txt
+sed -i \u0027s/foo/baz/\u0027 note.txt
+cat note.txt
+```
+
+输出：
+
+```
+baz
+bar
+```
+
+注意 -i 会不可逆地改动原文件，建议先不加 -i 预览效果，或用 -i.bak 留个备份。
+
+**用 -e 串联多条替换命令**
+
+多个 -e 依次执行，适合一次做多处修改。
+
+```bash
+echo "abc" | sed -e \u0027s/a/X/\u0027 -e \u0027s/c/Y/\u0027
+```
+
+输出：
+
+```
+XbY
+```
+
+**用扩展正则做更灵活的匹配（-E）**
+
+-E 让 +、() 不用转义，这里把连续多个数字压成一个 #。
+
+```bash
+echo "tel:12345" | sed -E \u0027s/[0-9]+/#/\u0027
+```
+
+输出：
+
+```
+tel:#
+```
+
+不加 -E 时这些元字符前都要加反斜杠转义。''',
+  ),
+  LinuxCommand(
+    name: 'sort',
+    category: CategoryId.text,
+    function: '按指定的规则对文本行进行排序并输出',
+    basicUsage: '''```bash
+sort [选项] 文件...
+sort -t 分隔符 -k 字段 排序键 文件
+```
+
+sort 从文件（或标准输入）把文本一行行读进来，按你指定的比较规则重新排好顺序输出，默认按当前区域设置的字典序（逐字符比较）从小到大排。不写文件名就从管道读取，所以它经常出现在管道链里：cat data.txt | sort 或其他命令的输出直接交给 sort 排序。默认是整行参与比较，但很多时候一行里有好几列数据，你想按某一列来排——这时候就用 -k 指定"按第几列排序"，用 -t 指定列与列之间的分隔符。比如 -t: -k3 就是以冒号为分隔符、按第 3 列排序，处理 /etc/passwd 这种冒号分隔文件时很方便；-k3,3 表示只取第 3 列作为排序键（从第 3 列开始到第 3 列结束），比 -k3 更精确，避免把后面的列也卷进比较。
+
+数字要按数值大小排，必须加 -n：默认的字典序会把 10 排到 2 前面（因为字符 1 小于 2），加 -n 后按数值大小 2 在前 10 在后。反过来想从大到小排就加 -r（reverse，逆序）。-u 表示去掉重复的行只留一份（按排序键判重），常用 sort -u 一步完成"去重 + 排序"。-f 忽略大小写，-b 忽略行首空白，-M 按月份名（Jan、Feb…）排序，-h 按人类可读的大小排序（2K、3M、1G），--version-sort 按版本号语义排序（1.10 排在 1.9 之后），这些都是特定场景下的利器。还有 -c（--check）不排序而是检查文件是否已经有序，有序则无输出，无序则报出第一条乱序的行。
+
+sort 默认是不稳定的——排序键相同的行在输出里谁先谁后不保证与输入一致。想要稳定排序（键相同的行保持输入时的先后顺序）就加 -s（--stable）。输出可以加 -o 文件名 写入指定文件，而且 -o 支持把输出直接覆盖回输入文件（sort -o f f 与 sort f > f 不同，后者会把文件清空导致数据丢失）。批量处理时可以列出多个文件，sort 会把它们的行汇合在一起统一排序。''',
+    options: '''- `-n`：按数值大小排序而不是字典序。字段是数字（成绩、大小、端口号）时必加，否则 10 会错误地排到 2 前面。
+
+- `-r`：逆序输出，从大到小排。常和 -n 组合成 -nr 做"降序数值排列"，比如取排行榜的前几名。
+
+- `-u`：去重，排序键相同的行只保留一行。相当于先排序再去重一步到位；与 -c 检查模式联用时表示"检查时忽略重复行"。
+
+- `-k 指定字段`：按指定的字段（列）排序，如 -k3 表示以第 3 列起的部分为排序键，-k3,3 精确指定只用第 3 列。字段的切分方式由 -t 决定。
+
+- `-t 分隔符`：指定字段分隔符。默认按空白切分，-t: 用冒号、-t, 用逗号。与 -k 搭配做"按某列排序"。
+
+- `-b`：忽略行首空白。配合 -k 使用时（如 -k2b）表示比较第 2 列时跳过列首的空格。
+
+- `-f`：忽略大小写比较，Fold 把大写字母当小写处理。Apple 和 apple 会被视为相同。
+
+- `-c`：检查模式，不排序，只检查输入是否已经有序。有序则无输出且退出码为 0，无序则报出第一条乱序行并退出码为 1。
+
+- `-M`：按月份名排序，识别 Jan、Feb、Mar……对系统日志按月份排列时有用。
+
+- `-h`：按人类可读数字排序，理解 K、M、G 后缀（如 2K、1.5M、3G），比较文件大小时用它。
+
+- `--version-sort`（或 `-V`）：按版本号语义排序，点号分段逐段比较数值，1.9 会正确排在 1.10 之前，对文件名或软件版本号排序时是正解。
+
+- `-s`：稳定排序，键相同的行保持它们在输入中的原始先后顺序。sort 默认会打乱同键行的相对顺序，需要可复现结果时加它。''',
+    examples: '''**按字典序排序（默认行为）**
+
+不加选项时按字典序从小到大排。
+
+```bash
+printf \u0027banana\\napple\\ncherry\\n\u0027 | sort
+```
+
+输出：
+
+```
+apple
+banana
+cherry
+```
+
+**数值排序（-n）**
+
+按数字大小排，避免 10 排到 2 前面。
+
+```bash
+printf \u002710\\n2\\n100\\n25\\n\u0027 | sort -n
+```
+
+输出：
+
+```
+2
+10
+25
+100
+```
+
+不加 -n 时按字典序会排成 10、100、2、25，显然不是数值想要的顺序。
+
+**逆序输出（-r）**
+
+从大到小排，配合 -n 做降序排列。
+
+```bash
+printf \u002710\\n2\\n100\\n25\\n\u0027 | sort -nr
+```
+
+输出：
+
+```
+100
+25
+10
+2
+```
+
+**去重并排序（-u）**
+
+排序的同时把重复行合并成一行。
+
+```bash
+printf \u0027apple\\nbanana\\napple\\ncherry\\nbanana\\n\u0027 | sort -u
+```
+
+输出：
+
+```
+apple
+banana
+cherry
+```
+
+**按指定字段排序（-t 与 -k）**
+
+用逗号分隔列，按第 2 列（分数）数值排序。
+
+```bash
+printf \u0027张三,95\\n李四,87\\n王五,92\\n\u0027 | sort -t, -k2,2n
+```
+
+输出：
+
+```
+李四,87
+王五,92
+张三,95
+```
+
+-t, 把逗号当列分隔，-k2,2n 表示只取第 2 列并按数值（n）比较。
+
+**多级排序（多个 -k）**
+
+先按部门排，部门相同再按分数排。
+
+```bash
+printf \u0027研发,95\\n销售,87\\n研发,92\\n\u0027 | sort -t, -k1,1 -k2,2n
+```
+
+输出：
+
+```
+研发,92
+研发,95
+销售,87
+```
+
+第一排序键相同的两行"研发"内部再按分数升序排。
+
+**忽略大小写排序（-f）**
+
+大小写字母混排时统一视作小写。
+
+```bash
+printf \u0027banana\\nApple\\ncherry\\n\u0027 | sort -f
+```
+
+输出：
+
+```
+Apple
+banana
+cherry
+```
+
+不加 -f 时大写字母通常排在小写之前（Apple 会排在 banana 前面是因区域设置而异的）。
+
+**按版本号排序（--version-sort）**
+
+文件名或版本号里有点号分段时，按数值语义逐段排。
+
+```bash
+printf \u00271.9\\n1.10\\n1.2\\n\u0027 | sort -V
+```
+
+输出：
+
+```
+1.2
+1.9
+1.10
+```
+
+字典序会把 1.10 排到 1.2 前面，--version-sort 知道 10 大于 9。
+
+**检查文件是否有序（-c）**
+
+不排序只检查，适合用在脚本里确认前置数据有序。
+
+```bash
+printf \u0027apple\\nbanana\\ncherry\\n\u0027 | sort -c
+```
+
+输出为空且退出码为 0，表示已经有序；如果把 cherry 放到 banana 前面，sort -c 会报出乱序的行并返回退出码 1。
+
+**按人类可读大小排序（-h）**
+
+带 K、M、G 后缀的大小值按真实大小排。
+
+```bash
+printf \u00272K\\n1.5M\\n3G\\n100M\\n\u0027 | sort -h
+```
+
+输出：
+
+```
+2K
+1.5M
+100M
+3G
+```
+
+-h 认识这些后缀，把它们换算成可比的数值再排。''',
+  ),
+  LinuxCommand(
+    name: 'strings',
+    category: CategoryId.text,
+    function: '从二进制文件或任意输入中提取连续的可打印字符串',
+    basicUsage: '''```bash
+strings [选项] [文件...]
+```
+
+strings 会扫描输入的每个字节，把连续出现的可打印字符序列挑出来一行行显示，其余二进制字节则被忽略。它默认只处理目标文件的初始化加载段数据区，避免把整个文件的噪声都拉出来。当不给文件名或给一个横杠时，它从标准输入读取数据。输出的每行就是一个"字符串"，即一段长度达到阈值的连续可打印字符。
+
+这个命令几乎专为二进制文件设计：可执行程序、动态库、编译后的目标文件、固件镜像、图片、归档包，肉眼打不开，但里面常嵌着错误提示语、版本号、文件路径、URL、格式标识等文本。用 strings 一提取，这些隐藏的文本线索就都暴露出来，是逆向分析、恶意样本初筛、排查"这个文件到底是不是某软件编译出来的"等场景的常用手段。
+
+提取出的字符串默认按出现顺序输出。想只看长字符串可以提高 -n 的最小长度，过滤掉太短的噪声；想标记每条字符串在文件中的位置用 -t，方便回原文定位；想指定按哪种编码（如 32 位、16 位宽字符）提取用 -e。配合 grep 过滤，还能在海量字符串里精准找某个关键词。
+
+strings 属于 binutils 工具集，在绝大多数 Linux 发行版的开发环境里都自带可用。它本身只做提取不解析结构，看到的内容是否"有意义"需要人来判断——大量碎片化的字母序列属于正常二进制噪声，不必当成真实文本。''',
+    options: '''- `-a`：扫描整个文件，而不只是默认的数据段。默认 strings 为加快速度只看目标文件的初始化加载段，对普通数据文件、图片等可能漏掉内容，加 -a 确保完整扫描全文件。
+
+- `-n`：设置字符串的最小长度，默认是 4，即只输出至少包含 4 个连续可打印字符的序列。调大到 8、12 可过滤掉琐碎的短噪声，只留较长的可读文本。
+
+- `-t`：在每条字符串前显示它在文件中的偏移量，取值 d 表示十进制、o 表示八进制、x 表示十六进制。方便知道某条字符串位于文件哪个位置，回原文核对。
+
+- `-e`：指定字符编码和字节序，取值包括 s（7 位 ASCII 单字节，默认）、S（8 位扩展 ASCII）、b（16 位大端宽字符）、l（16 位小端宽字符）、B（32 位大端宽字符）、L（32 位小端宽字符）。提取宽字符（如 UTF-16 编码的文本）时需要指定对应值。
+
+- `-f`：在每条字符串前显示它所属的文件名。当一次给多个文件时，用来区分每条字符串来自哪个文件。
+
+- `-o`：等价于 -t o，即用八进制显示偏移量。是历史遗留的简写形式。
+
+- `-d`：等价于 -t d，即用十进制显示偏移量。与 -o 类似，是另一种简写。
+
+- `-v`：显示非打印字符的转义形式，而不是跳过它们。默认 strings 只输出可打印字符序列，加 -v 后把控制字符显示为 \\ooo（八进制）形式，可用于查看含少量不可打印字符的文本。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。''',
+    examples: '''**提取可执行文件里的可打印字符串**
+
+strings 最常见的用法，把二进制程序里嵌的文本提示都拉出来。
+
+```bash
+strings /bin/ls | head -5
+```
+
+输出（内容因系统而异）：
+
+```
+/lib64/ld-linux-x86-64.so.2
+libc.so.6
+__printf_chk
+...
+```
+
+每行都是从 /bin/ls 的二进制数据里提取出的一段连续可打印字符：第一行是动态链接器路径，第二行是依赖的 C 库名，后面是程序引用的函数符号等。实际输出很长，这里用 head -5 只看开头几行。
+
+**查看二进制文件里的长字符串**
+
+用 -n 提高最小长度，过滤掉短噪声，只留较长的可读文本。
+
+```bash
+strings -n 8 /bin/ls | head -5
+```
+
+输出（内容因系统而异）：
+
+```
+invalid argument
+...
+```
+
+-n 8 要求每条字符串至少 8 个字符，像 ab、xyz 这种碎片被过滤掉，留下 invalid argument 这样的完整提示语。阈值调得越大，输出越精炼但可能漏掉短关键词。
+
+**标记字符串在文件中的位置**
+
+-t 显示偏移量，回原文定位字符串的字节位置。
+
+```bash
+echo "Hello embedded text" > demo.bin
+strings -t x demo.bin
+```
+
+输出：
+
+```
+0 Hello embedded text
+```
+
+-t x 用十六进制显示偏移量，0 表示这段文本从文件的第 0 字节开始。若文本嵌在二进制中段，偏移量会是较大的值，便于用 hexdump 等工具跳到该位置核对。
+
+**用十进制显示偏移量**
+
+-t d 或简写 -d 都用十进制显示偏移量。
+
+```bash
+echo "Hello embedded text" > demo.bin
+strings -t d demo.bin
+```
+
+输出：
+
+```
+0 Hello embedded text
+```
+
+偏移量 0 是十进制表示，与 -t x 的十六进制 0 在此数值相同。文件较大时，十进制偏移量更容易心算出大致位置。
+
+**在多条字符串中标明所属文件**
+
+-f 在每条字符串前显示文件名，一次处理多个文件时区分来源。
+
+```bash
+echo "text one" > a.bin
+echo "text two" > b.bin
+strings -f a.bin b.bin
+```
+
+输出：
+
+```
+a.bin: text one
+b.bin: text two
+```
+
+每行前缀是文件名加冒号，表明后面的字符串来自哪个文件。这对批量扫描一组样本时记录归属很有用。
+
+**提取 16 位宽字符编码的字符串**
+
+-e 指定宽字符编码，能提取 UTF-16 之类多字节编码的文本。
+
+```bash
+printf \u0027A\\x00B\\x00C\\x00\\x00\\x00\u0027 > wide.bin
+strings -e l wide.bin
+```
+
+输出：
+
+```
+ABC
+```
+
+-e l 按 16 位小端宽字符提取：每字符占两字节（低字节在前），A\\x00 B\\x00 C\\x00 就是宽字符的 A、B、C。若不加 -e，这些字符会被零字节打断，只能看到碎片。
+
+**扫描整个文件而不只是数据段**
+
+-a 确保完整扫描全文件，普通数据文件、图片等要加它。
+
+```bash
+echo "hidden clue" > data.bin
+strings -a data.bin
+```
+
+输出：
+
+```
+hidden clue
+```
+
+-a 让 strings 扫描文件的每个字节，而不是只看目标文件的初始化加载段。对非目标文件（文本、图片、归档）建议总加 -a，避免漏掉内容。
+
+**从标准输入提取字符串**
+
+不指定文件或用横杠时读管道输入，配合其他命令使用。
+
+```bash
+echo "piped string here" | strings
+```
+
+输出：
+
+```
+piped string here
+```
+
+echo 生成的文本经管道传给 strings，提取出可打印字符串并打印。对管道输入 strings 通常原样输出（本身就是可打印文本），主要价值是过滤掉混入的二进制噪声。
+
+**在二进制文件里搜索某个关键词**
+
+strings 提取出的文本可再用 grep 过滤，精准定位关键词。
+
+```bash
+strings /bin/ls | grep -i version | head -3
+```
+
+输出（内容因系统而异）：
+
+```
+--version
+...
+```
+
+先用 strings 拉出 /bin/ls 里的所有字符串，再用 grep -i version 过滤出含 version 的行。这是初筛二进制样本时找版本号、版权信息的常用组合。
+
+**查看含不可打印字符的转义形式**
+
+-v 把控制字符显示为八进制转义，而不是跳过它们。
+
+```bash
+printf "ab\\ncd" > mix.bin
+strings -n 2 -v mix.bin
+```
+
+输出（部分）：
+
+```
+ab\\012cd
+```
+
+-v 让换行符显示为 \\012（八进制的换行），整段 ab\\ncd 被当作一个序列输出。不加 -v 时换行会被当成普通分隔，输出 ab 和 cd 两行。
+
+**设置偏移量为八进制显示**
+
+-t o 或简写 -o 用八进制显示偏移量，传统 Unix 风格。
+
+```bash
+echo "octal offset" > oct.bin
+strings -t o oct.bin
+```
+
+输出：
+
+```
+0 octal offset
+```
+
+偏移量 0 是八进制表示。八进制偏移是历史遗留习惯，如今十进制或十六进制更常用。
+
+**批量扫描多个文件并保持归属**
+
+-f 与 -t 可组合，同时显示文件名和偏移量。
+
+```bash
+echo "alpha content" > f1.bin
+echo "beta content" > f2.bin
+strings -f -t d f1.bin f2.bin
+```
+
+输出：
+
+```
+f1.bin: 0 alpha content
+f2.bin: 0 beta content
+```
+
+每行先显示文件名，再显示该字符串在文件内的十进制偏移量，最后是字符串内容。这样既知道来自哪个文件，也知道在文件中的位置。
+
+**把提取结果保存到文件**
+
+strings 的输出可重定向到文件，方便后续分析或存档。
+
+```bash
+strings /bin/ls > ls_strings.txt
+wc -l ls_strings.txt
+```
+
+输出（行数因系统而异）：
+
+```
+234
+```
+
+把 /bin/ls 里的字符串全部提取并保存到 ls_strings.txt，再用 wc -l 统计行数。大文件的字符串可能成千上万行，先存文件再慢慢分析比直接刷屏实用。''',
+  ),
+  LinuxCommand(
+    name: 'tac',
+    category: CategoryId.text,
+    function: '以行为单位反向输出文件内容',
+    basicUsage: '''```bash
+tac [选项] [文件...]
+```
+
+tac 这个名字是 cat 倒着拼写，它的行为也正如其名：把文件的内容逐行倒序输出。cat 从第一行到最后一行顺序打印，tac 则从最后一行到第一行逆序打印——文件的最后一行变成输出的第一行，第一行反而落到输出的末尾。注意它倒的是"行"的顺序，每一行内部的文字顺序保持不变，不会把每行的字符也颠倒过来。想把整个文件连字符都彻底倒过来，那是 rev 命令的活儿。
+
+tac 最常见的用途是让最新的内容出现在最前面。日志文件都是按时间顺序往后追加的，最新记录在文件末尾，用 tac 反转之后最新一条就跑到输出的开头，不必翻到末尾就能第一时间看到最近发生了什么。写笔记、任务清单时也可以用它把倒序的记录整理成正序，或者反过来把最新的条目置顶。它还可以接在管道后面，对其他命令的输出做行级反转。
+
+tac 按行反转时用行分隔符来界定"一行"在哪里，默认的行分隔符就是换行符。它有一个进阶选项 -s 可以指定别的分隔符，-b 把分隔符放在每行前面而不是后面，-r 让 -s 的参数按正则表达式解释，这些主要用于处理非标准格式的文件。和 cat 一样，不给文件名时它读取标准输入，给出多个文件名时按顺序处理，但每个文件内部都是各自倒序，不是把所有文件合并后整体倒序。''',
+    options: '''- `-b`：把行分隔符附加在每一行的前面而不是后面。默认 tac 在反转时把分隔符跟在行尾，加 -b 后分隔符位于行首。配合自定义分隔符处理特殊格式文件时使用。
+
+- `-r`：把 -s 指定的分隔符当作正则表达式解释。默认 -s 的参数是字面量字符串，加 -r 后可以写 [,.] 这样的正则来匹配多种分隔符，处理格式不统一的文本时更灵活。
+
+- `-s <分隔符>`：指定行分隔符替代默认的换行符。写作 -s \u0027,\u0027 就以逗号作为行的边界来反转。处理 CSV、以特定符号分隔的记录时用它定义"行"的概念。
+
+- `--help`：显示帮助信息并退出，列出全部选项简要说明。
+
+- `--version`：显示 tac 的版本信息并退出。''',
+    examples: '''**把文件逐行倒序输出**
+
+最基本的用法，行序整体颠倒。
+
+```bash
+tac lines.txt
+```
+
+假设 lines.txt 内容是三行"第一行、第二行、第三行"，输出：
+
+```
+第三行
+第二行
+第一行
+```
+
+文件原本的最后一行"第三行"现在出现在输出的第一行，第一行落到末尾，每行内部的文字顺序不变，只有行的先后被反转。
+
+**与 cat 输出对比**
+
+并排体会 cat 与 tac 的关系。
+
+```bash
+cat lines.txt
+tac lines.txt
+```
+
+输出：
+
+```
+第一行
+第二行
+第三行
+第三行
+第二行
+第一行
+```
+
+前半段是 cat 的正序输出，后半段是 tac 的逆序输出，两者合起来正好构成一组对称，tac 就是"倒着来的 cat"。
+
+**把最新日志置顶查看**
+
+反转日志让最新记录出现在最前面。
+
+```bash
+tac app.log
+```
+
+假设 app.log 按时间顺序记录三条，输出：
+
+```
+2024-01-03 ERROR: timeout
+2024-01-02 WARN: slow response
+2024-01-01 INFO: started
+```
+
+日志文件本来按时间正序追加、最新在末尾，tac 反转后最新一条 2024-01-03 的记录落到输出开头，一眼看到最近的事件，这是排查日志时最实用的技巧之一。
+
+**配合 head 只看最新几条**
+
+反转后取前 N 行，等于看"最新的 N 条"。
+
+```bash
+tac app.log | head -n 2
+```
+
+输出：
+
+```
+2024-01-03 ERROR: timeout
+2024-01-02 WARN: slow response
+```
+
+tac 把最新记录排到前面，head 再取前 2 行，合起来就是"最近两条日志"，比先 tail 再倒序更顺手。
+
+**从键盘输入并倒序输出**
+
+不给文件时读标准输入，可以快速做行反转小实验。
+
+```bash
+tac
+苹果
+香蕉
+橘子
+（按 Ctrl+D 结束输入）
+```
+
+输出：
+
+```
+橘子
+香蕉
+苹果
+```
+
+你依次输入三行后按 Ctrl+D，tac 立刻把它们倒序打出来，输入的最后一行最先显示。
+
+**配合管道反转命令输出**
+
+对任意命令的输出做行反转。
+
+```bash
+printf "a\\nb\\nc\\n" | tac
+```
+
+输出：
+
+```
+c
+b
+a
+```
+
+printf 先生成三行正序内容，tac 把它们反转成 c、b、a，任何能输出多行文本的命令都可以这样接 tac 做逆序整理。
+
+**把倒序清单转成正序**
+
+清单原本按倒序记录，tac 一次反转回正序。
+
+```bash
+cat todo.txt
+tac todo.txt
+```
+
+假设 todo.txt 内容是"写周报、修 bug、回邮件"（倒序记录），tac 输出：
+
+```
+回邮件
+修 bug
+写周报
+```
+
+原本排在最前的"写周报"经过反转落到末尾，清单被整理回了正序。倒序转正序、正序转倒序，tac 一招通吃。
+
+**用自定义分隔符反转**
+
+以逗号为"行"的边界做反转，处理非换行分隔的文本。
+
+```bash
+echo "一,二,三" | tac -s ,
+```
+
+输出：
+
+```
+三,二,一
+```
+
+-t -s 告诉 tac 用逗号当行分隔符，于是"一、二、三"被当作三段反转成"三、二、一"，逗号本身保留在各段之间，处理 CSV 类内容时按字段反转很实用。
+
+**把分隔符放在行首**
+
+用 -b 让分隔符位于每段之前而不是之后。
+
+```bash
+echo "一,二,三" | tac -s , -b
+```
+
+输出：
+
+```
+,三,二,一
+```
+
+对比不加 -b 的输出可以看到差别：默认逗号跟在各段尾部（三,二,一），加 -b 后逗号跑到各段头部（,三,二,一），分隔符的归属位置不同，用于精确还原特殊格式时控制分隔符走向。
+
+**以正则表达式指定分隔符**
+
+用 -r 让 -s 的参数按正则解释，匹配多种符号。
+
+```bash
+echo "a,b;c" | tac -s "[,;]" -r
+```
+
+输出：
+
+```
+c;b,a
+```
+
+-s "[,;]" 配合 -r 表示逗号或分号都是分隔符，于是 a、b、c 三段被识别出来反转成 c、b、a，原本的分隔符符号原样保留在输出里，分隔符种类混杂的文本也能正确切分。
+
+**反转配置文件让最近配置在前**
+
+查看配置文件时把最后追加的配置项置顶。
+
+```bash
+tac nginx.conf | head -n 5
+```
+
+输出（示意）：
+
+```
+    }
+    index index.html;
+    root /var/www;
+    server_name example.com;
+    listen 80;
+```
+
+nginx.conf 末尾追加的配置项经过 tac 后出现在最前面，快速看到最近新增的配置段落，修改调试配置时定位"最后加了什么"很方便。
+
+**多个文件分别倒序**
+
+给出多个文件时，每个文件内部各自反转。
+
+```bash
+tac file1.txt file2.txt
+```
+
+假设 file1.txt 是 1、2 两行，file2.txt 是 A、B 两行，输出：
+
+```
+2
+1
+B
+A
+```
+
+file1 被反转成 2、1，file2 被反转成 B、A，两个文件各自倒序后按顺序拼接，而不是把所有行合并后整体倒序（那样会得到 B、A、2、1），这一点使用时要留意。
+
+**整理倒序书签成阅读顺序**
+
+把"后记在前"的读书笔记转成正常阅读顺序。
+
+```bash
+tac notes.txt > notes_sorted.txt
+cat notes_sorted.txt
+```
+
+假设 notes.txt 是"后记、第三章、第二章、第一章"，输出：
+
+```
+第一章
+第二章
+第三章
+后记
+```
+
+tac 反转行序后重定向保存，笔记就从倒序变成了从头到尾的正序，tac 在此充当了最简单的"行序翻转器"。''',
+  ),
+  LinuxCommand(
+    name: 'tail',
+    category: CategoryId.text,
+    function: '显示文件或标准输入的末尾部分',
+    basicUsage: '''```bash
+tail [选项] [文件...]
+```
+
+tail 的职责和 head 正好相反，它把文件的最后几行取出来给你看。默认情况下它显示文件的末尾 10 行，程序跑完想看结果、日志出错想看最新记录，第一时间想到的就是它。它读文件时可以直接定位到末尾附近，哪怕文件有几十万行也能瞬间给出结果，而不需要把整个文件从头读一遍。
+
+tail 真正的看家本领是实时跟踪。加上 -f 之后它不会显示完就退出，而是停在文件末尾持续等待，一旦别的程序往文件里追加了新内容，新的一行就会立刻跳到屏幕上。服务器日志排查、盯梢程序输出都靠这个特性，你开着一个终端运行 tail -f /var/log/syslog，另一边触发操作，日志就实时滚动出现。如果日志文件可能被轮转删除重建，用 -F 更稳妥，它会在文件消失后自动重新打开新文件继续跟踪。
+
+控制显示行数用 -n 加数字，比如 tail -n 5 只看最后 5 行，也可以按字节截取用 -c。多个文件时和 head 一样会在各文件前加标题行区分来源。还有一个贴心的 --pid 选项，配合 -f 使用时可以指定一个进程号，当那个进程退出后 tail 也随之自动结束，适合挂在某个服务后面做同步跟随的观察窗口。跟踪长连接时若嫌刷新太频繁，可以用 -s 指定轮询间隔，降低检查新内容的频率。''',
+    options: '''- `-n <行数>`：指定显示末尾的行数，写作 -n 5 就显示最后 5 行。数字前可带加号，写作 -n +3 表示从第 3 行开始一直显示到文件末尾，也就是跳过开头 2 行，这个用法在看长文件的"正文部分"时很方便。
+
+- `-c <字节数>`：指定显示末尾的字节数，写作 -c 100 就取文件最后 100 字节。同样支持 +N 形式，-c +100 表示跳过开头 100 字节，从那个位置显示到末尾。
+
+- `-f`：跟随模式，显示完末尾内容后不退出，而是持续监视文件，有新内容追加就立刻显示出来。它是实时看日志的利器。按 Ctrl+C 终止跟踪。注意它跟踪的是文件描述符，如果文件被删除后重建，-f 仍盯着旧的（已删除的）文件。
+
+- `-F`：与 -f 类似但更强健，跟踪文件名而非文件描述符。当被跟踪的文件被删除、轮转或重新创建时，tail 会提示并自动重新打开新的同名文件继续跟踪。日志轮转频繁的系统上监控日志应优先用 -F。
+
+- `--pid=<进程号>`：与 -f 搭配使用，当指定的进程结束时 tail 自动退出。例如 tail -f app.log --pid=1234，在进程 1234 消亡的那一刻 tail 也停止跟踪，避免留下永远挂着的后台 tail。
+
+- `-s <秒数>`：设置 -f/-F 模式下检查文件更新的轮询间隔，单位是秒。默认约 1 秒轮询一次，加大数值可以降低 CPU 占用，代价是新内容显示的延迟变大。
+
+- `-q`：多文件时不显示文件名标题，各文件内容直接连续输出。默认多文件会加 "==&gt; 文件名 &lt;==" 分隔标题，加 -q 取消。
+
+- `-v`：多文件时总是显示文件名标题，即使只有一个文件也显示。方便在脚本输出中明确标注内容来源。
+
+- `--help`：显示帮助信息并退出，列出全部选项简要说明。
+
+- `--version`：显示 tail 的版本信息并退出。''',
+    examples: '''**显示文件的末尾 10 行**
+
+默认行为，不加选项直接看最后 10 行。
+
+```bash
+tail data.txt
+```
+
+假设 data.txt 是 1 到 20 的行号文本，输出：
+
+```
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+```
+
+显示的是 11 到 20 这最后 10 行，开头的内容没有出现。
+
+**显示文件的最后 5 行**
+
+用 -n 指定行数，聚焦最后几行。
+
+```bash
+tail -n 5 data.txt
+```
+
+输出：
+
+```
+16
+17
+18
+19
+20
+```
+
+只给出最后 5 行，看日志末尾最近几条记录时最常用这个形式。
+
+**从第 N 行显示到末尾**
+
+-n 的数值带加号，表示跳过开头若干行。
+
+```bash
+tail -n +3 data.txt
+```
+
+输出：
+
+```
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+```
+
+从第 3 行开始显示直到文件结束，前 2 行被跳过，这适合去掉文件头（比如表头行）看正文。
+
+**按字节数显示末尾**
+
+用 -c 取文件最后 N 个字节。
+
+```bash
+tail -c 10 data.txt
+```
+
+末尾 10 字节大约覆盖最后几行，输出：
+
+```
+6
+7
+8
+9
+20
+```
+
+字节截取是精确到字节的硬切断，行数不固定，具体取决于每个数字加换行占的字节数。
+
+**实时跟踪日志文件的新内容**
+
+用 -f 进入跟随模式，监视日志实时滚动。
+
+```bash
+tail -f /var/log/syslog
+```
+
+交互过程是这样的：命令先打印出文件当前的最后 10 行，然后光标停住不退出，进入等待状态。每当有程序向 syslog 写入一行，这一行就立刻追加显示在屏幕底部。整个过程持续到你按 Ctrl+C 手动结束为止，期间屏幕上的内容只增不减地向下滚动，这就是"实时看日志"的完整体验。如果换一个文件继续跟踪，需要先 Ctrl+C 退出再重新运行命令。
+
+**跟踪可能被轮转的日志**
+
+用 -F 应对日志被删除或重建的情况。
+
+```bash
+tail -F /var/log/myapp.log
+```
+
+与 -f 的区别在于：如果 myapp.log 被 logrotate 轮转删除，-f 会继续盯着那个已被删除的旧文件（于是再看不到新日志），而 -F 会提示文件已消失，等同名新文件出现后自动重新打开并继续跟踪。运维监控轮转日志时应选 -F 而不是 -f。
+
+**让 tail 在指定进程退出后自动结束**
+
+--pid 与 -f 组合，实现"进程结束我也结束"的同步跟踪。
+
+```bash
+tail -f app.log --pid=1234
+```
+
+tail 会持续跟踪 app.log 的新内容，同时监视进程 1234 的生死。一旦 1234 退出，tail 立刻自动停止并返回 shell 提示符。把 tail 挂在某个服务进程后面观察日志时，这个选项省去了手动 Ctrl+C 的麻烦。
+
+**降低跟踪时的轮询频率**
+
+用 -s 加大检查间隔，减少资源占用。
+
+```bash
+tail -f -s 5 slow.log
+```
+
+tail 会每隔约 5 秒才检查一次文件有没有新内容，而不是默认的每秒检查。新日志最多延迟 5 秒才显示出来，换来的是更低的 CPU 占用，适合更新不频繁的长时监控。
+
+**显示多个文件并带文件名标题**
+
+多文件时自动加分隔标题标明来源。
+
+```bash
+tail -n 3 file1.txt file2.txt
+```
+
+输出：
+
+```
+==> file1.txt <==
+8
+9
+10
+
+==> file2.txt <==
+X
+Y
+Z
+```
+
+每个文件的末尾 3 行分别列出，"==> 文件名 <==" 标题行指明内容归属，文件之间空一行分隔。
+
+**取消文件名标题**
+
+用 -q 让多文件输出不带标题。
+
+```bash
+tail -q -n 3 file1.txt file2.txt
+```
+
+输出：
+
+```
+8
+9
+10
+X
+Y
+Z
+```
+
+标题消失，两个文件的末尾内容直接连在一起，便于管道后续处理。
+
+**单文件也强制显示标题**
+
+用 -v 让单文件输出也带文件名标记。
+
+```bash
+tail -v -n 3 file1.txt
+```
+
+输出：
+
+```
+==> file1.txt <==
+8
+9
+10
+```
+
+只给一个文件时标题依然显示，在脚本输出中明确标注来源时更清晰。
+
+**配合管道查看命令输出的末尾**
+
+对其他命令的输出取末尾几行，比如看磁盘占用最多的几项。
+
+```bash
+df -h | tail -n 3
+```
+
+输出（因系统而异）：
+
+```
+/dev/sda1       50G   20G   30G  40% /
+tmpfs           2.0G     0  2.0G   0% /dev/shm
+/dev/sdb1      100G   60G   40G  60% /data
+```
+
+df 的完整输出流进管道，tail 只留下最后 3 行，快速聚焦末尾的挂载点信息。
+
+**查看文件最新写入的记录**
+
+跟踪日志文件的最后几条错误，快速定位最新问题。
+
+```bash
+tail -n 20 app.log | grep ERROR
+```
+
+输出：
+
+```
+2024-01-02 ERROR: connection refused
+2024-01-02 ERROR: timeout after 30s
+```
+
+tail 先取末尾 20 行，grep 再从中挑出含 ERROR 的行，两步组合得到"最近的错误记录"，是排查线上问题的高频搭配。''',
+  ),
+  LinuxCommand(
+    name: 'tee',
+    category: CategoryId.text,
+    function: '将标准输入同时写入文件和标准输出',
+    basicUsage: '''```bash
+tee [-a] [-i] [文件...]
+```
+
+tee 从标准输入读取数据，把内容同时写入命令行指定的一个或多个文件以及标准输出，实现"既看到输出又保存到文件"的效果。tee 会覆盖已有文件的内容，加 -a 选项则改为追加到文件末尾。tee 在管道中间使用时可以一边把数据传递给下一个命令，一边把当前数据存档，也可以一次写入多个文件做备份。
+
+tee 常用于需要同时显示和记录输出的场合，比如安装日志的保存、命令输出的实时查看与留档、在管道中途提取中间结果，以及脚本中需要把输出复制到多处的场景。''',
+    options: '''- `-a` / `--append`：追加到文件末尾而不是覆盖文件原有内容。
+- `-i` / `--ignore-interrupts`：忽略中断信号（SIGINT），即使按 Ctrl+C 中断也不会中断 tee 写文件的过程。
+- `--help`：显示帮助信息并退出。
+- `--version`：显示版本信息并退出。''',
+    examples: '''**同时显示输出并保存到文件**
+
+```bash
+echo \u0027hello tee\u0027 | tee out.txt
+```
+
+输出：
+
+```text
+hello tee
+```
+
+命令把 `hello tee` 写入 out.txt 文件的同时也在终端显示出来：终端上看到的 `hello tee` 是标准输出，out.txt 文件的内容也是 `hello tee`。tee 的核心作用就是让一份输入同时流向文件和标准输出两个方向。
+
+**追加而不是覆盖文件**
+
+```bash
+echo \u0027first line\u0027 | tee log.txt
+echo \u0027second line\u0027 | tee -a log.txt
+cat log.txt
+```
+
+输出：
+
+```text
+first line
+second line
+```
+
+第一条命令用 tee 创建并写入 log.txt，第二条命令用 `tee -a` 把 `second line` 追加到文件末尾而不是覆盖原有内容。如果不加 -a，第二条命令会把 log.txt 原有的 `first line` 覆盖掉。
+
+**同时写入多个文件**
+
+```bash
+echo \u0027backup content\u0027 | tee file1.txt file2.txt
+```
+
+输出：
+
+```text
+backup content
+```
+
+tee 可以接受多个文件名，把同一份输入同时写入 file1.txt 和 file2.txt，终端也照常显示。这个特性适合做简单备份，一次写入生成多份相同内容的文件。
+
+**在管道中途提取中间结果**
+
+```bash
+echo -e \u0027a\\nb\\nc\\nd\u0027 | grep -v c | tee filtered.txt | tr a-z A-Z
+cat filtered.txt
+```
+
+输出：
+
+```text
+A
+B
+D
+```
+
+tee 在管道中间把 grep 过滤后的结果（不含 c 的行）存入 filtered.txt，同时继续传递给后面的 tr 转换为大写。终端最终显示的是 tr 的输出（大写），filtered.txt 保存的是 tee 位置的中间结果（小写）。
+
+**保存命令输出并查看**
+
+```bash
+ls | tee ls_output.txt
+```
+
+输出：
+
+```text
+demo.txt
+filtered.txt
+file1.txt
+file2.txt
+log.txt
+ls_output.txt
+out.txt
+```
+
+ls 的输出在终端显示的同时被存入 ls_output.txt，方便后续查看或留档。tee 在这里相当于"显示 + 重定向"的合并写法，比 `ls > file` 后再 cat 更快捷。
+
+**记录安装或构建日志**
+
+```bash
+echo \u0027installing package...\u0027 | tee install.log
+```
+
+输出：
+
+```text
+installing package...
+```
+
+把安装过程的输出同时显示和写入 install.log，用户能实时看到进度，日志文件也完整保留以备排查问题。配合 `2>&1` 可以连同错误信息一起记录。
+
+**忽略中断信号持续写入**
+
+```bash
+echo \u0027important data\u0027 | tee -i important.txt
+```
+
+输出：
+
+```text
+important data
+```
+
+`-i` 让 tee 忽略 Ctrl+C 产生的中断信号，即使终端被中断，tee 仍会把已读到的数据写完文件。在长时间写入或网络传输中记录数据时，这个选项能防止数据因意外中断而丢失。
+
+**与 sudo 配合写入受限文件**
+
+```bash
+echo \u0027config line\u0027 | sudo tee /etc/example.conf
+```
+
+输出：
+
+```text
+config line
+```
+
+普通用户无法用 `>` 直接写入 /etc 下的文件（权限不足），但可以通过 sudo 提权执行 tee 来写入。这是 tee 在系统管理中最常见的用法之一，解决了管道中提权写文件的问题。
+
+**追加多行内容到日志文件**
+
+```bash
+printf \u0027error: disk full\\nwarning: low memory\\n\u0027 | tee -a system.log
+```
+
+输出：
+
+```text
+error: disk full
+warning: low memory
+```
+
+用 printf 生成两行日志并追加到 system.log，终端同时显示这两行内容。`tee -a` 特别适合日志收集场景，可以多次运行不断追加新的日志记录。
+
+**静默写入不显示输出**
+
+```bash
+echo \u0027silent write\u0027 | tee file.txt > /dev/null
+cat file.txt
+```
+
+输出：
+
+```text
+silent write
+```
+
+tee 的标准输出被重定向到 /dev/null 丢弃，但文件写入照常进行，所以终端不显示内容而文件里有数据。这个组合相当于纯粹的重定向写文件，但保留了 tee 写多文件的能力。
+
+**配合脚本变量记录执行过程**
+
+```bash
+echo \u0027step 1: check disk\u0027 | tee -a run.log
+echo \u0027step 2: install dep\u0027 | tee -a run.log
+cat run.log
+```
+
+输出：
+
+```text
+step 1: check disk
+step 2: install dep
+```
+
+脚本的每个执行步骤都用 `tee -a` 记录到 run.log 并显示，形成完整的执行轨迹。与直接重定向相比，这种写法在调试时能看到实时输出，运行结束后也有完整日志可查。
+
+**同时写入两个文件并追加**
+
+```bash
+echo \u0027dual write\u0027 | tee -a primary.txt secondary.txt
+```
+
+输出：
+
+```text
+dual write
+```
+
+`tee -a` 支持多文件追加，把 `dual write` 同时追加到 primary.txt 和 secondary.txt 两个文件，终端也照常显示。多文件与追加选项可以自由组合使用。''',
+  ),
+  LinuxCommand(
+    name: 'tr',
+    category: CategoryId.text,
+    function: '对标准输入中的字符进行替换删除或压缩后输出',
+    basicUsage: '''```bash
+tr [选项]... 字符集1 [字符集2]
+```
+
+tr 读取标准输入，把其中出现的字符按照你的要求做变换后写到标准输出。它处理的对象是单个字符而不是单词或行，输入里的每一个字符都会被逐一检查和转换，输出内容与输入逐字符对应。最经典的用法是字符替换：tr abc xyz 会把输入中的 a 换成 x、b 换成 y、c 换成 z，两个字符集一一对应，第二个集合比第一个短时末尾字符会被重复使用。想把小写字母全部换成大写字母，不必把 26 个字母逐一写出，可以写成 tr \u0027[:lower:]\u0027 \u0027[:upper:]\u0027，tr 内置了这种字符集类，按当前语言环境代表一整类字符。
+
+tr 还能删除字符，加上 -d 选项后给出要删除的字符集即可，比如 tr -d \u0027 \u0027 会把输入中的空格全部去掉。另一种常见操作是压缩重复字符，加上 -s 选项后，把连续出现多次的字符压成一个，例如 tr -s \u0027 \u0027 可以把一段话里连在一起的多余空格整理成单个空格。替换、删除、压缩三种操作可以组合使用，比如 -ds 形式表示"删除第一组字符并压缩第二组字符"，在清理文本时非常实用。
+
+由于 tr 只从标准输入读数据，它几乎总是出现在管道中间，把前一个命令的输出变换后交给下一个命令。比如把文本中的冒号换成制表符、统一大小写以便 grep 做不区分大小写的匹配前先把文本规整、或者删掉回车符 \\r 把 Windows 换行的文件转成 Unix 换行。需要留意的是 tr 不会修改原文件，它只产生变换后的新输出；如果要保存结果，配合重定向写入新文件即可。另外，处理包含中文等多字节字符的文本时要小心，tr 按字节还是按字符处理取决于系统与 locale 设置，通常它最适合处理 ASCII 字符的变换。''',
+    options: '''- `-c` 或 `--complement`：取字符集的补集，也就是"除了列出的字符以外的所有字符"。比如 tr -cd \u00270-9\u0027 表示只保留数字，其余字符全部删掉（配合 -d 使用），从一段混杂文本中提取数字串时非常方便。
+
+- `-d` 或 `--delete`：删除模式，把输入中属于字符集的字符全部删掉，不指定第二个字符集。例如 tr -d \u0027\\r\u0027 删掉所有回车符，常用于把 Windows 格式文本转成 Unix 格式。
+
+- `-s` 或 `--squeeze-repeats`：压缩模式，把字符集里连续重复出现的字符压缩成一个。给一个字符集时压缩该字符集，给两个字符集时压缩第二个字符集中的字符。
+
+- `-t` 或 `--truncate-set1`：截断第一个字符集，使其长度与第二个字符集相同。默认行为是把第一个字符集末尾重复到与第二个等长，加 -t 后第一个字符集超出部分被丢弃，常用于明确要求逐字符一一对应的替换。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。
+
+tr 支持的字符集写法包括普通字符、转义序列（\\n 换行、\\t 制表、\\\\ 反斜杠、\\nnn 八进制）以及范围写法 a-z，还可以用等价类 [=c=] 匹配与 c 等价的字符。此外 tr 认识这些字符集类：[:alnum:] 字母和数字、[:alpha:] 字母、[:blank:] 空格和制表符、[:cntrl:] 控制字符、[:digit:] 数字、[:graph:] 可打印非空格字符、[:lower:] 小写字母、[:print:] 可打印字符、[:punct:] 标点符号、[:space:] 空白字符（含换行）、[:upper:] 大写字母、[:xdigit:] 十六进制数字。用单引号把它们括起来防止 shell 展开。''',
+    examples: '''**把小写字母全部转换成大写字母**
+
+利用字符集类 [:lower:] 和 [:upper:] 完成大小写转换。
+
+```bash
+echo "hello linux" | tr \u0027[:lower:]\u0027 \u0027[:upper:]\u0027
+```
+
+输出：
+
+```
+HELLO LINUX
+```
+
+输入中的每个小写字母被对应的大写字母替换，数字、空格和标点不受影响。
+
+**按位置一一对应替换字符**
+
+第一个字符集和第二个字符集逐字符配对，a 换成 x、b 换成 y、c 换成 z。
+
+```bash
+echo "abcabc" | tr abc xyz
+```
+
+输出：
+
+```
+xyzxyz
+```
+
+这种映射按字符位置进行，只对列出的字符生效，其他字符原样保留。
+
+**删除输入中的所有数字**
+
+-d 表示删除，[:digit:] 代表 0-9 全部数字。
+
+```bash
+echo "电话: 010-12345678" | tr -d \u0027[:digit:]\u0027
+```
+
+输出：
+
+```
+电话: --
+```
+
+所有数字被删掉，其余字符原样保留。
+
+**只保留数字，删掉其他一切字符**
+
+-c 取补集后配合 -d，表示"删除不属于数字的所有字符"。
+
+```bash
+echo "订单号 A1B2C3 共 3 件" | tr -cd \u00270-9\u0027
+```
+
+输出：
+
+```
+1233
+```
+
+字母、空格、汉字、标点全部被删除，只剩数字连成一串。
+
+**把 Windows 换行转换成 Unix 换行**
+
+\\r 是回车符，删除它之后每行只留下 \\n 换行。
+
+```bash
+printf "第一行\\r\\n第二行\\r\\n" | tr -d \u0027\\r\u0027
+```
+
+输出：
+
+```
+第一行
+第二行
+```
+
+每行末尾的 \\r\\n 变成了 \\n，这是跨平台文本处理的常用手法。
+
+**压缩连续重复的空格**
+
+-s 把连续出现的同一个字符压成一个。
+
+```bash
+echo "hello     world    linux" | tr -s \u0027 \u0027
+```
+
+输出：
+
+```
+hello world linux
+```
+
+多段连续空格各被压成一个空格，单个空格保持不变。
+
+**压缩连续的空行**
+
+对换行符做压缩，连续空行合并成一行。
+
+```bash
+printf "a\\n\\n\\n\\nb\\n" | tr -s \u0027\\n\u0027
+```
+
+输出：
+
+```
+a
+b
+```
+
+四个换行被压成一个，两个输出行之间不再有多余空行。
+
+**删除重复字符后再压缩（-ds 组合）**
+
+-s 与 -d 连用时表示"删除字符集 1 的字符并压缩字符集 2 的字符"。
+
+```bash
+echo "aabbccdd 112233" | tr -ds \u0027a-c\u0027 \u0027 \u0027
+```
+
+输出：
+
+```
+dd 112233
+```
+
+a、b、c 被删除，剩下的连续空格被压缩成一个。
+
+**替换制表符为空格**
+
+\\t 表示制表符，方便把以制表分隔的文本规整成空格分隔。
+
+```bash
+printf "姓名\\t年龄\\t城市\\n" | tr \u0027\\t\u0027 \u0027 \u0027
+```
+
+输出：
+
+```
+姓名 年龄 城市
+```
+
+每个制表符被换成一个空格。
+
+**把一行按字符集拆成多个字符看映射（-t 截断行为）**
+
+-t 让第一个字符集截断到与第二个等长，避免默认的末尾重复映射。
+
+```bash
+echo "abcd" | tr -t ab XYZ
+```
+
+输出：
+
+```
+XYcd
+```
+
+第一个字符集 ab 被截断为与 XYZ 等长前只用 a、b 对应 X、Y（默认不加 -t 时 abc... 会重复映射），c、d 不在映射里原样输出。
+
+**在管道中规整文本供 grep 匹配**
+
+先统一成小写再搜索关键词。
+
+```bash
+echo "The Linux System" | tr \u0027[:upper:]\u0027 \u0027[:lower:]\u0027 | grep linux
+```
+
+输出：
+
+```
+the linux system
+```
+
+整句先被转成小写，然后 grep 成功匹配到 linux。
+
+**删除所有标点符号**
+
+[:punct:] 代表标点符号类。
+
+```bash
+echo "你好,世界! Linux?" | tr -d \u0027[:punct:]\u0027
+```
+
+输出：
+
+```
+你好世界 Linux
+```
+
+逗号、感叹号、问号被删掉，字母、空格和汉字保留（汉字是否受影响取决于 locale）。
+
+**压缩并替换同时进行**
+
+两个字符集加 -s 时，替换按两个字符集进行，同时压缩第二个字符集的连续重复。
+
+```bash
+echo "aaabbbccc" | tr -s \u0027abc\u0027 \u0027xyz\u0027
+```
+
+输出：
+
+```
+xyz
+```
+
+先替换 a→x、b→y、c→z 得到 xxx yyy zzz，再把连续的 x、y、z 压缩成各一个。
+
+**把空格与制表符统一成换行（拆词）**
+
+[:space:] 含空格和制表符，替换成换行即可把一行拆成多行。
+
+```bash
+echo "one two  three" | tr \u0027[:space:]\u0027 \u0027\\n\u0027
+```
+
+输出：
+
+```
+one
+two
+three
+```
+
+每个空白字符变成换行，单词各占一行。''',
+  ),
+  LinuxCommand(
+    name: 'uniq',
+    category: CategoryId.text,
+    function: '删除已排序文件中相邻的重复行并输出结果',
+    basicUsage: '''```bash
+uniq [选项]... [输入文件 [输出文件]]
+```
+
+uniq 的工作方式是逐行扫描输入，每当发现当前行与上一行完全相同就把它们合并，默认只保留一行输出。它比较的是"相邻"的行，也就是说如果相同的行被其他行隔开，uniq 会把它们当成不同的行原样保留。正因为如此，实际使用中几乎总是先把文件排序，再交给 uniq 去重，sort 文件 | uniq 这个组合是去重的标准写法；直接对未排序文件用 uniq 往往得不到"去除所有重复"的预期结果。
+
+uniq 默认把去重后的结果写到标准输出。它也支持两个位置参数：第一个是输入文件，第二个是输出文件，写成 uniq 输入.txt 输出.txt 就会把结果写进输出文件而不打印到屏幕；省略输入文件则从标准输入读取，省略输出文件则写到标准输出。比较是否重复时默认精确匹配整行，大小写和空白都算差异。
+
+它不仅能去重，还能按需只看重复项或只看唯一项，或者在每行前标注重复次数。统计词频时用 -c，输出的每行前面会多一个计数列，一眼就能看出每个词出现了几次；配合 sort 还能按出现次数排序，快速找到高频词或低频词。
+
+当行的内容以固定格式排列（比如"姓名 年龄"）时，uniq 允许跳过开头的若干字段、若干字符，或者只比较某段宽度后再决定是否重复，分别用 -f、-s、-w 控制。它还支持 -i 忽略大小写来判定重复。要注意 uniq 只消除相邻重复，若想统计全文件所有行的出现次数而不关心顺序，正确做法是 sort 之后再 uniq -c，必要时再 sort -n 排序计数结果。''',
+    options: '''- `-c`：在每行输出前加上该行重复出现的次数，计数右对齐放在行首，格式为"次数 内容"。做词频统计、找日志中最常见的错误信息时离不开它。
+
+- `-d`：只输出重复过的行（且每组只输出一次），完全唯一的行被丢弃。想找出文件里哪些内容出现过不止一次时用它。
+
+- `-u`：只输出没有重复的行，任何出现过两次及以上的行都不输出。它的语义与 -d 正好互补，适合找"独一无二"的记录。
+
+- `-i`：比较时忽略大小写，Apple 和 apple 会被视为同一行去重。默认情况下大小写不同的行算不同内容。
+
+- `-f N`：比较时跳过每行的前 N 个空白分隔字段（fields），只比较剩余部分。比如每行是"编号 名称"，用 -f 1 就只按名称判重，编号不同也照样合并。
+
+- `-s N`：比较时跳过每行的前 N 个字符，与 -f 按字段跳过不同，它是按字符数硬性截掉开头，适合前缀长度固定的行。
+
+- `-w N`：只比较每行的前 N 个字符（连同 -f/-s 跳过的部分一起计算），超出宽度的内容不参与比较。用它可以把长行按前缀归并。
+
+- `-z`：以 NUL 字符（而不是换行）作为行分隔符，输出也用 NUL 结尾，便于与 find -print0、xargs -0 组合处理含换行的特殊文件名。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。
+
+两个位置参数的用法要记牢：uniq [选项] 输入文件 [输出文件]，只给一个文件名时它是输入，结果打印到屏幕；给两个文件名时第二个是输出文件，结果直接写入该文件、屏幕无输出。想边看边存，可以用 tee 或重定向代替第二个参数。''',
+    examples: '''**对文件去重（相邻重复行合并）**
+
+最基本的用法，把相邻的重复行合并成一行输出。
+
+```bash
+uniq names.txt
+```
+
+输出：
+
+```
+alice
+bob
+carol
+dave
+```
+
+names.txt 的原始内容是 alice、alice、bob、alice、carol、carol、dave 各占一行，注意第三个 alice 与前一个 alice 不相邻，因此原样保留，carol 的相邻重复则被合并。
+
+**先排序再去重，得到真正的唯一行**
+
+sort 把相同行聚到一起，uniq 才能全部合并，这才是完整的去重流程。
+
+```bash
+sort names.txt | uniq
+```
+
+输出：
+
+```
+alice
+bob
+carol
+dave
+```
+
+与上例不同，这里 alice 只剩一行——sort 先把所有 alice 排到相邻位置，uniq 一次合并干净。任何"去重"需求都建议写成 sort | uniq 的管道。
+
+**统计每行出现的次数**
+
+用 -c 在行首标注重复次数，这是词频统计的典型手法。
+
+```bash
+sort names.txt | uniq -c
+```
+
+输出：
+
+```
+      3 alice
+      1 bob
+      2 carol
+      1 dave
+```
+
+每行开头的数字是该行内容在原文件中出现的次数：alice 出现 3 次、bob 1 次、carol 2 次、dave 1 次；数字右对齐，后面空一格接原始行内容。
+
+**按出现次数排序，找出最高频的行**
+
+uniq -c 之后再用 sort -n 倒序，高频词排到最前。
+
+```bash
+sort names.txt | uniq -c | sort -rn
+```
+
+输出：
+
+```
+      3 alice
+      2 carol
+      1 dave
+      1 bob
+```
+
+先数次数再按数字降序（-rn）排列，榜首就是出现最多的行；找日志 TOP 错误、统计访问 IP 时都是这个套路。
+
+**只显示重复出现过的行**
+
+用 -d 只保留出现过不止一次的行，每组仍只输出一行。
+
+```bash
+sort names.txt | uniq -d
+```
+
+输出：
+
+```
+alice
+carol
+```
+
+bob 和 dave 各只出现一次被过滤掉，剩下的都是重复过的行。注意若不先 sort，不相邻的重复行会漏检。
+
+**只显示仅出现一次的行**
+
+用 -u 保留唯一的行，丢弃所有重复项，语义与 -d 相反。
+
+```bash
+sort names.txt | uniq -u
+```
+
+输出：
+
+```
+bob
+dave
+```
+
+alice 和 carol 因为出现过多次被剔除。找"没有重复的记录"时用这一招。
+
+**忽略大小写去重**
+
+用 -i 让 Apple 和 apple 视为同一行。
+
+```bash
+printf \u0027Apple\\napple\\nAPPLE\\nbanana\\n\u0027 | uniq -i
+```
+
+输出：
+
+```
+Apple
+banana
+```
+
+三行大小写不同的 Apple 被合并成一行（保留最先出现的原样），banana 保持不变。默认比较保留第一行的原始写法。
+
+**跳过首字段再判重**
+
+每行是"编号 名称"格式时，用 -f 1 忽略第一列，只按名称合并。
+
+```bash
+printf \u00271 apple\\n2 apple\\n3 banana\\n\u0027 | uniq -f 1
+```
+
+输出：
+
+```
+1 apple
+3 banana
+```
+
+两行的编号分别是 1 和 2 但名称同为 apple，跳过第一字段后被视为重复行，合并保留首行 1 apple；banana 不同，照常输出。
+
+**跳过开头若干字符再判重**
+
+用 -s 按字符数跳过前缀，适合每行开头有固定长度标记的场合。
+
+```bash
+printf \u0027ID01 apple\\nID02 apple\\nID03 banana\\n\u0027 | uniq -s 4
+```
+
+输出：
+
+```
+ID01 apple
+ID03 banana
+```
+
+每行前 4 个字符（ID01、ID02 这样的编号）被跳过不参与比较，剩余的 apple 重复被合并，banana 保留。
+
+**限定只比较前 N 个字符**
+
+用 -w 限制比较宽度，长行只要前缀相同就视为重复。
+
+```bash
+printf \u0027banana split\\nbanana juice\\ncherry pie\\n\u0027 | uniq -w 6
+```
+
+输出：
+
+```
+banana split
+cherry pie
+```
+
+只比较每行前 6 个字符，banana split 与 banana juice 的前缀都是 banana，被判为重复而合并；cherry 开头不同，照常输出。
+
+**结合 -c 与 -i 做不分大小写的词频统计**
+
+选项可以组合，这里同时忽略大小写并计数。
+
+```bash
+printf \u0027Apple\\napple\\nBANANA\\nbanana\\nbanana\\n\u0027 | sort -f | uniq -ci
+```
+
+输出：
+
+```
+      2 apple
+      3 banana
+```
+
+sort -f 先按不分大小写把相同词聚拢，uniq -ci 不分大小写计数：apple 共 2 次（Apple 与 apple），banana 共 3 次。
+
+**把去重结果写入文件**
+
+给 uniq 第二个位置参数，结果直接写进输出文件，屏幕不打印。
+
+```bash
+uniq sorted.txt result.txt
+cat result.txt
+```
+
+输出：
+
+```
+alice
+bob
+carol
+dave
+```
+
+sorted.txt 去重后的结果全部落入 result.txt，终端上没有任何输出。注意这会覆盖 result.txt 原有内容。
+
+**从标准输入读取并去重**
+
+省略输入文件时 uniq 从管道接收数据，是过滤命令输出的常用姿势。
+
+```bash
+printf \u0027a\\na\\nb\\nb\\nb\\nc\\n\u0027 | uniq
+```
+
+输出：
+
+```
+a
+b
+c
+```
+
+相邻的 a 合并成一行、三个 b 合并成一行，c 不变。配合管道可以随时对任何命令的输出做即时去重。''',
+  ),
+  LinuxCommand(
+    name: 'wc',
+    category: CategoryId.text,
+    function: '统计文件或标准输入中的行数字数字符数字节数和最长行长度',
+    basicUsage: '''```bash
+wc [选项]... [文件]...
+```
+
+wc 是 word count 的缩写，它读入一个或多个文件（或者标准输入），把里面的内容按行、按词、按字符、按字节数一遍，最后给出一份简短的统计报告。什么选项都不带时，它一次性输出三个数字：换行符的个数（也就是行数）、以空白分隔的单词个数、以及字节数，后面跟上文件名。例如对一篇英文文章运行 wc 文件名，一行之内就能知道这篇文章有多少行、多少词、占多少空间。
+
+它最常见的用法是数行数。配合管道，你可以随时对任何命令的输出做统计，比如 ls 列出的文件个数、grep 匹配到的行数、日志里的记录条数。写成 ls | wc -l 这样的组合，是脚本和日常运维中最频繁出现的统计手法之一。统计多个文件时，wc 会为每个文件单独输出一行，最后再给一行合计（total），方便横向比较。
+
+wc 的"字数"以空白字符（空格、制表符、换行）分隔的连续非空白片段为准，中日韩等不含空格分词的语言里这个数字往往没有实际意义，此时用 -m 数字符或 -c 数字节更可靠。另外要注意字节和字符的区别：一个 UTF-8 的中文字符占三个字节，wc -c 和 wc -m 在中文文本上会给出不同的结果。
+
+wc 还能处理来自文件列表的输入。用 --files0-from=列表文件 可以让 wc 依次统计列表文件中记录的每一个文件名，这在要统计的文件太多、命令行放不下时特别有用，常与 find -print0 配合批量统计。''',
+    options: '''- `-c`：只输出字节数。字节是文件在磁盘上实际占用的计量单位，无论文本还是二进制都适用，想快速知道文件有多大时用它最直接。
+
+- `-l`：只输出行数，即换行符的个数。注意若文件最后一行没有换行符，这一行不会被计入行数，统计日志或源码行数时要留意这个细节。
+
+- `-w`：只输出以空白分隔的单词个数。英文文本里它大致等于"词数"，中文等无空格书写的语言里参考价值有限。
+
+- `-m`：只输出字符数。在 UTF-8 等多字节 locale 下一个汉字算一个字符，统计"字数"时比 -w 更贴近人的直觉；在 C locale 下字符与字节数相同。
+
+- `-L`：输出最长一行的长度，按显示宽度（字符数）计算。常用来检查文本中是否有超长行，比如超过 80 或 120 列的代码行。
+
+- `--files0-from=F`：不从命令行取文件名，而是从文件 F 中读取以 NUL（空字符）分隔的文件名列表，逐个统计并输出。列表文件里每条记录用 NUL 结尾而不是换行，这样文件名中含空格、换行也不会出错，通常由 find -print0 生成；F 写成 - 表示从标准输入读取列表。
+
+- `--help`：显示帮助信息并退出。
+
+- `--version`：显示版本信息并退出。
+
+wc 的输出格式固定为"行数 字数 字节数 文件名"三个数字加文件名，数字之间以空白对齐分隔。当指定多个文件时末尾会多出一行 total，汇总所有文件的各项统计；只统计单个文件或标准输入时不输出 total 行。若想只取其中某一项，配合 -l、-w 等选项输出就只剩对应的一个数字，便于脚本里用 \$(wc -l < 文件) 这样的写法直接拿到数值参与运算。''',
+    examples: '''**统计文件的行数、字数和字节数**
+
+什么都不加，wc 一次给出三个统计数字加文件名。
+
+```bash
+wc story.txt
+```
+
+输出：
+
+```
+  12  156  1024 story.txt
+```
+
+这三个数字依次是行数 12、单词数 156、字节数 1024，最后是文件名。数字前的空格是右对齐填充，便于多文件时上下对齐阅读。
+
+**只统计文件的行数**
+
+用 -l 只看行数，输出就只剩一个数字，方便脚本取用。
+
+```bash
+wc -l access.log
+```
+
+输出：
+
+```
+1000 access.log
+```
+
+表示这个日志文件共有 1000 行。
+
+**统计文件的字节数**
+
+用 -c 只看大小，效果类似但语义更精确地指向"字节计数"。
+
+```bash
+wc -c data.bin
+```
+
+输出：
+
+```
+2048 data.bin
+```
+
+表示文件大小为 2048 字节。
+
+**统计文件的字符数**
+
+用 -m 数字符，UTF-8 的中文按一个字符计，不受多字节编码影响。
+
+```bash
+wc -m article.txt
+```
+
+输出：
+
+```
+500 article.txt
+```
+
+表示全文共 500 个字符；若改用 -c 同一文件，由于每个汉字占三个字节，数字会明显更大。
+
+**统计文件的单词数**
+
+用 -w 只看以空白分隔的词数，适合英文文本。
+
+```bash
+wc -w essay.txt
+```
+
+输出：
+
+```
+320 essay.txt
+```
+
+表示这篇英文文章约有 320 个单词。
+
+**找出文件中最长一行的长度**
+
+用 -L 查看最长行的字符宽度，排查超长行时很方便。
+
+```bash
+wc -L config.txt
+```
+
+输出：
+
+```
+132 config.txt
+```
+
+表示最长的一行有 132 个字符，已经超过常见的 120 列限制。
+
+**同时输出多项统计**
+
+多个计数选项可以组合，输出顺序固定为行数、字数、字符数、字节数。
+
+```bash
+wc -lwm article.txt
+```
+
+输出：
+
+```
+  20  320  1800 article.txt
+```
+
+依次是行数 20、单词数 320、字符数 1800。
+
+**一次统计多个文件并查看合计**
+
+给 wc 多个文件名，它逐个输出，最后附一行 total 汇总。
+
+```bash
+wc file1.txt file2.txt file3.txt
+```
+
+输出：
+
+```
+  10   50  300 file1.txt
+  20  100  600 file2.txt
+  30  150  900 file3.txt
+  60  300 1800 total
+```
+
+前三个数字列分别是各行数、字数、字节数；total 行是三个文件各项之和，行数 10+20+30=60、字数 50+100+150=300、字节数 300+600+900=1800。
+
+**统计目录下所有文件的总行数**
+
+配合管道对命令输出计数，这里是统计当前目录的文件个数。
+
+```bash
+ls -1 | wc -l
+```
+
+输出：
+
+```
+15
+```
+
+表示当前目录下有 15 个条目。ls -1 让每个文件名单独占一行，wc -l 数行就等于数文件。
+
+**统计标准输入的行数**
+
+不指定文件时 wc 从标准输入读取，常与管道或 here 文档搭配。
+
+```bash
+echo -e "apple\\nbanana\\ncherry" | wc -l
+```
+
+输出：
+
+```
+3
+```
+
+表示输入共 3 行。这种写法在脚本里统计任意命令输出的行数时最常用，注意用 \$(wc -l < 文件) 这种重定向写法取值时输出不含文件名，更干净。
+
+**统计当前目录下的文件总大小**
+
+对 ls 的输出再做字节统计，这里把所有文件名列出来数总字节。
+
+```bash
+ls -1 | wc -c
+```
+
+输出：
+
+```
+187
+```
+
+表示所有文件名加换行符共占 187 字节。注意这不是磁盘占用，只是文件名文本的字节数。
+
+**用 find 批量统计文件行数**
+
+find -print0 生成 NUL 分隔的文件名列表，交给 --files0-from=- 从标准输入读取，安全处理含空格的文件名。
+
+```bash
+find . -name \u0027*.log\u0027 -print0 | wc --files0-from=- -l
+```
+
+输出：
+
+```
+  500 ./a.log
+ 3000 ./sub dir/b.log
+ 3500 total
+```
+
+每个文件单独一行统计，含空格的路径也不会被拆开；末行是全部文件的合计行数。
+
+**统计从标准输入读取的字节数**
+
+用管道把任意内容交给 wc -c，量出这段内容占多少字节。
+
+```bash
+echo -n "hello" | wc -c
+```
+
+输出：
+
+```
+5
+```
+
+hello 恰好 5 个 ASCII 字符，每字符一字节。这里 echo -n 去掉了结尾换行，否则结果会是 6。''',
+  ),
+  LinuxCommand(
+    name: 'xxd',
+    category: CategoryId.text,
+    function: '以十六进制和 ASCII 双栏形式转储文件内容并支持逆向还原',
+    basicUsage: '''```bash
+xxd [选项] [文件...]
+```
+
+xxd 是一个十六进制转储工具，它把输入的每个字节以十六进制值和 ASCII 字符两种视角并排显示出来，让你既能看到字节的真实数值，又能看到它对应的可读字符。不指定文件时它从标准输入读取数据，也可以指定文件直接转储。每行开头是十六进制偏移量，中间是每字节的十六进制值，右侧是 ASCII 预览，可打印字符直接显示，不可打印字符显示为点号。
+
+这个命令最大的特色是支持逆向转换：用 -r 选项可以把十六进制转储的文本重新还原成原始的二进制文件。这让 xxd 成了"二进制与文本互转"的桥梁——你可以把二进制文件转成十六进制文本存档、传输、粘贴进邮件或文档，需要时再用 -r 完整还原。它在 Vim 里也常作为内置的二进制编辑插件调用，是开发者排查文件字节、制作补丁、手工修补二进制的常用工具。
+
+输出格式上，xxd 默认每行 16 字节、每组 2 字节（-g 参数可调），右侧 ASCII 栏与 hexdump -C 风格相似。-p 输出纯十六进制连续流（无地址无 ASCII），适合把整文件字节导出成一行；-b 换成二进制位显示；-u 改用大写十六进制字母；-a 把连续的全零行折叠为星号行。-c 设置每行字节数，-l 限制转储长度，-s 设置起始偏移。
+
+xxd 原本随 Vim 编辑器分发，如今在多数 Linux 发行版上独立成包（通常属于 vim-common 或 xxd 包），是广受欢迎的轻量十六进制查看与转换工具。''',
+    options: '''- `-b`：以二进制位（0 和 1）显示每个字节，而不是十六进制。每字节显示 8 位，适合查看位级细节。
+
+- `-c`：设置每行显示的字节数，默认是 16。例如 -c 8 每行只放 8 字节，方便对照阅读。
+
+- `-C`：在每行十六进制偏移量后加上冒号，并把十六进制与 ASCII 栏用竖线分隔，生成与 hexdump -C 一致的规范样式。这是最常搭配使用的展示格式。
+
+- `-g`：设置每组显示的字节数，默认 2。-g 1 让每字节单独一组（字节间空格分开），-g 4 则每 4 字节一组，影响十六进制栏的分组间距。
+
+- `-l`：只转储指定长度的字节后停止，不读完整个输入。例如 -l 32 只看开头 32 字节，适合快速探查文件头。
+
+- `-p`：输出纯十六进制连续流，每行 30 字节共 60 个十六进制字符，不含地址、不含 ASCII 栏。适合把整个文件字节导出成纯十六进制文本。
+
+- `-r`：逆转换，把十六进制转储文本还原为原始二进制文件。是 xxd 独有的核心功能，配合转储实现二进制与文本的互转。
+
+- `-s`：从指定偏移量处开始转储，跳过开头若干字节。偏移量支持十六进制（0x 前缀或末尾 h）、十进制、或加减号表示相对文件末尾的偏移。
+
+- `-u`：使用大写字母显示十六进制值（A-F），默认是小写（a-f）。纯属显示偏好。
+
+- `-a`：把连续的全零行折叠为一行星号 `*`，类似 hexdump 的重复行压缩，减少长零区域的刷屏。
+
+- `-h`：显示帮助信息并退出。
+
+- `-v`：显示版本信息并退出。''',
+    examples: '''**以默认十六进制加 ASCII 双栏查看文件**
+
+xxd 最基本的用法，每行偏移量、十六进制字节、ASCII 预览三栏并排。
+
+```bash
+echo -n "Hello" > hello.bin
+xxd hello.bin
+```
+
+输出：
+
+```
+00000000: 4865 6c6c 6f                             Hello
+```
+
+开头 00000000 是十六进制偏移量，表示这行从第 0 字节开始；4865 6c6c 6f 是每字节的十六进制值（默认 -g 2 两字节一组，4865 即 48 和 65）；右侧 Hello 是 ASCII 预览，把可打印字节显示为字符。五个字节对应 H、e、l、l、o。
+
+**用规范样式显示（偏移冒号加分隔线）**
+
+-C 加上偏移后的冒号并用竖线分隔 ASCII 栏，生成 hexdump -C 风格的规范输出。
+
+```bash
+echo -n "Hello" > hello.bin
+xxd -C hello.bin
+```
+
+输出：
+
+```
+00000000: 4865 6c6c 6f                            |Hello|
+```
+
+与不加 -C 相比，偏移量后多了冒号，ASCII 栏用竖线 | 包裹。这个样式与 hexdump -C 一致，便于跨工具对照，也是文档示例里最常引用的形式。
+
+**每字节单独一组显示**
+
+-g 1 让每字节独立一组，字节间空格分开，逐字节阅读更清晰。
+
+```bash
+echo -n "AB" > ab.bin
+xxd -g 1 ab.bin
+```
+
+输出：
+
+```
+00000000: 41 42                                     AB
+```
+
+41 42 两个字节各占一组（默认 -g 2 会显示成 4142 一组）。逐字节分开后，每个十六进制值直接对应一个 ASCII 字符，最易读。
+
+**输出纯十六进制连续流**
+
+-p 去掉地址和 ASCII 栏，只输出连续的十六进制字符，适合导出整文件字节。
+
+```bash
+echo -n "Hello" > hello.bin
+xxd -p hello.bin
+```
+
+输出：
+
+```
+48656c6c6f
+```
+
+48656c6c6f 是 Hello 五个字节的十六进制连写，没有任何分隔和地址。这种纯十六进制文本可直接粘进其他工具做数据，也便于存档传输。
+
+**从纯十六进制流还原二进制**
+
+-r 把十六进制文本逆转换回原始二进制，与 -p 正好互逆。
+
+```bash
+echo "48656c6c6f" | xxd -r -p > restored.bin
+cat restored.bin
+```
+
+输出：
+
+```
+Hello
+```
+
+-p 模式的十六进制流经 xxd -r -p 还原成二进制文件，cat 显示出原始的 Hello。这样就把十六进制文本完整变回了二进制内容，是 xxd 独有的核心能力。
+
+**从十六进制转储还原二进制**
+
+-r 也能读带地址的完整转储格式，还原出原始文件。
+
+```bash
+xxd hello.bin > hello.dump
+xxd -r hello.dump > back.bin
+cmp hello.bin back.bin && echo identical
+```
+
+输出：
+
+```
+identical
+```
+
+先把 hello.bin 转储成文本 hello.dump，再用 xxd -r 读回还原成 back.bin，cmp 比较两文件相同（输出 identical）。证明转储加逆转换是无损的，二进制能完整往返。
+
+**只转储开头若干字节**
+
+-l 限制转储长度，适合快速探查大文件的文件头。
+
+```bash
+head -c 100 /dev/urandom > big.bin
+xxd -l 16 big.bin
+```
+
+输出（内容随机）：
+
+```
+00000000: 3fa1 0c88 126e 44ab 9055 217c e301 f26b  ?.n.D.U!|...k
+```
+
+-l 16 只转储前 16 字节就停止，无论文件多大。右侧 ASCII 栏把可打印字节显示为字符、其余显示为点号。随机文件字节每次不同，此处仅示意。
+
+**从指定偏移开始转储**
+
+-s 设置起始偏移量，常用于绕过文件头直接看数据区。
+
+```bash
+printf "HDRpayload" > f.bin
+xxd -s 3 f.bin
+```
+
+输出：
+
+```
+00000003: 7061 796c 6f61 64                        payload
+```
+
+-s 3 从第 3 字节开始转储（跳过 HDR），显示 70 61 79 6c 6f 61 64 即 payload。偏移量保留原始位置 00000003 而不是从 0 重算，方便对照原文件定位。
+
+**每行显示指定数量的字节**
+
+-c 控制每行字节数，默认 16 字节一行，改小便于逐行对照。
+
+```bash
+echo -n "abcdefgh" > w.bin
+xxd -c 4 w.bin
+```
+
+输出：
+
+```
+00000000: 6162 6364                                abcd
+00000004: 6566 6768                                efgh
+```
+
+-c 4 每行只放 4 字节：第一行 61 62 63 64 是 a b c d，第二行 65 66 67 68 是 e f g h，偏移量按十六进制递增（00000000、00000004）。
+
+**以二进制位显示字节**
+
+-b 把每字节展开成 8 个二进制位，适合查看位级细节。
+
+```bash
+echo -n "A" > a.bin
+xxd -b a.bin
+```
+
+输出：
+
+```
+00000000: 01000001                                  A
+```
+
+01000001 是 A 的八位二进制表示（等于十六进制 41、十进制 65）。当需要核对掩码、位标志时，二进制视角比十六进制更直观。
+
+**用大写十六进制字母显示**
+
+-u 把十六进制的 a-f 换成大写 A-F，纯显示偏好。
+
+```bash
+echo -n "Hello" > hello.bin
+xxd -u hello.bin
+```
+
+输出：
+
+```
+00000000: 4865 6C6C 6F                             Hello
+```
+
+与默认输出相比，6c 变成 6C、6f 变成 6F，字母部分大写。默认是小写，加 -u 换成大写，两者的字节含义完全相同。
+
+**折叠连续的全零行**
+
+-a 把重复的全零行压缩为一行星号，减少长零区域的刷屏。
+
+```bash
+dd if=/dev/zero bs=1 count=48 2>/dev/null > zero.bin
+xxd zero.bin
+xxd -a zero.bin
+```
+
+输出（第一条命令）：
+
+```
+00000000: 0000 0000 0000 0000 0000 0000 0000 0000  ................
+00000010: 0000 0000 0000 0000 0000 0000 0000 0000  ................
+00000020: 0000 0000 0000 0000 0000 0000 0000 0000  ................
+```
+
+不加 -a 时逐行打印全零内容；加 -a 后中间重复的全零行被折叠成一行星号 `*`，只显示首行和末尾。星号是压缩标记，不代表数据内容，适合省略文件里的大片空白区。
+
+**查看 UTF-8 中文字符的字节**
+
+xxd 能看清多字节字符的编码细节，UTF-8 中文每字占三字节。
+
+```bash
+echo -n "中" > zh.bin
+xxd zh.bin
+```
+
+输出：
+
+```
+00000000: e4b8 ad                                  ...
+```
+
+e4 b8 ad 是"中"字的 UTF-8 三字节编码，ASCII 栏显示三个点号（均不可打印）。若文件开头有 BOM 头，会看到 ef bb bf 三字节。这对排查中文乱码、确认文件编码很有帮助。
+
+**从管道读取命令输出**
+
+不指定文件时读标准输入，方便查看任意命令的原始字节。
+
+```bash
+echo -n "hi" | xxd
+```
+
+输出：
+
+```
+00000000: 6869                                     hi
+```
+
+echo 生成的 hi 经管道传给 xxd，看到 68 69 两字节即 h、i。用 echo -n 避免尾部换行符混入，否则会多一个 0a 字节。这对抓取命令的原始输出字节非常方便。''',
   ),
 ];
