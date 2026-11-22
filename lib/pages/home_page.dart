@@ -53,8 +53,11 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _openDrawer() {
-    if (_current != null) _pendingScrollToCurrent = true;
     _scaffoldKey.currentState?.openDrawer();
+    // 按钮打开：抽屉动画结束（约 250ms）后定位到当前命令
+    Future.delayed(const Duration(milliseconds: 350), () {
+      if (mounted && _pendingScrollToCurrent) _onDrawerOpened();
+    });
   }
 
   @override
@@ -106,9 +109,16 @@ class _HomePageState extends State<HomePage> {
     _searchController.clear();
     Navigator.pop(context); // 关闭抽屉
     setState(() => _current = cmd);
+    // 预先请求：等抽屉（无论按钮还是手势）下次打开时定位到该命令
+    _pendingScrollToCurrent = true;
+    Future.delayed(const Duration(milliseconds: 1800), () {
+      // 兜底：若 1.8s 内抽屉没被打开（含打开动画），放弃定位标记，
+      // 避免稍后用户随手划开抽屉时列表突然跳动
+      if (mounted) _pendingScrollToCurrent = false;
+    });
   }
 
-  /// 抽屉打开完成后再滚动到当前命令，此时布局已完成、偏移已记录
+  /// 抽屉打开后滚动到当前命令；此时布局已完成、偏移已记录
   void _onDrawerOpened() {
     if (!_pendingScrollToCurrent) return;
     _pendingScrollToCurrent = false;
@@ -117,9 +127,16 @@ class _HomePageState extends State<HomePage> {
 
   void _scrollToCurrent() {
     final cmd = _current;
-    if (cmd == null || !_drawerScrollCtrl.hasClients) return;
+    if (cmd == null) return;
     final offset = _tileOffsets[cmd.name];
     if (offset == null) return; // 被折叠/被过滤，不可见，保持原位
+    // 抽屉打开动画期间控制器可能还没挂载，稍后重试一次
+    if (!_drawerScrollCtrl.hasClients) {
+      Future.delayed(const Duration(milliseconds: 300), () {
+        if (mounted) _scrollToCurrent();
+      });
+      return;
+    }
     final target = (offset - _listExtent / 3).clamp(
       0.0,
       _drawerScrollCtrl.position.maxScrollExtent,
