@@ -18,9 +18,29 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  // 列表条目固定高度（dense ListTile）与分类头固定高度，用于计算偏移
+  static const _tileHeight = 64.0;
+  static const _headerHeight = 36.0;
+
+  // 根 Scaffold 的 key：欢迎页「打开命令列表」按钮与 _openCommand
+  // 都在 Scaffold 之下，Scaffold.of(context) 找不到根 Scaffold，
+  // 必须用 key 直接打开抽屉。
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+
   SortMode _sortMode = SortMode.alphabetical;
   String _keyword = '';
   final _searchController = TextEditingController();
+
+  // 按功能分组时的折叠状态（true = 已展开）；默认全部折叠
+  final Set<String> _expandedCats = {};
+
+  // 命令列表滚动控制器 + 各命令条目相对列表顶部的累计偏移，
+  // 用于从详情页再次打开抽屉时滚动到当前命令的位置。
+  // offset 在 build 内同步重建，抽屉打开动画期间不变，定位稳定。
+  final _drawerScrollCtrl = ScrollController();
+  final Map<String, double> _tileOffsets = {};
+  bool _pendingScrollToCurrent = false;
+  double _listExtent = 0; // 列表可视高度，用于 clamp
 
   // 当前查看的命令；为 null 时显示欢迎页
   LinuxCommand? _current;
@@ -28,12 +48,19 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _searchController.dispose();
+    _drawerScrollCtrl.dispose();
     super.dispose();
+  }
+
+  void _openDrawer() {
+    if (_current != null) _pendingScrollToCurrent = true;
+    _scaffoldKey.currentState?.openDrawer();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      key: _scaffoldKey,
       appBar: AppBar(
         backgroundColor: Theme.of(context).colorScheme.primary,
         foregroundColor: Colors.white,
@@ -79,6 +106,29 @@ class _HomePageState extends State<HomePage> {
     _searchController.clear();
     Navigator.pop(context); // 关闭抽屉
     setState(() => _current = cmd);
+  }
+
+  /// 抽屉打开完成后再滚动到当前命令，此时布局已完成、偏移已记录
+  void _onDrawerOpened() {
+    if (!_pendingScrollToCurrent) return;
+    _pendingScrollToCurrent = false;
+    _scrollToCurrent();
+  }
+
+  void _scrollToCurrent() {
+    final cmd = _current;
+    if (cmd == null || !_drawerScrollCtrl.hasClients) return;
+    final offset = _tileOffsets[cmd.name];
+    if (offset == null) return; // 被折叠/被过滤，不可见，保持原位
+    final target = (offset - _listExtent / 3).clamp(
+      0.0,
+      _drawerScrollCtrl.position.maxScrollExtent,
+    );
+    _drawerScrollCtrl.animateTo(
+      target,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   // ---------------- 抽屉头部 ----------------
@@ -205,15 +255,24 @@ class _HomePageState extends State<HomePage> {
       return const Center(child: Text('未找到匹配的命令'));
     }
 
+    // 先重建命令偏移表（供重开抽屉时定位当前命令）
+    _tileOffsets.clear();
+
     if (_sortMode == SortMode.alphabetical) {
       filtered.sort((a, b) => a.name.compareTo(b.name));
-      return ListView.builder(
-        itemCount: filtered.length,
-        itemBuilder: (context, i) => _commandTile(filtered[i]),
+      for (var i = 0; i < filtered.length; i++) {
+        _tileOffsets[filtered[i].name] = i * _tileHeight;
+      }
+      return _measuredList(
+        ListView.builder(
+          controller: _drawerScrollCtrl,
+          itemCount: filtered.length,
+          itemBuilder: (context, i) => _commandTile(filtered[i]),
+        ),
       );
     }
 
-    // 按功能分组
+    // 按功能分组：分类可折叠，默认全部折叠
     final grouped = <String, List<LinuxCommand>>{};
     for (final c in filtered) {
       grouped.putIfAbsent(c.category, () => []).add(c);
@@ -222,79 +281,137 @@ class _HomePageState extends State<HomePage> {
         .where((cat) => grouped.containsKey(cat.id))
         .toList();
 
+    // 搜索时自动展开所有匹配分类，否则用户会以为搜不到
+    if (_keyword.isNotEmpty) {
+      for (final cat in categories) {
+        _expandedCats.add(cat.id);
+      }
+    }
+
     final items = <Widget>[];
+    double top = 0;
     for (final cat in categories) {
       final list = grouped[cat.id]!;
       list.sort((a, b) => a.name.compareTo(b.name));
-      items.add(_categoryHeader(cat, list.length));
-      items.addAll(list.map(_commandTile));
+      final expanded = _expandedCats.contains(cat.id);
+      items.add(_categoryHeader(cat, list.length, expanded));
+      top += _headerHeight; // 每个分类头都占位（无论折叠与否）
+      if (expanded) {
+        for (var i = 0; i < list.length; i++) {
+          items.add(_commandTile(list[i]));
+          _tileOffsets[list[i].name] = top + i * _tileHeight;
+        }
+        top += list.length * _tileHeight;
+      }
     }
-    return ListView(children: items);
+    return _measuredList(
+      ListView(
+        controller: _drawerScrollCtrl,
+        children: items,
+      ),
+    );
   }
 
-  Widget _categoryHeader(CommandCategory cat, int count) {
+  /// 列表高度测量 + 抽屉打开后触发定位
+  Widget _measuredList(Widget child) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _listExtent = constraints.maxHeight;
+        return NotificationListener<ScrollNotification>(
+          onNotification: (_) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _pendingScrollToCurrent) _onDrawerOpened();
+            });
+            return false;
+          },
+          child: child,
+        );
+      },
+    );
+  }
+
+  Widget _categoryHeader(CommandCategory cat, int count, bool expanded) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      color: scheme.surfaceContainerHighest,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-      child: Row(
-        children: [
-          Text(cat.icon, style: const TextStyle(fontSize: 14)),
-          const SizedBox(width: 6),
-          Text(
-            cat.name,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: scheme.onSurfaceVariant,
-            ),
+    // 分类头固定高度，用于计算列表偏移
+    return SizedBox(
+      height: _headerHeight,
+      child: InkWell(
+        onTap: () => setState(() {
+          if (!_expandedCats.remove(cat.id)) _expandedCats.add(cat.id);
+        }),
+        child: Container(
+          width: double.infinity,
+          color: scheme.surfaceContainerHighest,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(
+            children: [
+              Text(cat.icon, style: const TextStyle(fontSize: 14)),
+              const SizedBox(width: 6),
+              Text(
+                cat.name,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '$count',
+                style: TextStyle(fontSize: 12, color: scheme.outline),
+              ),
+              const Spacer(),
+              Icon(
+                expanded ? Icons.expand_less : Icons.expand_more,
+                size: 18,
+                color: scheme.outline,
+              ),
+            ],
           ),
-          const SizedBox(width: 6),
-          Text(
-            '$count',
-            style: TextStyle(fontSize: 12, color: scheme.outline),
-          ),
-        ],
+        ),
       ),
     );
   }
 
   Widget _commandTile(LinuxCommand cmd) {
     final scheme = Theme.of(context).colorScheme;
-    return ListTile(
-      dense: true,
-      leading: Container(
-        width: 34,
-        height: 34,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: scheme.primary.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          cmd.name.characters.first,
-          style: TextStyle(
-            color: scheme.primary,
-            fontWeight: FontWeight.bold,
-            fontSize: 15,
+
+    return SizedBox(
+      height: _tileHeight,
+      child: ListTile(
+        dense: true,
+        leading: Container(
+          width: 34,
+          height: 34,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: scheme.primary.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Text(
+            cmd.name.characters.first,
+            style: TextStyle(
+              color: scheme.primary,
+              fontWeight: FontWeight.bold,
+              fontSize: 15,
+            ),
           ),
         ),
-      ),
-      title: Text(
-        cmd.name,
-        style: const TextStyle(
-          fontWeight: FontWeight.w600,
-          fontFamily: 'monospace',
+        title: Text(
+          cmd.name,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontFamily: 'monospace',
+          ),
         ),
+        subtitle: Text(
+          cmd.function,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12),
+        ),
+        onTap: () => _openCommand(cmd),
       ),
-      subtitle: Text(
-        cmd.function,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12),
-      ),
-      onTap: () => _openCommand(cmd),
     );
   }
 
@@ -337,7 +454,7 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 24),
             FilledButton.icon(
-              onPressed: () => Scaffold.of(context).openDrawer(),
+              onPressed: _openDrawer,
               icon: const Icon(Icons.menu),
               label: const Text('打开命令列表'),
             ),
