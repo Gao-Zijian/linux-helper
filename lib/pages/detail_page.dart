@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/command.dart';
@@ -17,17 +19,57 @@ class CommandDetailView extends StatefulWidget {
 class _CommandDetailViewState extends State<CommandDetailView> {
   final _scrollCtrl = ScrollController();
 
+  // 自定义滚动条：长度固定，位置随滚动变化，静止后隐藏
+  static const _thumbH = 56.0;
+  bool _barVisible = false;
+  double _progress = 0;
+  Timer? _hideTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollCtrl.addListener(_onScrollChanged);
+  }
+
+  void _onScrollChanged() {
+    if (!_scrollCtrl.hasClients) return;
+    final pos = _scrollCtrl.position;
+    if (pos.maxScrollExtent <= 0) return;
+    final p = (pos.pixels / pos.maxScrollExtent).clamp(0.0, 1.0);
+    if ((p - _progress).abs() > 0.001 && mounted) {
+      setState(() => _progress = p);
+    }
+  }
+
+  bool _onScrollNotification(ScrollNotification n) {
+    if (n is ScrollUpdateNotification || n is ScrollStartNotification) {
+      if (!mounted) return false;
+      if (!_barVisible) setState(() => _barVisible = true);
+      _hideTimer?.cancel();
+      _hideTimer = Timer(const Duration(milliseconds: 1200), () {
+        if (mounted) setState(() => _barVisible = false);
+      });
+    }
+    return false;
+  }
+
   @override
   void didUpdateWidget(covariant CommandDetailView oldWidget) {
     super.didUpdateWidget(oldWidget);
     // 切换到另一条命令时滚动位置归顶
-    if (oldWidget.command.name != widget.command.name) {
+    if (oldWidget.command.name != widget.command.name && mounted) {
       _scrollCtrl.jumpTo(0);
+      setState(() {
+        _progress = 0;
+        _barVisible = false;
+      });
     }
   }
 
   @override
   void dispose() {
+    _hideTimer?.cancel();
+    _scrollCtrl.removeListener(_onScrollChanged);
     _scrollCtrl.dispose();
     super.dispose();
   }
@@ -37,134 +79,198 @@ class _CommandDetailViewState extends State<CommandDetailView> {
     final scheme = Theme.of(context).colorScheme;
     final category = CategoryId.of(widget.command.category);
 
-    return Scrollbar(
-      controller: _scrollCtrl,
-      thumbVisibility: false, // 不滑动时隐藏，滚动时才显示
-      child: ListView(
-        controller: _scrollCtrl,
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
-        children: [
-        // 左上角：命令名（大号加粗）+ 分类
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final viewH = constraints.maxHeight;
+        final thumbTop = _progress * (viewH - _thumbH).clamp(0.0, double.infinity);
+
+        return Stack(
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            NotificationListener<ScrollNotification>(
+              onNotification: _onScrollNotification,
+              child: ListView(
+                controller: _scrollCtrl,
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
                 children: [
-                  Text(
-                    widget.command.name,
-                    style: const TextStyle(
-                      fontSize: 34,
-                      fontWeight: FontWeight.bold,
-                      fontFamily: 'monospace',
-                      letterSpacing: 0.5,
+                  // 左上角：命令名（大号加粗）+ 分类
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.command.name,
+                              style: const TextStyle(
+                                fontSize: 34,
+                                fontWeight: FontWeight.bold,
+                                fontFamily: 'monospace',
+                                letterSpacing: 0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${category.icon} ${category.name}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+
+                  // 功能（一句话描述）
+                  _sectionTitle(context, '功能'),
+                  _card(
+                    context,
+                    Text(
+                      widget.command.function,
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 1.5,
+                        fontWeight: FontWeight.w500,
+                        color: scheme.onSurface,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${category.icon} ${category.name}',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: scheme.onSurfaceVariant,
+
+                  // 基本用法（Markdown）
+                  if (widget.command.basicUsage.isNotEmpty) ...[
+                    _sectionTitle(context, '基本用法'),
+                    _card(
+                      context,
+                      MarkdownBlock(text: widget.command.basicUsage),
                     ),
-                  ),
+                  ],
+
+                  // 常用选项（flag 代码块 + 普通正文解释）
+                  if (widget.command.options.isNotEmpty) ...[
+                    _sectionTitle(context, '常用选项'),
+                    _card(
+                      context,
+                      _buildOptions(context, widget.command.options),
+                    ),
+                  ],
+
+                  // 常用用法示例（Markdown）
+                  if (widget.command.examples.isNotEmpty) ...[
+                    _sectionTitle(context, '常用用法示例'),
+                    _card(
+                      context,
+                      MarkdownBlock(text: widget.command.examples),
+                    ),
+                  ],
                 ],
               ),
             ),
-          ],
-        ),
-        const SizedBox(height: 20),
 
-        // 功能（一句话描述）
-        _sectionTitle(context, '功能'),
-        _card(
-          context,
-          Text(
-            widget.command.function,
-            style: TextStyle(
-              fontSize: 15,
-              height: 1.5,
-              fontWeight: FontWeight.w500,
-              color: scheme.onSurface,
+            // 右侧固定长度滚动指示器：滑动时显示、静止后隐藏
+            Positioned(
+              right: 2,
+              top: thumbTop,
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _barVisible ? 1.0 : 0.0,
+                  duration: const Duration(milliseconds: 200),
+                  child: Container(
+                    width: 4,
+                    height: _thumbH,
+                    decoration: BoxDecoration(
+                      color: const Color(0x99000000),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ),
-
-        // 基本用法（Markdown）
-        if (widget.command.basicUsage.isNotEmpty) ...[
-          _sectionTitle(context, '基本用法'),
-          _card(
-            context,
-            MarkdownBlock(text: widget.command.basicUsage),
-          ),
-        ],
-
-        // 常用选项（Markdown 列表 → flag chip + 说明）
-        if (widget.command.options.isNotEmpty) ...[
-          _sectionTitle(context, '常用选项'),
-          _card(
-            context,
-            _buildOptions(context, widget.command.options),
-          ),
-        ],
-
-        // 常用用法示例（Markdown）
-        if (widget.command.examples.isNotEmpty) ...[
-          _sectionTitle(context, '常用用法示例'),
-          _card(
-            context,
-            MarkdownBlock(text: widget.command.examples),
-          ),
-        ],
-      ],
-      ),
+          ],
+        );
+      },
     );
   }
 
-  // ---------------- 选项区：代码块样式，选项间留白 ----------------
+  // ---------------- 选项区：flag 灰白代码块 + 解释普通正文 ----------------
   Widget _buildOptions(BuildContext context, String markdown) {
-    const optionColor = Color(0xFF555555); // 统一灰色
+    const textColor = Color(0xFF333333); // 解释：普通正文色
+    const flagColor = Color(0xFF444444); // flag：代码块内文字色
     final widgets = <Widget>[];
-    final lines = markdown.split('\n');
 
-    for (final raw in lines) {
+    for (final raw in markdown.split('\n')) {
       final trimmed = raw.trim();
       if (trimmed.isEmpty) continue;
 
-      String content;
-      if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
-        // 列表项：去掉 "- " 前缀
-        content = trimmed.substring(2);
-      } else {
-        // 尾注段落等普通行
-        content = trimmed;
-      }
-      // 去掉行内代码反引号，保留文字本身
-      content = content.replaceAllMapped(
+      final isList = trimmed.startsWith('- ') || trimmed.startsWith('* ');
+      final content = isList ? trimmed.substring(2) : trimmed;
+      final plain = content.replaceAllMapped(
         RegExp(r'`([^`]+)`'),
         (m) => m.group(1) ?? '',
       );
 
+      if (!isList) {
+        // 尾注段落：整段普通正文
+        widgets.add(Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Text(
+            plain,
+            style: const TextStyle(fontSize: 14, height: 1.6, color: textColor),
+          ),
+        ));
+        continue;
+      }
+
+      // 以中文冒号（或英文冒号）分隔 flag 与解释
+      var sep = content.indexOf('：');
+      if (sep == -1) sep = content.indexOf(':');
+      final flagText = (sep == -1 ? content : content.substring(0, sep))
+          .replaceAll('`', '')
+          .trim();
+      final desc = sep == -1 ? '' : content.substring(sep + 1).trim();
+
       widgets.add(Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF7F7F7),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFFD9D9D9)),
-          ),
-          child: SelectableText(
-            content,
-            style: const TextStyle(
-              fontSize: 13.5,
-              height: 1.5,
-              fontFamily: 'monospace',
-              color: optionColor,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // flag：灰白代码块效果
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 170),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF7F7F7),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: const Color(0xFFD9D9D9)),
+                ),
+                child: Text(
+                  flagText,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    height: 1.4,
+                    fontFamily: 'monospace',
+                    color: flagColor,
+                  ),
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: 10),
+            // 解释：普通正文样式
+            Expanded(
+              child: Text(
+                desc,
+                style: const TextStyle(
+                  fontSize: 14,
+                  height: 1.6,
+                  color: textColor,
+                ),
+              ),
+            ),
+          ],
         ),
       ));
     }
