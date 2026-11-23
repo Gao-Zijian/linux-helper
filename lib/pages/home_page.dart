@@ -496,7 +496,7 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 8),
             Text(
-              '共收录 $totalCommands 条常用 Linux 命令，支持离线查阅。\n从屏幕左侧 1/3 区域右划，或点左上角菜单打开命令列表。',
+              '共收录 $totalCommands 条常用 Linux 命令，支持离线查阅。',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14,

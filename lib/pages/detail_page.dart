@@ -194,83 +194,29 @@ class _CommandDetailViewState extends State<CommandDetailView> {
     );
   }
 
-  // ---------------- 选项区：flag 灰白代码块 + 解释普通正文 ----------------
+  // ---------------- 选项区：单段文字流（flag 灰白块 + 冒号 + 解释顶格） ----------------
   Widget _buildOptions(BuildContext context, String markdown) {
-    const textColor = Color(0xFF333333); // 解释：普通正文色
-    const flagColor = Color(0xFF444444); // flag：代码块内文字色
     final widgets = <Widget>[];
 
     for (final raw in markdown.split('\n')) {
       final trimmed = raw.trim();
       if (trimmed.isEmpty) continue;
 
-      final isList = trimmed.startsWith('- ') || trimmed.startsWith('* ');
-      final content = isList ? trimmed.substring(2) : trimmed;
-      final plain = content.replaceAllMapped(
-        RegExp(r'`([^`]+)`'),
-        (m) => m.group(1) ?? '',
-      );
+      // 去掉无序列表前缀；保留反引号，交给 inlineRichText 渲染成灰白块
+      final content =
+          (trimmed.startsWith('- ') || trimmed.startsWith('* '))
+              ? trimmed.substring(2)
+              : trimmed;
 
-      if (!isList) {
-        // 尾注段落：整段普通正文
-        widgets.add(Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Text(
-            plain,
-            style: const TextStyle(fontSize: 14, height: 1.6, color: textColor),
-          ),
-        ));
-        continue;
-      }
-
-      // 以中文冒号（或英文冒号）分隔 flag 与解释
-      var sep = content.indexOf('：');
-      if (sep == -1) sep = content.indexOf(':');
-      final flagText = (sep == -1 ? content : content.substring(0, sep))
-          .replaceAll('`', '')
-          .trim();
-      final desc = sep == -1 ? '' : content.substring(sep + 1).trim();
-
+      // 整段一个文字流：flag 灰白块、冒号、解释顺序排列，
+      // 换行时顶格对齐（不缩进），inlineRichText 自动处理反引号高亮
       widgets.add(Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // flag：灰白代码块效果
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 170),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF7F7F7),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: const Color(0xFFD9D9D9)),
-                ),
-                child: Text(
-                  flagText,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    height: 1.4,
-                    fontFamily: 'monospace',
-                    color: flagColor,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            // 解释：普通正文样式
-            Expanded(
-              child: Text(
-                desc,
-                style: const TextStyle(
-                  fontSize: 14,
-                  height: 1.6,
-                  color: textColor,
-                ),
-              ),
-            ),
-          ],
+        padding: const EdgeInsets.only(bottom: 12), // 选项间一个空行间距
+        child: MarkdownBlock.inlineRichText(
+          context,
+          content,
+          fontSize: 14,
+          height: 1.6,
         ),
       ));
     }
