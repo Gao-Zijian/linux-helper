@@ -5,20 +5,45 @@ import '../widgets/markdown_block.dart';
 
 /// 命令详情内容（嵌入主 Scaffold 的 body 中，不单独建路由，
 /// 从而保证左侧抽屉命令列表在任意界面都能划出）
-class CommandDetailView extends StatelessWidget {
+class CommandDetailView extends StatefulWidget {
   const CommandDetailView({super.key, required this.command});
 
   final LinuxCommand command;
 
   @override
+  State<CommandDetailView> createState() => _CommandDetailViewState();
+}
+
+class _CommandDetailViewState extends State<CommandDetailView> {
+  final _scrollCtrl = ScrollController();
+
+  @override
+  void didUpdateWidget(covariant CommandDetailView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 切换到另一条命令时滚动位置归顶
+    if (oldWidget.command.name != widget.command.name) {
+      _scrollCtrl.jumpTo(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final category = CategoryId.of(command.category);
+    final category = CategoryId.of(widget.command.category);
 
-    return ListView(
-      key: ValueKey(command.name), // 切换命令时重建列表，滚动位置归顶
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
-      children: [
+    return Scrollbar(
+      controller: _scrollCtrl,
+      thumbVisibility: false, // 不滑动时隐藏，滚动时才显示
+      child: ListView(
+        controller: _scrollCtrl,
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+        children: [
         // 左上角：命令名（大号加粗）+ 分类
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -28,7 +53,7 @@ class CommandDetailView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    command.name,
+                    widget.command.name,
                     style: const TextStyle(
                       fontSize: 34,
                       fontWeight: FontWeight.bold,
@@ -56,7 +81,7 @@ class CommandDetailView extends StatelessWidget {
         _card(
           context,
           Text(
-            command.function,
+            widget.command.function,
             style: TextStyle(
               fontSize: 15,
               height: 1.5,
@@ -67,36 +92,37 @@ class CommandDetailView extends StatelessWidget {
         ),
 
         // 基本用法（Markdown）
-        if (command.basicUsage.isNotEmpty) ...[
+        if (widget.command.basicUsage.isNotEmpty) ...[
           _sectionTitle(context, '基本用法'),
           _card(
             context,
-            MarkdownBlock(text: command.basicUsage),
+            MarkdownBlock(text: widget.command.basicUsage),
           ),
         ],
 
         // 常用选项（Markdown 列表 → flag chip + 说明）
-        if (command.options.isNotEmpty) ...[
+        if (widget.command.options.isNotEmpty) ...[
           _sectionTitle(context, '常用选项'),
           _card(
             context,
-            _buildOptions(context, command.options),
+            _buildOptions(context, widget.command.options),
           ),
         ],
 
         // 常用用法示例（Markdown）
-        if (command.examples.isNotEmpty) ...[
+        if (widget.command.examples.isNotEmpty) ...[
           _sectionTitle(context, '常用用法示例'),
           _card(
             context,
-            MarkdownBlock(text: command.examples),
+            MarkdownBlock(text: widget.command.examples),
           ),
         ],
       ],
+      ),
     );
   }
 
-  // ---------------- 选项区：统一灰色、无缩进、选项间留白 ----------------
+  // ---------------- 选项区：代码块样式，选项间留白 ----------------
   Widget _buildOptions(BuildContext context, String markdown) {
     const optionColor = Color(0xFF555555); // 统一灰色
     final widgets = <Widget>[];
@@ -122,12 +148,22 @@ class CommandDetailView extends StatelessWidget {
 
       widgets.add(Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: Text(
-          content,
-          style: const TextStyle(
-            fontSize: 14,
-            height: 1.6,
-            color: optionColor,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF7F7F7),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFFD9D9D9)),
+          ),
+          child: SelectableText(
+            content,
+            style: const TextStyle(
+              fontSize: 13.5,
+              height: 1.5,
+              fontFamily: 'monospace',
+              color: optionColor,
+            ),
           ),
         ),
       ));
