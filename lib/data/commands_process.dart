@@ -1105,7 +1105,7 @@ bash: fg: job control turned off
 说明：set +m 关闭了作业监控模式，fg 报错退出。交互式 bash 默认开启作业控制，正常终端里通常不会遇到；若要恢复，用 set -m 重新开启。''',
   ),
   LinuxCommand(
-    name: '用左右方向键滚动进程列表，或按 p 切换显示完整路径',
+    name: 'htop',
     category: CategoryId.process,
     function: '以彩色全屏界面交互式地查看和管理进程及系统资源',
     basicUsage: '''```bash
@@ -1413,6 +1413,9 @@ htop 界面是彩色的、分栏的，能用鼠标操作，进程列表可横向
 
 ```bash
 htop
+# 按 F4 输入 nginx 回车过滤
+# 用上下键移动到目标进程，逐个按空格标记
+# 按 F9 选择 SIGTERM 并回车
 ```
 
 提示：标记后底部会显示已标记的数量，F9 会作用于所有标记进程；确认标记无误再发信号，避免误杀。
@@ -1423,6 +1426,7 @@ htop
 
 ```bash
 htop
+# 按 F2 → 选择 Meters → 用方向键和回车调整 → 选 Save 保存 → F10 退出设置
 ```
 
 下次启动时界面布局就会按这次的配置显示。
@@ -1433,6 +1437,7 @@ htop
 
 ```bash
 htop
+# 按 F3，输入 python，回车
 ```
 
 界面效果：命令行中含 python 的进程会被高亮，按 F3 跳到下一个。搜索不会隐藏其他进程，这是它与 F4 过滤的本质区别。
@@ -1443,6 +1448,7 @@ htop 保留了与 top 一致的单键排序快捷键，按完立刻重排，当�
 
 ```bash
 htop
+# 按 P 按 CPU 排序，按 M 按内存排序，按 T 按时间排序，按 I 反转方向
 ```
 
 **用方向键配合鼠标查看长命令行**
@@ -1451,6 +1457,7 @@ htop
 
 ```bash
 htop
+# 用左右方向键滚动进程列表，或按 p 切换显示完整路径
 ```
 
 按 p 能在程序名和完整路径之间切换，适合确认进程到底运行的是哪个目录下的可执行文件。
@@ -2584,7 +2591,7 @@ Written by David MacKenzie.
 第一行给出程序名与版本号，末尾是作者信息；排查不同机器的行为差异时，先确认版本很有帮助。''',
   ),
   LinuxCommand(
-    name: '重新登录后检查',
+    name: 'nohup',
     category: CategoryId.process,
     function: '忽略挂断信号运行命令并把输出保存到文件',
     basicUsage: '''```bash
@@ -2754,6 +2761,7 @@ nohup: ignoring input and appending output to \u0027/home/alice/nohup.out\u0027
 ssh user@server
 nohup ./deploy.sh > deploy.log 2>&1 &
 exit
+# 重新登录后检查
 pgrep -af deploy.sh
 ```
 
@@ -5103,7 +5111,7 @@ timeout (GNU coreutils) 9.4
 不同 coreutils 版本对 --foreground、--preserve-status 等选项的支持可能略有差异，遇到问题可先用 --help 确认。''',
   ),
   LinuxCommand(
-    name: '调整好后按 W',
+    name: 'top',
     category: CategoryId.process,
     function: '动态监视系统的处理器与内存使用情况及各进程资源占用',
     basicUsage: '''```bash
@@ -5419,6 +5427,7 @@ top
 
 ```bash
 top
+# 进入界面后按 P
 ```
 
 界面效果：
@@ -5437,6 +5446,7 @@ top
 
 ```bash
 top
+# 进入界面后按 k，再依次输入 4200 和 15
 ```
 
 提示与结果：
@@ -5454,6 +5464,7 @@ Signal to send (number or name): 15
 
 ```bash
 top
+# 进入界面后按 r，再依次输入 4200 和 10
 ```
 
 提示：
@@ -5471,6 +5482,7 @@ Renice value: 10
 
 ```bash
 top
+# 进入界面后按 1
 ```
 
 界面效果：
@@ -5490,6 +5502,7 @@ top
 
 ```bash
 top
+# 调整好后按 W
 ```
 
 提示：

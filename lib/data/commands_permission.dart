@@ -1301,7 +1301,7 @@ alice
 最后一行 alice 说明已经回到原用户。如果 chroot 时用了 --userspec 指定其他用户，返回的仍然是发起 chroot 的原用户，因为 chroot 只改变了子进程的根目录。''',
   ),
   LinuxCommand(
-    name: 'group: dev',
+    name: 'getfacl',
     category: CategoryId.permission,
     function: '显示文件的访问控制列表 ACL',
     basicUsage: '''```bash
@@ -1357,6 +1357,9 @@ getfacl notes.txt
 输出：
 
 ```
+# file: notes.txt
+# owner: alice
+# group: staff
 user::rw-
 group::r--
 other::r--
@@ -1375,6 +1378,9 @@ getfacl project/
 输出：
 
 ```
+# file: project/
+# owner: alice
+# group: dev
 user::rwx
 user:bob:rwx                #effective:r-x
 group::r-x
@@ -1439,6 +1445,9 @@ getfacl -a project/
 输出：
 
 ```
+# file: project/
+# owner: alice
+# group: dev
 user::rwx
 user:bob:rwx                #effective:r-x
 group::r-x
@@ -1457,6 +1466,9 @@ getfacl -d project/
 输出：
 
 ```
+# file: project/
+# owner: alice
+# group: dev
 default:user::rwx
 default:user:bob:rwx        #effective:r-x
 default:group::r-x
@@ -1475,6 +1487,9 @@ getfacl -E project/
 输出：
 
 ```
+# file: project/
+# owner: alice
+# group: dev
 user::rwx
 user:bob:rwx
 group::r-x
@@ -1501,6 +1516,9 @@ getfacl -e notes.txt
 输出：
 
 ```
+# file: notes.txt
+# owner: alice
+# group: staff
 user::rwx               #effective:rwx
 group::r--              #effective:r--
 other::r--              #effective:r--
@@ -1519,6 +1537,9 @@ getfacl -n notes.txt
 输出：
 
 ```
+# file: notes.txt
+# owner: 1000
+# group: 100
 user::rw-
 group::r--
 other::r--
@@ -1537,6 +1558,9 @@ getfacl -p /etc/hosts
 输出：
 
 ```
+# file: /etc/hosts
+# owner: root
+# group: root
 user::rw-
 group::r--
 other::r--
@@ -1555,10 +1579,16 @@ getfacl -R project/
 输出（节选）：
 
 ```
+# file: project/
+# owner: alice
+# group: dev
 user::rwx
 group::r-x
 other::r-x
 
+# file: project/report.txt
+# owner: alice
+# group: dev
 user::rw-
 user:bob:rw-
 group::r--
@@ -1579,6 +1609,9 @@ getfacl -t project/
 输出大致如下：
 
 ```
+# file: project/
+# owner: alice
+# group: dev
 USER   rwx     user:bob rwx      GROUP  r-x     group:guest r-x     mask::r-x    other::r-x
 USER   rwx     user:bob rwx      GROUP  r-x                         mask::r-x    other::---
 ```

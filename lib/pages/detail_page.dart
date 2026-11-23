@@ -16,6 +16,7 @@ class CommandDetailView extends StatelessWidget {
     final category = CategoryId.of(command.category);
 
     return ListView(
+      key: ValueKey(command.name), // 切换命令时重建列表，滚动位置归顶
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
       children: [
         // 左上角：命令名（大号加粗）+ 分类
@@ -95,93 +96,46 @@ class CommandDetailView extends StatelessWidget {
     );
   }
 
-  // ---------------- 选项区：解析 Markdown 列表 ----------------
+  // ---------------- 选项区：统一灰色、无缩进、选项间留白 ----------------
   Widget _buildOptions(BuildContext context, String markdown) {
+    const optionColor = Color(0xFF555555); // 统一灰色
     final widgets = <Widget>[];
     final lines = markdown.split('\n');
-    var i = 0;
 
-    while (i < lines.length) {
-      final trimmed = lines[i].trim();
+    for (final raw in lines) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) continue;
 
-      // 列表项：- `flag`：desc
+      String content;
       if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
-        final itemText = trimmed.substring(2);
-        final match =
-            RegExp(r'^`([^`]+)`\s*[：:]\s*([\s\S]+)$').firstMatch(itemText);
-        if (match != null) {
-          widgets.add(_optionRow(context, match.group(1)!, match.group(2)!));
-        } else {
-          // 没有 flag 格式的列表项，按普通行渲染
-          widgets.add(Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: MarkdownBlock.inlineRichText(context, itemText,
-                fontSize: 14, height: 1.5),
-          ));
-        }
-        i++;
-        continue;
+        // 列表项：去掉 "- " 前缀
+        content = trimmed.substring(2);
+      } else {
+        // 尾注段落等普通行
+        content = trimmed;
       }
+      // 去掉行内代码反引号，保留文字本身
+      content = content.replaceAllMapped(
+        RegExp(r'`([^`]+)`'),
+        (m) => m.group(1) ?? '',
+      );
 
-      // 空行跳过
-      if (trimmed.isEmpty) {
-        i++;
-        continue;
-      }
-
-      // 普通段落（选项区尾注等）
-      final para = <String>[];
-      while (i < lines.length &&
-          lines[i].trim().isNotEmpty &&
-          !lines[i].trim().startsWith('- ') &&
-          !lines[i].trim().startsWith('* ')) {
-        para.add(lines[i]);
-        i++;
-      }
       widgets.add(Padding(
-        padding: const EdgeInsets.only(top: 10),
-        child: MarkdownBlock.inlineRichText(context, para.join('\n'),
-            fontSize: 14, height: 1.6),
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Text(
+          content,
+          style: const TextStyle(
+            fontSize: 14,
+            height: 1.6,
+            color: optionColor,
+          ),
+        ),
       ));
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: widgets,
-    );
-  }
-
-  Widget _optionRow(BuildContext context, String flag, String desc) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            constraints: const BoxConstraints(minWidth: 90),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              flag,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: scheme.primary,
-                fontFamily: 'monospace',
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: MarkdownBlock.inlineRichText(context, desc,
-                fontSize: 14, height: 1.5),
-          ),
-        ],
-      ),
     );
   }
 

@@ -2153,7 +2153,7 @@ extern "C" int add(int a, int b);
 这里有两处要点：最终链接必须由 g++ 完成，才能自动带上 C++ 标准库（若用 gcc 来链接，会报找不到 C++ 标准库符号的错误）；C 函数要用 `extern "C"` 声明，关闭 C++ 的名字改编，否则链接时找不到对应的符号。简单原则就是：只要最终产物里含 C++ 代码，就用 g++ 做最后一步链接。''',
   ),
   LinuxCommand(
-    name: '1 "hello.c"',
+    name: 'gcc',
     category: CategoryId.package,
     function: '把 C 语言源代码编译链接成可执行文件或目标文件',
     basicUsage: '''```bash
@@ -2257,6 +2257,10 @@ head -5 hello.i
 输出（节选，具体内容因环境和源文件而异）：
 
 ```
+# 0 "hello.c"
+# 0 "<built-in>"
+# 0 "<command-line>"
+# 1 "hello.c"
 ```
 
 预处理结果里以 `#` 开头的是行号标记，用来标明各段代码原本来自哪个文件。原本的 `#include` 已被替换成头文件的实际内容，宏也完成了展开。加 `-o` 是把结果存入文件，否则会直接打印到终端。

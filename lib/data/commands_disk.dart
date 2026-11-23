@@ -1261,7 +1261,7 @@ e2fsck -C 0 /dev/sdb1
 输出中会出现随检查推进的进度条，检查结束后再显示各阶段结果与统计。''',
   ),
   LinuxCommand(
-    name: '在 Command (m for help): 提示符下输入',
+    name: 'fdisk',
     category: CategoryId.disk,
     function: '查看和编辑磁盘分区表',
     basicUsage: '''```bash
@@ -1470,6 +1470,7 @@ Command (m for help):
 在提示符下输入 m，会列出所有交互命令及其含义，是熟悉界面的第一站。
 
 ```bash
+# 在 Command (m for help): 提示符下输入
 m
 ```
 
@@ -1513,6 +1514,7 @@ Help:
 p 把内存中的分区表显示出来，只读且安全，每次改动后都应调用它复核。
 
 ```bash
+# 在 Command (m for help): 提示符下输入
 p
 ```
 
@@ -1537,6 +1539,7 @@ Device     Boot Start      End  Sectors Size Id Type
 o 建立空的 DOS/MBR 表，紧接着用 n 新建分区。下面完整展示各提示的含义与应答过程，这是 fdisk 交互的核心。
 
 ```bash
+# 依次在提示符下输入
 o
 n
 p
@@ -1573,6 +1576,7 @@ Created a new partition 1 of type \u0027Linux\u0027 and of size 20 GiB.
 g 建立空的 GPT 表，适合大容量磁盘和 UEFI 启动的机器。与 MBR 不同，GPT 下用 n 新建分区时不再询问主分区/扩展分区，分区号范围扩大到 1-128。
 
 ```bash
+# 在 Command (m for help): 提示符下输入
 g
 n
 1
@@ -1601,6 +1605,7 @@ Created a new partition 1 of type \u0027Linux filesystem\u0027 and of size 512 M
 t 用来修改分区的类型标识，紧接着输入分区号；记住类型码有困难时，输入 L 可列出全部类型代码与名称。
 
 ```bash
+# 在 Command (m for help): 提示符下输入
 t
 1
 L
@@ -1630,6 +1635,7 @@ Changed type of partition \u0027Linux\u0027 to \u0027Linux swap / Solaris\u0027.
 l 单独使用会打印完整的类型代码表，适合在规划分区布局时查阅。
 
 ```bash
+# 在 Command (m for help): 提示符下输入
 l
 ```
 
@@ -1640,6 +1646,7 @@ l
 d 删除指定分区，输入分区号即可。删除只作用于内存中的布局，w 之前不会真正写盘。
 
 ```bash
+# 在 Command (m for help): 提示符下输入
 d
 2
 p
@@ -1665,6 +1672,7 @@ Device     Boot Start      End  Sectors Size Id Type
 a 切换分区的活动（bootable）标志，在 MBR 磁盘上标明由哪个主分区引导系统。
 
 ```bash
+# 在 Command (m for help): 提示符下输入
 a
 1
 p
@@ -1689,6 +1697,7 @@ Device     Boot Start      End  Sectors Size Id Type
 w 把内存中的全部分区改动写入磁盘并退出 fdisk，是唯一让修改真正生效的命令。
 
 ```bash
+# 在 Command (m for help): 提示符下输入
 w
 ```
 
@@ -1707,6 +1716,7 @@ Syncing disks.
 q 直接退出且不保存任何改动，是发现错误后安全收场的手段。
 
 ```bash
+# 在 Command (m for help): 提示符下输入
 q
 ```
 
@@ -1717,6 +1727,7 @@ q
 x 进入专家菜单，其中 f 可修正分区表条目的顺序（即排序），r 返回主菜单，v 校验分区表。这些功能面向高级场景，普通操作用不到。
 
 ```bash
+# 在 Command (m for help): 提示符下输入
 x
 m
 f
@@ -2665,7 +2676,7 @@ tmpfs on /run type tmpfs (rw,nosuid,nodev,size=805316k)
 每一行对应一个挂载，字段含义逐项说明如下。以第一行 `/dev/sda1 on / type ext4 (rw,relatime)` 为例：第一段 `/dev/sda1` 是挂载源，即提供该文件系统的设备（也可能是 UUID、标签、远程地址或 tmpfs 之类的名称）；关键字 `on` 之后的 `/` 是挂载点，也就是这个文件系统接入目录树的位置；关键字 `type` 之后的 `ext4` 是文件系统类型；最后括号里的 `rw,relatime` 是本次挂载生效的选项，这里表示可读写、按 relatime 策略更新访问时间。再如 `/dev/sdb1 on /mnt/data type ext4 (rw,noatime)` 表示 sdb1 挂到了 /mnt/data，类型 ext4，选项里带 noatime，说明禁用了访问时间更新。像 `proc on /proc type proc (...)` 这类是内核提供的虚拟文件系统，并不对应真实磁盘。''',
   ),
   LinuxCommand(
-    name: '在 (parted) 提示符下输入',
+    name: 'parted',
     category: CategoryId.disk,
     function: '创建和管理磁盘的分区表与分区',
     basicUsage: '''```bash
@@ -2932,6 +2943,7 @@ parted /dev/sdb unit GiB print
 select 可在 parted 会话里换到另一块盘继续操作，省去反复退出的麻烦。
 
 ```bash
+# 在 (parted) 提示符下输入
 select /dev/sdc
 print
 ```
@@ -2983,6 +2995,7 @@ parted -a optimal /dev/sdb mkpart primary ext4 1MiB 50GiB
 quit 让 parted 正常退出。
 
 ```bash
+# 在 (parted) 提示符下输入
 quit
 ```
 

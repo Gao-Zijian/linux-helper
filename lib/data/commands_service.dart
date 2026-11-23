@@ -2,7 +2,7 @@ import '../models/command.dart';
 
 final List<LinuxCommand> serviceCommands = [
   LinuxCommand(
-    name: 'mail root 0',
+    name: 'at',
     category: CategoryId.service,
     function: '在指定时间一次性执行任务',
     basicUsage: '''```bash
@@ -175,6 +175,8 @@ at -c 1
 
 ```
 #!/bin/sh
+# atrun uid=0 gid=0
+# mail root 0
 umask 22
 SHELL=/bin/bash; export SHELL
 HOME=/root; export HOME
@@ -243,7 +245,7 @@ job 6 at Mon Jan 15 10:30:00 2024
 202401151030 被拆解为 2024 年、01 月、15 日、10 时、30 分。使用 -t 时命令行上不再另写时间，作业号继续递增到 6。这种写法省去了解析自然语言的开销，在脚本里按固定格式拼接时间字符串时特别顺手。''',
   ),
   LinuxCommand(
-    name: '星期日既可写 0 也可写 7',
+    name: 'crontab',
     category: CategoryId.service,
     function: '管理用户的周期性定时任务表',
     basicUsage: '''```bash
@@ -292,6 +294,7 @@ crontab -l
 输出：
 
 ```
+# 每天凌晨 2 点做一次全量备份
 0 2 * * * /usr/local/bin/backup.sh >> /var/log/backup.log 2>&1
 MAILTO=ops@example.com
 */5 * * * * /usr/bin/curl -fsS http://localhost/health >/dev/null
@@ -383,6 +386,7 @@ sudo crontab -u alice -l
 输出：
 
 ```
+# 业务健康检查
 */10 * * * * /home/alice/bin/check.sh >> /home/alice/logs/check.log 2>&1
 MAILTO=alice@example.com
 0 9 * * 1-5 /home/alice/bin/report.sh
@@ -401,10 +405,15 @@ crontab -l
 输出：
 
 ```
+# 分钟用逗号列多个值，小时用连字符表示范围
 0,30 8-18 * * 1-5 /usr/local/bin/poll.sh
+# 斜杠表示步长，每 15 分钟一次
 */15 * * * * /usr/local/bin/heartbeat.sh
+# 每月 1 日和 15 日的 4 点 5 分
 5 4 1,15 * * /usr/local/bin/report.sh
+# 月份和星期可用英文前三字母
 0 5 * jan,jul mon /usr/local/bin/seasonal.sh
+# 星期日既可写 0 也可写 7
 45 2 * * 7 /usr/local/bin/weekly.sh
 ```
 

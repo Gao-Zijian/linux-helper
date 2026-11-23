@@ -53,17 +53,28 @@ def parse_md_file(filepath: str) -> dict:
     sections = {}
     current_section = None
     current_lines = []
+    in_code = False  # 跟踪 ``` 代码块，避免把代码里的 # 行误判为标题/小节
 
     for line in content.split('\n'):
-        if line.startswith('# ') and not line.startswith('## '):
-            name = line[2:].strip()
+        stripped = line.lstrip()
+
+        # 代码块开关（``` 或 ```bash 等）
+        if stripped.startswith('```'):
+            in_code = not in_code
+            current_lines.append(line)
             continue
-        if line.startswith('## '):
-            if current_section is not None:
-                sections[current_section] = '\n'.join(current_lines).strip()
-            current_section = line[3:].strip()
-            current_lines = []
-            continue
+
+        if not in_code:
+            # 只在第一行的 # 标题处取命令名，忽略代码块内的 # 注释
+            if not name and line.startswith('# ') and not line.startswith('## '):
+                name = line[2:].strip()
+                continue
+            if line.startswith('## '):
+                if current_section is not None:
+                    sections[current_section] = '\n'.join(current_lines).strip()
+                current_section = line[3:].strip()
+                current_lines = []
+                continue
         current_lines.append(line)
 
     if current_section is not None:

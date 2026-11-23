@@ -222,7 +222,7 @@ arp --numeric --device eth0
 该命令等同于 `arp -n -i eth0`，只以数字形式显示 eth0 上的缓存条目。类似的还有 --verbose、--hw-type、--use-device 和 --file，分别对应 -v、-H、-D 和 -f。''',
   ),
   LinuxCommand(
-    name: 'Netscape HTTP Cookie File',
+    name: 'curl',
     category: CategoryId.network,
     function: '在命令行发起网络请求并按用户意图传输数据',
     basicUsage: '''```bash
@@ -554,6 +554,7 @@ curl -b cookies.txt https://example.com/dashboard
 第一条把服务器 Set-Cookie 的内容写入 cookies.txt，第二条读取该文件携带 Cookie。cookies.txt 内容大致如下：
 
 ```
+# Netscape HTTP Cookie File
 .example.com  TRUE  /  FALSE  1705315200  session  abc123def456
 ```
 
