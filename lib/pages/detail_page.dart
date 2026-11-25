@@ -22,6 +22,7 @@ class _CommandDetailViewState extends State<CommandDetailView> {
   // 自定义滚动条：长度固定，位置随滚动变化，静止后隐藏
   static const _thumbH = 56.0;
   bool _barVisible = false;
+  bool _showToTop = false; // 离开顶部时显示置顶按钮
   double _progress = 0;
   Timer? _hideTimer;
 
@@ -34,11 +35,24 @@ class _CommandDetailViewState extends State<CommandDetailView> {
   void _onScrollChanged() {
     if (!_scrollCtrl.hasClients) return;
     final pos = _scrollCtrl.position;
+    // 离开顶部（超过约 200px）才显示置顶按钮
+    final shouldShow = pos.pixels > 200;
+    if (shouldShow != _showToTop && mounted) {
+      setState(() => _showToTop = shouldShow);
+    }
     if (pos.maxScrollExtent <= 0) return;
     final p = (pos.pixels / pos.maxScrollExtent).clamp(0.0, 1.0);
     if ((p - _progress).abs() > 0.001 && mounted) {
       setState(() => _progress = p);
     }
+  }
+
+  void _scrollToTop() {
+    _scrollCtrl.animateTo(
+      0,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   bool _onScrollNotification(ScrollNotification n) {
@@ -62,6 +76,7 @@ class _CommandDetailViewState extends State<CommandDetailView> {
       setState(() {
         _progress = 0;
         _barVisible = false;
+        _showToTop = false;
       });
     }
   }
@@ -184,6 +199,26 @@ class _CommandDetailViewState extends State<CommandDetailView> {
                       color: const Color(0x99000000),
                       borderRadius: BorderRadius.circular(2),
                     ),
+                  ),
+                ),
+              ),
+            ),
+
+            // 右下角置顶按钮：置顶时隐藏，否则显示
+            Positioned(
+              right: 16,
+              bottom: 20,
+              child: AnimatedOpacity(
+                opacity: _showToTop ? 1.0 : 0.0,
+                duration: const Duration(milliseconds: 200),
+                child: IgnorePointer(
+                  ignoring: !_showToTop,
+                  child: FloatingActionButton.small(
+                    heroTag: 'scroll_to_top',
+                    onPressed: _scrollToTop,
+                    backgroundColor: scheme.primary,
+                    foregroundColor: Colors.white,
+                    child: const Icon(Icons.keyboard_arrow_up, size: 26),
                   ),
                 ),
               ),
