@@ -52,6 +52,8 @@ class CategoryId {
   static const package = 'package';
   static const service = 'service';
   static const shell = 'shell';
+  static const monitor = 'monitor';
+  static const build = 'build';
 
   static const all = [
     CommandCategory(file, '文件与目录', '📁'),
@@ -67,6 +69,8 @@ class CategoryId {
     CommandCategory(package, '软件包管理', '📦'),
     CommandCategory(service, '系统服务', '🔧'),
     CommandCategory(shell, 'Shell 内建', '🐚'),
+    CommandCategory(monitor, '系统监控与排障', '📊'),
+    CommandCategory(build, '编译与构建', '🔨'),
   ];
 
   /// 根据 id 找分类中文名

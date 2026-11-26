@@ -522,6 +522,228 @@ No Plan.
 远程查询的显示格式与本地长格式类似，信息由对方的 finger 服务返回，因此具体字段可能随服务器配置而变化。这里显式加上了 -l，因为它是唯一会被转发给远程服务的选项，其他选项只对本地显示起作用。''',
   ),
   LinuxCommand(
+    name: 'gpasswd',
+    category: CategoryId.user,
+    function: '管理 /etc/group 与 /etc/gshadow 中的组密码与成员',
+    basicUsage: '''```bash
+gpasswd [选项] 组名
+```
+
+gpasswd 用来维护一个组的相关信息，包括谁是普通成员、谁是管理员、以及这个组有没有密码。每个组都可以有成员、管理员和密码这三项内容，命令直接改动系统中保存组信息的两个文件，因此改动会立即反映到整个系统上。
+
+最常用的操作是增删成员。加上 -a 再给出用户名，就把这个人加入指定的组；加上 -d 再给出用户名，就把他从组里移除。这两个操作只影响目标组，不会动用户的主组，也不会改变他加入的其他组。想一次性把组成员整体换成一份新的名单，可以用 -M，后面给出以逗号分隔的用户列表。这个做法会把原有的成员全部替换掉，没写进列表的人都会退出该组，因此在使用前要确认名单完整。
+
+管理员是另一类角色。用 -A 可以指定一个或多个组管理员，他们虽然不是系统管理员，却有权对这个组的成员进行增删，也就是说，被指定的用户以后可以自己用 -a 和 -d 管理这个组，不必每次都找 root。这在小组协作中很实用，把管理权下放给组长，既方便又不用给出过高的系统权限。
+
+组密码是这项工具的传统功能。不带任何选项、只给出组名运行时，命令会提示输入并确认新密码，为这个组设置口令。设置了密码之后，组的成员用 newgrp 切换到这个组时不需要再输入口令，而非成员则需要提供正确密码才能加入。这样一来，临时需要某个组权限的人，只要知道密码就能切换过去。不过组密码本身存在天然的弱点，因为知道密码的人不止一个，口令一旦扩散就难以收回，所以现代系统里更多是直接把用户加入组，而不是依赖组密码。
+
+-R 用来限制组的访问，执行后组密码字段会被设为不可用的标记，只有组成员才有机会用 newgrp 切换到这个组。-r 则是彻底移除组密码，让密码字段变空，效果同样是只允许成员加入。两者的语义有细微区别，但共同点都是收紧通过口令加入组这条路。设置或解除这些保护通常需要 root 权限，普通用户只有在被指定为组管理员时，才能对成员名册做有限的改动。
+
+命令只处理保存在本机的那两个组文件，对于来自网络目录服务的组无能为力。遇到这种情况，需要到相应的目录服务服务器上去改。改动完成后，通常用查看组信息的手段确认结果，比如在组记录里检查成员列表有没有更新，或者在组的安全记录里看密码字段变成了什么。还有一点要留意，除了 -A 和 -M 可以配合使用之外，其余选项一般不能混在一条命令里同时执行。''',
+    options: '''- `-a`：把指定用户加入目标组。后面跟一个用户名，执行后该用户会出现在这个组的成员列表里，属于附加组性质，不影响他在账户记录中定义的主组。
+
+- `-d`：把指定用户从目标组移除。后面跟一个用户名，执行后该用户不再属于这个组，也不会再通过这个组获得相应的权限。
+
+- `-M`：一次性设置组的完整成员列表。后面是以逗号分隔的用户名列表，执行后原有成员会被这份列表整体替换，没有列出来的用户都会退出该组。
+
+- `-A`：设置组管理员列表。后面是以逗号分隔的用户名列表，被指定的用户可以在不需要 root 权限的情况下，用添加和删除成员的选项管理这个组。
+
+- `-r`：移除组的密码。执行后密码字段变为空，只有该组的成员才能用切换组的命令加入，非成员无法再通过提供口令的方式进入。
+
+- `-R`：限制对组的访问。执行后组密码字段被设成不可用标记，从而收紧通过口令加入组的途径，成员身份成为使用这个组的主要依据。
+
+- `-h`：显示帮助信息并退出。帮助内容会列出各个选项的写法和简要作用，并说明哪些选项不能组合使用。
+
+- `-Q`：在指定的目录下应用改动，并使用该目录中的配置文件。后面给出的是根目录路径，只接受绝对路径，适用于在切换了根目录的环境中维护组信息。''',
+    examples: '''**把用户加入组**
+
+用 -a 添加一个成员，命令会打印一行确认信息。
+
+```bash
+sudo gpasswd -a alice developers
+Adding user alice to group developers
+getent group developers
+```
+
+输出：
+
+```
+Adding user alice to group developers
+developers:x:1001:alice
+```
+
+第一行是命令自身的提示，说明 alice 已被加入 developers 组。第二行来自后面的查看命令，四个字段用冒号隔开，依次是组名、密码占位符、组编号和成员列表，这里成员列表只有 alice。这个操作只给 alice 增加了一个附加组，她在账户记录里的主组不受影响。执行这一步通常需要 root 权限。
+
+**从组中移除用户**
+
+用 -d 删除一个成员，命令同样给出确认提示。
+
+```bash
+sudo gpasswd -d bob developers
+getent group developers
+```
+
+输出：
+
+```
+Removing user bob from group developers
+developers:x:1001:alice
+```
+
+第一行确认 bob 已被移除。第二行的组记录里成员列表只剩 alice，说明改动已经生效。一旦从组里移除，该用户下次登录后就不会再持有这个组身份，原先依靠这个组获得的权限也随之失效。和添加成员一样，这一步也需要管理员权限。
+
+**一次性设置完整成员列表**
+
+用 -M 把成员名单整体换成指定的一组人。
+
+```bash
+sudo gpasswd -M alice,bob,diana developers
+getent group developers
+```
+
+输出：
+
+```
+developers:x:1001:alice,bob,diana
+```
+
+成员列表变成了 alice、bob、diana 三个人，用逗号分隔。注意这个选项的行为是替换而不是追加，此前在组里但没写进列表的成员会被全部清除。命令本身没有输出，后面的组记录证明了设置结果。需要给一个组重新划定成员范围时，这种做法比逐个添加和删除要干净得多。
+
+**指定组管理员**
+
+用 -A 把某个用户设为这个组的管理员。
+
+```bash
+sudo gpasswd -A charlie developers
+sudo grep developers /etc/gshadow
+```
+
+输出：
+
+```
+developers:!:1001:alice,bob,diana:charlie
+```
+
+查看安全组记录时，字段用冒号隔开，最后一个字段是管理员列表，这里出现了 charlie，说明设置成功。成为组管理员之后，charlie 可以自行管理这个组的成员，而不需要完整的系统管理员权限。这个选项可以和 -M 配合使用，一次调用中同时确定成员和管理员。
+
+**组管理员自行添加成员**
+
+被授权的用户可以在没有 root 权限的情况下管理成员。
+
+```bash
+charlie@host:~\$ gpasswd -a david developers
+Adding user david to group developers
+getent group developers
+```
+
+输出：
+
+```
+Adding user david to group developers
+developers:x:1001:alice,bob,diana,david
+```
+
+这里执行命令的是组管理员 charlie，而不是 root，命令依然成功，david 出现在了成员列表末尾。这正是 -A 的意义所在，把组内的日常维护工作交给可信任的人，既减轻管理员负担，又不必赋予过高的系统权限。组管理员的能力范围仅限于这一个组，无法改动其他组的信息。
+
+**为组设置密码**
+
+只给出组名运行，命令会进入交互式的密码设置流程。
+
+```bash
+sudo gpasswd developers
+Changing the password for group developers
+New Password:
+Re-enter new password:
+```
+
+输出：
+
+```
+Changing the password for group developers
+New Password:
+Re-enter new password:
+```
+
+命令先说明正在更改哪个组的密码，然后两次提示输入口令，第二次用于确认。两次输入一致后密码设置完成，命令不额外打印成功信息。设置密码之后，组成员用切换组的命令进入该组无需再验证，而非成员必须提供这个密码才行。由于知道组密码的人可以不止一个，这种方式存在口令扩散的风险，现代环境下更多采用直接把用户加入组的方法。
+
+**移除组密码**
+
+用 -r 把组密码清掉，并用安全记录验证。
+
+```bash
+sudo gpasswd -r developers
+sudo grep developers /etc/gshadow
+```
+
+输出：
+
+```
+developers::1001:alice,bob,diana
+```
+
+安全组记录的第二个字段是密码字段，现在变成了空，说明密码已经被移除。此后只有该组的成员才能切换到这个组，非成员再也无法通过输入口令的方式加入。命令本身没有输出，字段的变化就是结果。如果原本就没有设置过密码，执行这一步也不会产生错误。
+
+**限制组的访问**
+
+用 -R 收紧组的切换权限。
+
+```bash
+sudo gpasswd -R developers
+sudo grep developers /etc/gshadow
+```
+
+输出：
+
+```
+developers:!:1001:alice,bob,diana
+```
+
+密码字段变成了叹号，这是一个不可能被用来匹配的标记，等于堵死了通过口令加入组的路径。从效果上看，组和其成员身份绑定得更紧，只有本来就在组里的用户才能使用切换组的命令进入。执行时需要管理员权限，命令自身不打印任何提示。
+
+**在指定目录下维护组信息**
+
+用 -Q 把改动应用到另一个根目录环境中。
+
+```bash
+sudo gpasswd -Q /mnt/chroot -a alice developers
+getent group developers
+```
+
+输出：
+
+```
+developers:x:1001:
+```
+
+命令在 /mnt/chroot 这个目录里查找并修改组文件，而不是当前系统的那一份。由于这里给出的根环境里可能还没有 alice 这个用户，添加动作未必成功，而后面的查看命令查的是当前系统，因此 developers 组的成员列表依旧是空的。这个选项主要用于维护容器或切换根目录环境里的账户信息，给出的路径必须是绝对路径。
+
+**查看帮助信息**
+
+用 -h 快速查阅所有选项及其组合规则。
+
+```bash
+gpasswd -h
+```
+
+输出：
+
+```
+Usage: gpasswd [option] GROUP
+Options:
+  -a, --add USER                add USER to GROUP
+  -d, --delete USER             remove USER from GROUP
+  -h, --help                    display this help message and exit
+  -Q, --root CHROOT_DIR         directory to chroot into
+  -r, --delete-password         remove the GROUP\u0027s password
+  -R, --restrict                restrict access to GROUP to its members
+  -M, --members USER,...        set the list of members of GROUP
+  -A, --administrators ADMIN,...set the list of administrators for GROUP
+Except for the -A and -M options, the options cannot be combined.
+```
+
+前面逐行列出各个选项的短写法、长写法和作用，最后一行特别说明，除了 -A 和 -M 可以一起使用之外，其他选项不能在同一条命令里组合。不同版本显示的具体文字可能略有出入，实际内容以本机输出为准。''',
+  ),
+  LinuxCommand(
     name: 'groupadd',
     category: CategoryId.user,
     function: '创建新的用户组',
@@ -1140,6 +1362,208 @@ oldgrp:x:2200:
 ```
 
 GID 改为 2200 的记录出现在 /mnt/chroot/etc/group 中，当前系统的 /etc/group 不受影响。这种做法常用于维护离线系统镜像或交叉编译目标的账户配置。''',
+  ),
+  LinuxCommand(
+    name: 'groups',
+    category: CategoryId.user,
+    function: '显示指定用户所属的组',
+    basicUsage: '''```bash
+groups [选项]... [用户名]...
+```
+
+groups 用来回答一个很直接的问题：某个用户都属于哪些组。它读取系统里维护用户和组信息的数据源，把结果整理成一行组名输出出来。这些组名不是随便排列的，第一个是该用户的主组，也就是在用户记录里直接指定的那个组，后面跟着的都是附加组，用户通过加入这些组获得额外的访问权限。
+
+不带任何参数运行时，命令显示的是当前用户所属的组。用某个用户名作为参数，则显示那个用户的组成员关系。参数可以同时给出多个用户名，这时输出不再只有一行，而是每个用户各占一行，每行开头是用户名，紧跟一个冒号和空格，后面才是组名列表。这种格式在需要一次核对多个用户时非常方便，一眼就能分清每一行对应的是谁。
+
+输出的组名之间用空格隔开，没有额外的标点。如果某个用户只属于自己名字命名的那一个组，整行就只有这一点内容。如果加入了很多附加组，列表会比较长，按照系统记录的顺序列出。主组的信息来自用户账户记录，附加组的信息则来自组定义文件，命令把这两部分合并后展示，因此看到的是用户当前完整的组归属。
+
+组的概念和权限密切相关。文件访问权限可以授予某个组，用户只要属于这个组，就能获得相应的读取、写入或执行许可。因此，查看一个用户属于哪些组，往往是在排查权限问题时的第一步。比如某个用户明明在管理员组里却仍然无法读取某个文件，就需要先确认组关系是否真的生效，再往下查其他原因。
+
+还有一个细节值得注意。不带用户名时，命令反映的是当前进程所持有的组集合，而这个集合是在登录时确定的。如果管理员在用户已经登录之后又修改了他的组归属，当前会话里看到的结果可能还是旧的，需要重新登录才能让新的组关系生效。这一点在刚用修改组的命令调整完成员之后尤其容易遇到。
+
+命令本身不改动任何数据，只做读取和展示，所以任何用户都可以运行，也不需要特殊权限。想获得更完整的信息，比如组编号，可以搭配显示用户身份的其他手段，但就"这个用户属于哪些组"这个问题而言，groups 给出的答案已经足够直接。当给出的用户名在系统里查不到时，命令会报错而不是胡乱输出，这也是判断用户名是否拼写正确的一个途径。''',
+    options: '''- `--help`：显示帮助信息并退出。帮助内容会说明命令的用途、参数写法以及可用的选项，临时忘记用法时可以直接查看。
+
+- `--version`：显示版本信息并退出。输出中包含命令所属套件名称、版本号、版权与许可声明，以及作者信息，用于确认当前使用的版本。''',
+    examples: '''**查看当前用户所属的组**
+
+不带任何参数，直接显示当前登录用户的组归属。
+
+```bash
+groups
+```
+
+输出：
+
+```
+alice : alice sudo disk
+```
+
+这一行最前面的 alice 是当前用户名，冒号后面的部分是组名列表。第一个 alice 是主组，通常与用户名同名，在用户账户建立时一并创建。后面的 sudo 是附加组，加入它的用户可以使用提权相关命令。再后面的 disk 也是附加组，往往与磁盘设备的访问权限有关。整行的含义是：当前用户 alice 属于 alice、sudo、disk 这三个组，其中 alice 是主组。
+
+**查看指定用户的组**
+
+把用户名写在后面，输出该用户的组归属。
+
+```bash
+groups alice
+```
+
+输出：
+
+```
+alice : alice sudo disk
+```
+
+结果和查看当前用户时一样，因为这里指定的正是当前用户。格式仍然是"用户名冒号空格组名列表"。第一项 alice 是主组，第二项 sudo 和第三项 disk 是附加组。如果想核对的是别人的组关系，把用户名换成对方的名字即可，命令会如实显示系统里记录的情况。
+
+**一次查看多个用户**
+
+给出多个用户名，每个用户单独占一行。
+
+```bash
+groups alice bob charlie
+```
+
+输出：
+
+```
+alice : alice sudo disk
+bob : bob sudo
+charlie : charlie
+```
+
+三行依次对应三个用户，顺序和命令中给出的用户名顺序一致。每一行都以用户名开头，用冒号把用户名和组名列表隔开。从结果可以看出，alice 属于三个组，bob 属于两个组，而 charlie 只属于和自己同名的主组，没有任何附加组。这种并列输出在批量核对多个账户的权限配置时特别省事。
+
+**查看管理员账户的组**
+
+root 账户通常只属于自己的主组。
+
+```bash
+groups root
+```
+
+输出：
+
+```
+root : root
+```
+
+冒号后面只有 root 一个组名，说明管理员账户只属于 root 这个组，没有附加组。root 组是系统中的特权组，属于它的账户拥有几乎不受限制的操作能力。这里的结果也说明，组的数量和权限大小并不是一回事，只属于一个组的用户也可能拥有最高的权限。
+
+**查看系统服务账户的组**
+
+系统内部使用的账户同样可以被查询。
+
+```bash
+groups daemon
+```
+
+输出：
+
+```
+daemon : daemon
+```
+
+输出显示 daemon 账户只属于同名的 daemon 组。这类账户通常由系统服务使用，不对应真实的人，它们的组归属比较简单，往往只有自己的主组。查询这类账户时，如果系统里并没有为它建立组，输出可能为空或者只有用户名本身，具体取决于系统的账户配置。
+
+**查询不存在的用户名**
+
+用户名拼错或账户不存在时，命令会给出错误提示。
+
+```bash
+groups nosuchuser
+```
+
+输出：
+
+```
+groups: nosuchuser: No such user
+```
+
+错误信息里重复了给出的用户名，并说明系统里没有这个用户。这说明命令不会在找不到账户时悄悄返回一个空结果，而是明确报错，因此可以借此确认用户名是否写对。要区分"用户不存在"和"用户存在但不属于任何附加组"这两种情况，看有没有这行报错就够了。
+
+**核对某个组里有哪些成员**
+
+通过查看组的记录，反向确认某个用户是否真的在其中。
+
+```bash
+getent group sudo
+groups alice | grep -qw sudo && echo "alice 属于 sudo 组"
+```
+
+输出：
+
+```
+sudo:x:27:alice,bob
+alice 属于 sudo 组
+```
+
+第一行是组的记录，四个字段用冒号隔开，依次是组名、密码占位符、组编号和成员列表，其中成员列表里有 alice 和 bob。第二行先在 alice 的组列表里精确匹配 sudo，匹配成功后打印提示文字。这种正反两方面的核对，在调整组成员之后确认结果时很有用。
+
+**与身份信息中的组字段相互印证**
+
+同一份组关系会在不同地方呈现，可以拿来交叉验证。
+
+```bash
+groups alice
+id alice
+```
+
+输出：
+
+```
+alice : alice sudo disk
+uid=1000(alice) gid=1000(alice) groups=1000(alice),27(sudo),6(disk)
+```
+
+第一行是 groups 的输出，第二行是身份信息。第二行里的 gid 字段对应主组编号，括号里的名字是 alice，与第一行开头的第一个组名一致。后面的 groups 部分列出了全部组，编号和名字与第一行冒号后的三个组名一一对应。两份输出只是呈现方式不同，描述的是同一套组关系。
+
+**判断用户是否属于某组**
+
+在脚本里常常只需要知道"是"或"否"，而不关心完整列表。
+
+```bash
+if groups bob | grep -qw sudo; then echo "拥有提权组权限"; else echo "没有提权组权限"; fi
+```
+
+输出：
+
+```
+拥有提权组权限
+```
+
+这里用管道把组列表交给匹配工具，按整词查找 sudo，找到就返回成功。条件判断据此打印相应的提示。由于 bob 确实在 sudo 组里，所以输出了前半句。这种做法适合用在脚本中根据组归属决定后续动作，比如只有特定组的用户才能继续执行某些步骤。
+
+**查看帮助与版本信息**
+
+用两个内置选项快速确认用法和版本。
+
+```bash
+groups --help
+groups --version
+```
+
+输出：
+
+```
+Usage: groups [OPTION]... [USERNAME]...
+Print group memberships for each USERNAME or, if no USERNAME is specified, for
+the current process (which may differ if the groups database has changed).
+
+      --help     display this help and exit
+      --version  output version information and exit
+
+groups (GNU coreutils) 9.1
+Copyright (C) 2022 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by David MacKenzie and James Youngman.
+```
+
+第一段是帮助信息，说明了参数写法和命令用途，还特别提示不带用户名时显示的是当前进程的情况，而这个情况可能在组数据库变动后与预期不同。第二段是版本信息，包含版本号、许可声明和作者。不同系统上显示的具体版本号会有所差异，以本机实际输出为准。''',
   ),
   LinuxCommand(
     name: 'passwd',

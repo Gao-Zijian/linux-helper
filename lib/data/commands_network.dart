@@ -2731,6 +2731,262 @@ ip addr show enp0s3
 如果在重启网络服务前加过临时地址，服务重启后再次查看，那个地址就消失了。要永久生效，必须修改 /etc/network/interfaces、NetworkManager 连接配置或发行版提供的其他持久化配置方式。''',
   ),
   LinuxCommand(
+    name: 'iptables',
+    category: CategoryId.network,
+    function: '管理内核中的包过滤规则与地址转换规则',
+    basicUsage: '''```bash
+iptables [-t 表名] {-A|-I|-D|-L|-F|-P} 链名 [匹配条件] [-j 动作]
+```
+
+iptables 把网络数据包的处理规则组织成表与链两层结构。表是按用途划分的规则集合，最常用的有 filter 表负责过滤放行与阻断、nat 表负责地址转换、mangle 表负责修改数据包的标记与服务类型等属性、raw 表负责在连接跟踪之前处理数据包。不指定表时默认操作 filter 表，这也是绝大多数简单防火墙规则所在的地方。
+
+链是表里按数据包经过位置划分的规则序列。INPUT 链处理发往本机的数据包，OUTPUT 链处理本机发出的数据包，FORWARD 链处理经由本机转发的数据包，PREROUTING 链在路由决策之前处理数据包，POSTROUTING 链在路由决策之后处理数据包。filter 表通常使用 INPUT、OUTPUT、FORWARD 三条链，nat 表主要使用 PREROUTING 与 POSTROUTING 两条链，mangle 表五条链都可以使用，raw 表常用 PREROUTING 与 OUTPUT。要操作非默认的表，必须用 -t 明确指定，例如 -t nat 才会去改地址转换规则。
+
+一条规则由匹配条件和动作两部分组成。匹配条件描述什么样的数据包算命中，例如 -p 指定协议、-s 指定来源地址、-d 指定目标地址、-i 指定进入的接口、-o 指定离开的接口、--sport 与 --dport 指定源端口与目标端口。这些条件可以叠加，叠加后表示同时满足。要注意 --sport 与 --dport 依赖 tcp 或 udp 协议的扩展，通常要和 -p tcp 或 -p udp 一起写才有意义。命中之后由 -j 指定动作，常见的有 ACCEPT 允许通过、DROP 直接丢弃且不回应、REJECT 拒绝并给对方一个回应、LOG 记录日志、MASQUERADE 做源地址伪装、DNAT 做目标地址转换、SNAT 修改源地址。
+
+规则是按顺序逐条检查的，这是使用 iptables 时最需要记住的一点。数据包进入一条链后从上往下匹配，一旦命中某条规则就执行其动作并停止往下检查，因此把宽泛的规则放在前面会让后面的精确规则永远得不到执行。描述习惯上，-A 把新规则追加到链的末尾，-I 把新规则插入到链的最前面（也可以指定插入位置），调整规则顺序往往需要用 -I 指定序号或先删后插。
+
+管理规则时，-L 列出规则，-n 让地址和端口以数字形式显示而不做名称解析，-v 显示详细统计，-t 配合查看其他表，--line-numbers 在每条规则前显示编号，有了编号就能用 -D 按编号删除规则。-F 清空一条链或整个表的所有规则，-P 设置链的默认策略。修改默认策略要格外小心，比如把 INPUT 默认策略设为 DROP 之前若没有放行 SSH 端口，很可能把自己锁在门外。
+
+还有一点必须清楚：用 iptables 命令做的修改只保存在运行中的内核里，系统重启后就会丢失。要让规则长期生效，需要在配置完成后用 iptables-save 把当前规则导出到文件，并在系统启动时用 iptables-restore 重新载入，不同发行版通常也提供了各自的服务或配置机制来完成这件事。''',
+    options: '''- `-t 表名`：指定要操作的表，可选 filter、nat、mangle、raw 等，省略时为默认的 filter 表。查看或添加地址转换规则时必须写 -t nat。
+
+- `-A 链名`：在指定链的末尾追加一条规则。追加的规则排在现有规则之后，只有当前面的规则都没有命中时才会被检查。
+
+- `-I 链名 [序号]`：在指定链的开头插入一条规则，给出序号时插入到该位置。因为规则从上到下匹配，插入位置的先后直接决定规则是否会被前面的规则抢先命中。
+
+- `-D 链名 规则序号|规则内容`：从指定链中删除一条规则，可以按 --line-numbers 显示的序号删除，也可以把原来的完整规则内容原样写一遍来删除。
+
+- `-L [链名]`：列出指定链或表中所有链的规则，不写链名时列出该表的全部链。常与 -n、-v、--line-numbers 搭配使用。
+
+- `-F [链名]`：清空指定链或表中所有链的全部规则。注意它不会改变链的默认策略，需要时用 -P 另行设置。
+
+- `-P 链名 策略`：设置链的默认策略，策略通常是 ACCEPT 或 DROP。当数据包没有命中任何规则时就按默认策略处理。
+
+- `-p 协议`：按协议匹配数据包，常用值有 tcp、udp、icmp、all。写 all 表示匹配所有协议，也是省略 -p 时的默认效果。
+
+- `-s 地址`：按来源地址匹配，可以是单个地址或 CIDR 网段，例如 192.168.1.100 或 192.168.1.0/24。写 0.0.0.0/0 表示任意来源。
+
+- `-d 地址`：按目标地址匹配，写法与 -s 相同。用于限定规则只作用于发往特定地址的数据包。
+
+- `--sport 端口`：按源端口匹配，需要配合 -p tcp 或 -p udp 使用，可以写单个端口或端口范围。
+
+- `--dport 端口`：按目标端口匹配，同样需要配合 -p tcp 或 -p udp 使用，是开放或限制服务端口时最常用的条件。
+
+- `-j 动作`：指定规则命中后执行的动作，常见动作有 ACCEPT、DROP、REJECT、LOG、MASQUERADE、DNAT、SNAT，动作后面还可以跟该动作自己的参数。
+
+- `-i 接口`：按数据包进入本机时的网络接口匹配，例如 eth0、lo，常用于区分来自内网还是外网的流量。
+
+- `-o 接口`：按数据包离开本机时的网络接口匹配，做 NAT 上网时常与 -o 一起指定外网接口。
+
+- `-n`：以数字形式显示地址和端口，不做域名与服务名解析。查看规则时加上它可以让输出更快也更精确。
+
+- `-v`：显示详细信息，包括每条规则匹配到的包数、字节数以及对应的网络接口，通常与 -L 一起用。
+
+- `--line-numbers`：列出规则时显示每条规则在链中的序号，配合 -D 按序号删除规则非常方便。''',
+    examples: '''**查看过滤表的全部规则并统计**
+
+用 -L 列出 filter 表的三条链，-n 让地址以数字显示，-v 显示每条规则命中了多少流量。
+
+```bash
+iptables -L -n -v
+```
+
+输出：
+
+```
+Chain INPUT (policy ACCEPT 0 packets, 0 bytes)
+ pkts bytes target     prot opt in     out     source               destination         
+  245 17436 ACCEPT     all  --  *      *       0.0.0.0/0            0.0.0.0/0            state RELATED,ESTABLISHED
+    0     0 ACCEPT     icmp --  *      *       0.0.0.0/0            0.0.0.0/0           
+   12   720 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:22
+    3   180 DROP       tcp  --  *      *       192.168.1.100        0.0.0.0/0           
+
+Chain FORWARD (policy DROP 0 packets, 0 bytes)
+ pkts bytes target     prot opt in     out     source               destination         
+    0     0 ACCEPT     all  --  eth1   eth0    192.168.1.0/24       0.0.0.0/0           
+
+Chain OUTPUT (policy ACCEPT 188 packets, 13204 bytes)
+ pkts bytes target     prot opt in     out     source               destination         
+```
+
+输出以 Chain 开头的行描述一条链及其默认策略，例如 INPUT (policy ACCEPT 0 packets, 0 bytes) 表示 INPUT 链默认放行，并且自上次清空以来没有数据包因默认策略被处理。下面的表头各列含义是：pkts 为该规则匹配到的包数，bytes 为匹配到的字节总数，target 为命中后执行的动作，prot 为匹配的协议，opt 为规则选项通常用 -- 占位，in 为进入接口，out 为离开接口，source 为来源地址，destination 为目标地址。星号表示任意接口，0.0.0.0/0 表示任意地址。末尾的 tcp dpt:22 是附加的匹配说明，表示匹配目标端口为 22 的 tcp 包，state RELATED,ESTABLISHED 表示只匹配已建立或相关的连接。
+
+**开放本机的 SSH 端口**
+
+用 -I 插入到 INPUT 链最前面，确保这条放行规则先于任何宽泛的拒绝规则被检查。
+
+```bash
+iptables -I INPUT -p tcp --dport 22 -j ACCEPT
+```
+
+输出：
+
+```
+（无输出）
+```
+
+iptables 在成功添加规则时保持安静，不打印任何内容。可以用 iptables -L INPUT -n -v 确认规则已经出现在链中，并观察 pkts 列是否随新的连接增长。
+
+**封锁指定的来源地址**
+
+丢弃来自某个地址的所有数据包，使用 DROP 时对方不会收到任何回应，连接会一直等待到超时。
+
+```bash
+iptables -A INPUT -s 203.0.113.50 -j DROP
+```
+
+输出：
+
+```
+（无输出）
+```
+
+这条规则被追加到 INPUT 链末尾。如果希望立即生效而不被前面的规则抢先命中，改用 -I INPUT 1 插入到第一条。被丢弃的连接在对方看来是网络不通，而不是端口关闭。
+
+**拒绝访问并给出回应**
+
+与 DROP 不同，REJECT 会主动向对方返回不可达信息，让对方立刻知道被拒绝。
+
+```bash
+iptables -A INPUT -p tcp --dport 23 -j REJECT --reject-with tcp-reset
+```
+
+输出：
+
+```
+（无输出）
+```
+
+--reject-with tcp-reset 让对方收到一个 TCP 复位包，连接尝试会马上失败而不是挂起。这对内网服务更友好，但也等于明确告诉对方端口是存在的。
+
+**记录被丢弃的数据包**
+
+LOG 动作只记录不拦截，常放在 DROP 规则之前用来观察有哪些流量被拒绝。
+
+```bash
+iptables -A INPUT -p tcp --dport 3306 -j LOG --log-prefix "IPT-mysql-drop: "
+```
+
+输出：
+
+```
+（无输出）
+```
+
+匹配的数据包会被写入系统日志，日志内容可以用 dmesg 或查看 /var/log 下的日志文件获得，前缀 IPT-mysql-drop 便于在大量日志中筛选。LOG 本身不会放行或丢弃数据包，需要另外写一条 DROP 或 ACCEPT 规则决定它的去向。
+
+**配置端口转发**
+
+在 nat 表的 PREROUTING 链做目标地址转换，把访问本机 8080 端口的流量转到内网主机的 80 端口。
+
+```bash
+iptables -t nat -A PREROUTING -p tcp --dport 8080 -j DNAT --to-destination 192.168.1.10:80
+```
+
+输出：
+
+```
+（无输出）
+```
+
+--to-destination 指定改写后的目标地址和端口。要让回程流量也正确返回，通常还需要一条 SNAT 或 MASQUERADE 规则，并且内核需要开启转发功能。转发的流量还会经过 filter 表的 FORWARD 链，因此那里也要有相应的放行规则。
+
+**配置内网共享上网**
+
+把来自内网网段、从外网接口离开的流量做源地址伪装，让多台内网机器共用一个公网地址上网。
+
+```bash
+iptables -t nat -A POSTROUTING -s 192.168.1.0/24 -o eth0 -j MASQUERADE
+```
+
+输出：
+
+```
+（无输出）
+```
+
+MASQUERADE 会自动使用外网接口当前的地址作为源地址，适合拨号或动态获取地址的场景。执行前需要确保系统已经开启 IP 转发，否则数据包不会进入 FORWARD 链。
+
+**查看地址转换规则**
+
+地址转换规则都在 nat 表里，必须用 -t nat 指定才能看到。
+
+```bash
+iptables -t nat -L -n -v
+```
+
+输出：
+
+```
+Chain PREROUTING (policy ACCEPT 0 packets, 0 bytes)
+ pkts bytes target     prot opt in     out     source               destination         
+   18  1080 DNAT       tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:8080 to:192.168.1.10:80
+
+Chain INPUT (policy ACCEPT 0 packets, 0 bytes)
+ pkts bytes target     prot opt in     out     source               destination         
+
+Chain OUTPUT (policy ACCEPT 64 packets, 4800 bytes)
+ pkts bytes target     prot opt in     out     source               destination         
+
+Chain POSTROUTING (policy ACCEPT 0 packets, 0 bytes)
+ pkts bytes target     prot opt in     out     source               destination         
+   56  4120 MASQUERADE  all  --  *      eth0    192.168.1.0/24       0.0.0.0/0           
+```
+
+PREROUTING 链中的 DNAT 规则末尾的 to:192.168.1.10:80 就是改写后的目标地址，POSTROUTING 链中的 MASQUERADE 规则 out 列为 eth0，表示只有从这个接口离开的流量才做伪装。nat 表的 INPUT 与 OUTPUT 链通常为空，这是因为地址转换主要发生在路由前后。
+
+**按序号删除规则**
+
+先用 --line-numbers 找到序号，再用 -D 删除，比重新写一遍规则内容更不容易出错。
+
+```bash
+iptables -L INPUT -n --line-numbers
+iptables -D INPUT 4
+iptables -L INPUT -n --line-numbers
+```
+
+输出：
+
+```
+Chain INPUT (policy ACCEPT)
+num  target     prot opt source               destination         
+1    ACCEPT     all  --  0.0.0.0/0            0.0.0.0/0            state RELATED,ESTABLISHED
+2    ACCEPT     icmp --  0.0.0.0/0            0.0.0.0/0           
+3    ACCEPT     tcp  --  0.0.0.0/0            0.0.0.0/0            tcp dpt:22
+4    DROP       tcp  --  192.168.1.100        0.0.0.0/0           
+
+Chain INPUT (policy ACCEPT)
+num  target     prot opt source               destination         
+1    ACCEPT     all  --  0.0.0.0/0            0.0.0.0/0            state RELATED,ESTABLISHED
+2    ACCEPT     icmp --  0.0.0.0/0            0.0.0.0/0           
+3    ACCEPT     tcp  --  0.0.0.0/0            0.0.0.0/0            tcp dpt:22
+```
+
+第一段是删除前的列表，num 列显示第 4 条就是要删除的规则；删除命令本身没有输出；第二段是删除后的列表，原来的第 4 条已经消失。删除后后续规则的序号会自动前移，因此连续删除多条时要重新查看序号，或者从后往前删。
+
+**清空规则并设置默认策略**
+
+-F 清空所有规则，-P 设置链的默认策略，两者配合可以把防火墙恢复成一个明确的基线状态。
+
+```bash
+iptables -F
+iptables -P INPUT DROP
+iptables -P FORWARD DROP
+iptables -P OUTPUT ACCEPT
+iptables -L INPUT -n --line-numbers
+```
+
+输出：
+
+```
+Chain INPUT (policy DROP)
+num  target     prot opt source               destination         
+```
+
+最后的列表为空，且 Chain 行显示 policy DROP，说明 INPUT 链已经没有任何规则，所有进入本机的数据包都会按默认策略被丢弃。实际操作时务必先写好放行 SSH 的规则再收紧默认策略，否则会中断自己的远程连接。这些改动只存在于当前运行的系统中，重启后会丢失，需要另外用 iptables-save 保存并用 iptables-restore 在启动时恢复。''',
+  ),
+  LinuxCommand(
     name: 'iwconfig',
     category: CategoryId.network,
     function: '配置和查看无线网络接口参数',
@@ -6196,6 +6452,541 @@ sudo ss -K dst 192.168.1.100
 ```
 
 会强制关闭与 192.168.1.100 通信的 socket，对端连接会被重置。仅在你明确知道后果时使用，避免误杀正常业务连接。''',
+  ),
+  LinuxCommand(
+    name: 'ssh-copy-id',
+    category: CategoryId.network,
+    function: '把本地公钥安装到远程主机实现免密登录',
+    basicUsage: '''```bash
+ssh-copy-id [-i 公钥文件] [-p 端口] [-o ssh选项] [用户@]主机名
+```
+
+ssh-copy-id 做的事情可以用一句话概括：把本机的公钥送到远程主机，追加进那个账户的授权密钥列表。它先在本机查找公钥，默认自动挑选 ~/.ssh 目录下最近修改过的 id*.pub 文件并排除证书公钥，然后用账号密码登录远程主机，把公钥内容接到远程用户家目录下的 .ssh/authorized_keys 文件末尾。如果远程的 .ssh 目录或授权文件不存在，脚本会创建它们并设置合适的权限。整个过程只搬运公钥，私钥始终留在本机，不会上传到任何地方。
+
+要安装指定的公钥，用 -i 给出公钥文件路径。当远程主机的 SSH 服务不在默认端口上，用 -p 指定端口号，脚本会把端口传给内部的登录过程。需要给登录过程附加额外设置时用 -o，比如缩短连接超时、临时放宽主机密钥检查、指定跳转机，这些选项原本是 SSH 客户端认识的写法，这里原样转交。要登录的用户和主机名写在最后，省略用户名时脚本使用本机当前用户名。
+
+脚本在复制之前会先登录一次，检查哪些公钥已经安装过，避免重复写入相同的行。如果确定要无条件写入，可以用 -f 跳过这一步检查。只想知道会发生什么而不真正改动远程文件时，用 -n 预演，它会列出本来要添加的公钥而不执行复制。某些远程主机只允许 sftp 不允许执行命令，这时 -s 让脚本改用 sftp 的方式放置授权文件。较新的版本还可以用 -t 指定远程授权文件的路径，用 -F 指定要使用的 SSH 配置文件。
+
+安装完成后，脚本会打印成功添加了多少把钥匙，并提示你用相应的用户名和主机名登录一次做验证。此时再用密码登录就不再需要，因为远程主机已经认得你的公钥，本地私钥会对登录请求签名，远程用授权文件里的公钥验证签名即可。如果登录时仍然要求密码，先确认用的私钥与刚安装的公钥确实是一对，再确认远程用户的家目录、.ssh 目录和 authorized_keys 文件的权限没有被设置得过于宽松，权限过宽时一些 SSH 服务会直接忽略授权文件。''',
+    options: '''- `-i 公钥文件`：指定要安装的公钥文件，省略时脚本会自动挑选家目录下 ~/.ssh 中最近修改过的 id*.pub 文件，并排除证书类型的公钥。用其他类型或自定路径的密钥时必须给出这个选项，脚本会根据公钥路径推断对应的私钥位置。
+
+- `-p 端口`：指定远程主机 SSH 服务的端口，用于服务跑在非默认端口的场景。该端口会被传给内部的登录过程，提示信息里也会带上。
+
+- `-f`：强制模式，跳过检查远程是否已有相同公钥的步骤，直接把公钥写入授权文件。适合明确知道要重装、或者远程账户不允许执行检查命令的情况，但可能产生重复的条目。
+
+- `-n`：预演模式，只列出本来要安装的公钥，不真正修改远程文件。用于在正式安装前确认选中的公钥是否正确。
+
+- `-s`：使用 sftp 方式安装，而不是在远程执行命令。适用于远程账户只允许 sftp 的环境。
+
+- `-o ssh选项`：把一个 SSH 客户端选项原样传给内部的登录过程，可以重复多次。常见的有 ConnectTimeout、StrictHostKeyChecking、ProxyJump 等。
+
+- `-F 配置文件`：指定要使用的 SSH 客户端配置文件，里面可以定义主机别名、端口、用户等设置。
+
+- `-t 目标路径`：指定远程主机上授权密钥文件的路径，省略时为目标用户家目录下的 .ssh/authorized_keys。远程 SSH 服务使用非标准配置时需要它。
+
+- `-h`：打印简短的帮助信息并退出，列出该脚本支持的选项。-? 与它等效。''',
+    examples: '''**安装默认公钥到远程主机**
+
+最简单也是最常见的用法，把 ~/.ssh/id_rsa.pub 安装到远程账户，中途会要求输入一次该账户的密码。
+
+```bash
+ssh-copy-id user@192.168.1.10
+```
+
+输出：
+
+```
+/usr/bin/ssh-copy-id: INFO: Source of key(s) to be installed: "/home/user/.ssh/id_rsa.pub"
+/usr/bin/ssh-copy-id: INFO: attempting to log in with the new key(s), to filter out any that are already installed
+/usr/bin/ssh-copy-id: INFO: 1 key(s) remain to be installed -- if you are prompted now it is to install the new keys
+user@192.168.1.10\u0027s password: 
+
+Number of key(s) added: 1
+
+Now try logging into the machine, with:   "ssh \u0027user@192.168.1.10\u0027"
+and check to make sure that only the key(s) you wanted were added.
+```
+
+开头的三行 INFO 依次说明选取的公钥文件、正在登录检查已有密钥、有多少把钥匙待安装。password 一行是远程主机在索要账户密码，仅此一次。Number of key(s) added: 1 表示成功添加了一把公钥。最后的提示告诉你可以用给出的命令登录验证，并检查授权文件里是否只有你期望的公钥。
+
+**安装指定的公钥文件**
+
+当默认公钥不是想用的那把，或者密钥放在非标准路径时，用 -i 明确指定。
+
+```bash
+ssh-copy-id -i ~/.ssh/id_ed25519.pub user@192.168.1.10
+```
+
+输出：
+
+```
+/usr/bin/ssh-copy-id: INFO: Source of key(s) to be installed: "/home/user/.ssh/id_ed25519.pub"
+/usr/bin/ssh-copy-id: INFO: attempting to log in with the new key(s), to filter out any that are already installed
+/usr/bin/ssh-copy-id: INFO: 1 key(s) remain to be installed -- if you are prompted now it is to install the new keys
+user@192.168.1.10\u0027s password: 
+
+Number of key(s) added: 1
+
+Now try logging into the machine, with:   "ssh -i /home/user/.ssh/id_ed25519 \u0027user@192.168.1.10\u0027"
+and check to make sure that only the key(s) you wanted were added.
+```
+
+Source of key(s) 一行反映了 -i 指定的路径。最后的登录提示里带上了 -i 和私钥路径，提醒以后验证时要使用这把私钥；若这把私钥放在默认位置，直接登录即可。
+
+**连接到非默认端口的 SSH 服务**
+
+远程 SSH 服务监听在 2222 端口时，用 -p 指定，否则脚本会连默认端口而失败。
+
+```bash
+ssh-copy-id -p 2222 user@192.168.1.10
+```
+
+输出：
+
+```
+/usr/bin/ssh-copy-id: INFO: Source of key(s) to be installed: "/home/user/.ssh/id_rsa.pub"
+/usr/bin/ssh-copy-id: INFO: attempting to log in with the new key(s), to filter out any that are already installed
+/usr/bin/ssh-copy-id: INFO: 1 key(s) remain to be installed -- if you are prompted now it is to install the new keys
+user@192.168.1.10\u0027s password: 
+
+Number of key(s) added: 1
+
+Now try logging into the machine, with:   "ssh -p 2222 \u0027user@192.168.1.10\u0027"
+and check to make sure that only the key(s) you wanted were added.
+```
+
+最后的提示命令里出现了 -p 2222，说明端口信息被正确传递，以后登录也要带上同样的端口。
+
+**传递额外的 SSH 选项**
+
+用 -o 可以把客户端选项交给登录过程，这里限制连接超时并临时跳过主机密钥确认。
+
+```bash
+ssh-copy-id -o ConnectTimeout=10 -o StrictHostKeyChecking=no user@192.168.1.10
+```
+
+输出：
+
+```
+/usr/bin/ssh-copy-id: INFO: Source of key(s) to be installed: "/home/user/.ssh/id_rsa.pub"
+/usr/bin/ssh-copy-id: INFO: attempting to log in with the new key(s), to filter out any that are already installed
+/usr/bin/ssh-copy-id: INFO: 1 key(s) remain to be installed -- if you are prompted now it is to install the new keys
+user@192.168.1.10\u0027s password: 
+
+Number of key(s) added: 1
+
+Now try logging into the machine, with:   "ssh -o ConnectTimeout=10 -o StrictHostKeyChecking=no \u0027user@192.168.1.10\u0027"
+and check to make sure that only the key(s) you wanted were added.
+```
+
+-o 可以重复多次，每个后面跟一个选项。StrictHostKeyChecking=no 会跳过主机身份确认，只适合一次性自动化场景，日常使用不建议长期关闭，以免失去对中间人攻击的防护。
+
+**强制安装公钥**
+
+-f 跳过已有的公钥检查，直接追加写入，适合远程账户权限受限、无法执行检查命令的情况。
+
+```bash
+ssh-copy-id -f -i ~/.ssh/id_rsa.pub user@192.168.1.10
+```
+
+输出：
+
+```
+/usr/bin/ssh-copy-id: INFO: Source of key(s) to be installed: "/home/user/.ssh/id_rsa.pub"
+user@192.168.1.10\u0027s password: 
+
+Number of key(s) added: 1
+
+Now try logging into the machine, with:   "ssh \u0027user@192.168.1.10\u0027"
+and check to make sure that only the key(s) you wanted were added.
+```
+
+与常规流程相比，这里少了 attempting to log in 那一行检查信息，说明脚本没有事先比对已有密钥。副作用是远程授权文件里可能出现完全相同的两行，虽然不影响登录，但会让文件变得杂乱。
+
+**预演安装过程**
+
+-n 只展示将要安装的内容，不改动远程主机，适合正式执行前做确认。
+
+```bash
+ssh-copy-id -n -i ~/.ssh/id_ed25519.pub user@192.168.1.10
+```
+
+输出：
+
+```
+/usr/bin/ssh-copy-id: INFO: Source of key(s) to be installed: "/home/user/.ssh/id_ed25519.pub"
+/usr/bin/ssh-copy-id: INFO: attempting to log in with the new key(s), to filter out any that are already installed
+/usr/bin/ssh-copy-id: INFO: 1 key(s) remain to be installed -- if you are prompted now it is to install the new keys
+user@192.168.1.10\u0027s password: 
+=-=-=-=-=-=-=-=
+Would have added the following key(s):
+
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGk9xQ2vB7nLp0WtYzR4sM8cJ1dH6fU3aKq9eZ5nR7 user@host
+=-=-=-=-=-=-=-=
+```
+
+Would have added the following key(s) 下面列出的就是将被追加的公钥全文，两段等号之间是预演输出的边界。远端文件没有被修改，可以把这里的公钥内容与本地文件核对，确认无误后再去掉 -n 正式执行。
+
+**在只允许 sftp 的主机上安装**
+
+远程账户被限制为只能使用 sftp 时，-s 让脚本改用 sftp 协议放置授权文件。
+
+```bash
+ssh-copy-id -s user@192.168.1.10
+```
+
+输出：
+
+```
+/usr/bin/ssh-copy-id: INFO: Source of key(s) to be installed: "/home/user/.ssh/id_rsa.pub"
+/usr/bin/ssh-copy-id: INFO: attempting to log in with the new key(s), to filter out any that are already installed
+/usr/bin/ssh-copy-id: INFO: 1 key(s) remain to be installed -- if you are prompted now it is to install the new keys
+user@192.168.1.10\u0027s password: 
+
+Number of key(s) added: 1
+
+Now try logging into the machine, with:   "sftp \u0027user@192.168.1.10\u0027"
+and check to make sure that only the key(s) you wanted were added.
+```
+
+最后的提示命令变成了 sftp 而不是 ssh，反映这次安装走的是 sftp 通道。这种方式不依赖远程执行 shell 命令，适合受限制的账户。
+
+**查看远程已安装的授权密钥**
+
+安装后登录远程主机，查看授权文件确认公钥确实被写进去了。
+
+```bash
+ssh user@192.168.1.10 \u0027cat ~/.ssh/authorized_keys\u0027
+```
+
+输出：
+
+```
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCcp+nddEpJdG7723/0ruKsytS1ELpBqlpO5RsmfrNVYd1Wnbqk9Z98jBCkfTzfquGvnPvZRLG7CRvPGNrBGw69TQm2KNCMO80Cf3ZajBT7KXUYrJM0Cph3roS2228GEir9sMrYYvErFZlwJLAfMqcXxcFWSm2osNAFReSXKPCdWTSQRXXXx2J/5yJUmr1jhHch0OLleftlnwIOImkEfaoq/4pwBTEboXd3wTEH9QLmlxEJAhhQPDmJAbgmE8hpDgyYoSlAoDYtyIS9SKJ9Y8gZG+qgLzI6/PtXs9I8D7336OIpx7fVytIjcJXjucfQ/Nf31R+U46jYwIsz9pTnHR8x demo@example.com
+```
+
+文件里一行就是一把被授权的公钥，字段依次为算法标识、密钥数据和注释。这里的注释 demo@example.com 应当与本地公钥文件末尾一致，若发现多余的公钥，应手动删除对应行以免带来安全隐患。
+
+**验证免密登录**
+
+安装成功后重新登录一次，远程直接返回命令结果而不再询问密码，说明公钥认证生效。
+
+```bash
+ssh user@192.168.1.10 \u0027hostname; whoami\u0027
+```
+
+输出：
+
+```
+web-server-01
+user
+```
+
+第一行是远程主机名，第二行是登录后的用户名。整个过程中没有出现 password 提示，证明免密登录配置成功。如果仍然提示输入密码，多半是本地使用的私钥与安装的公钥不是一对，或者远程授权文件权限过宽被 SSH 服务忽略。
+
+**为不同用户安装公钥**
+
+把公钥安装到远程的另一个账户，例如管理员账户，只需在目标位置换一个用户名。
+
+```bash
+ssh-copy-id -i ~/.ssh/id_rsa.pub admin@192.168.1.10
+```
+
+输出：
+
+```
+/usr/bin/ssh-copy-id: INFO: Source of key(s) to be installed: "/home/user/.ssh/id_rsa.pub"
+/usr/bin/ssh-copy-id: INFO: attempting to log in with the new key(s), to filter out any that are already installed
+/usr/bin/ssh-copy-id: INFO: 1 key(s) remain to be installed -- if you are prompted now it is to install the new keys
+admin@192.168.1.10\u0027s password: 
+
+Number of key(s) added: 1
+
+Now try logging into the machine, with:   "ssh \u0027admin@192.168.1.10\u0027"
+and check to make sure that only the key(s) you wanted were added.
+```
+
+公钥被写入的是 admin 用户家目录下的授权文件，因此只对 admin 这个账户生效。用其他账户登录时仍需各自的授权配置，密码提示中的用户名也随之变成了 admin。''',
+  ),
+  LinuxCommand(
+    name: 'ssh-keygen',
+    category: CategoryId.network,
+    function: '生成查看转换与管理 SSH 密钥对',
+    basicUsage: '''```bash
+ssh-keygen [-q] [-t 类型] [-b 位数] [-C 注释] [-f 文件] [-N 口令] [其他操作选项]
+```
+
+ssh-keygen 用来创建一对数学上相互关联的密钥，一个私钥必须妥善保存在本地，一个公钥可以安全地交给别人。生成时它会在终端上打印点阵进度，然后展示密钥的指纹和一幅由字符组成的随机图，最后把私钥和公钥分别写进两个文件。什么都不带直接运行时，它会依次询问保存位置与私钥口令，默认把 RSA 私钥存到 ~/.ssh/id_rsa，把对应的公钥存到 ~/.ssh/id_rsa.pub。如果 ~/.ssh 目录不存在，它会自动创建，但私钥文件的权限会设为只有自己可读写，公钥则可以被别人读取。
+
+密钥类型通过 -t 指定，常用的是 rsa、ecdsa 和 ed25519。rsa 的兼容性最好，-b 可以指定 2048 或 4096 这样的位数；ecdsa 用椭圆曲线，-b 只能取曲线规定的 256、384、521 等有限值；ed25519 位数固定，不需要也不接受 -b 调整。注释用 -C 指定，它会被加在公钥文件的末尾，通常写成邮箱或用途说明，方便日后辨认这把钥匙属于谁、用在什么地方。想换掉默认的保存位置，用 -f 给出完整路径；想让生成过程不问口令，用 -N 后跟空字符串直接设定空口令，反过来也可以给私钥加一个口令，每次使用私钥时都要输入它，即使私钥文件被拿走也多一层保护。
+
+密钥生成之后，日常操作主要围绕查看与转换展开。-l 读取密钥文件并显示指纹，加上 -v 会同时画出行随机图，方便人工肉眼比对两把钥匙是否一致；-E 可以切换指纹的哈希算法，常见的是默认的 SHA256 和兼容性更好的 MD5。-y 从私钥里推导出对应的公钥，在只有私钥文件时用它重建公钥。-e 把 OpenSSH 格式的公钥导出成 SECSH 格式，-i 则做相反的导入转换，在需要与某些非 OpenSSH 工具交换密钥时很有用。-q 让整个过程保持安静，只在脚本里需要静默生成时使用。
+
+管理已知的远程主机密钥是它的另一项常见用途。每次连接一台新主机会把对方主机密钥记入 ~/.ssh/known_hosts，当远程主机重装系统后密钥发生变化，连接会给出警告，这时 -F 可以按主机名查找记录在哪一行，-R 可以把该主机的旧记录移除，移除之后原文件会被保留为 .old 备份。要修改已有私钥的口令，用 -p 指定私钥文件，再用 -P 给出旧口令、-N 给出新口令，整个过程不涉及重新生成密钥，公钥保持不变。
+
+使用过程中有几个细节值得留意。私钥文件一旦丢失就无法恢复，只能重新生成一把并重新分发公钥；私钥的权限过于宽松会导致一些 SSH 实现拒绝使用它，因此不要把它改成所有人都可读。公钥文件的末尾注释可以自由修改而不影响密钥本身，但中间那段 base64 编码的密钥数据不能有任何改动，哪怕多一个空格也会让指纹改变。指纹是密钥的短小标识，比对指纹是确认两把公钥是否相同的可靠方式，而随机图只是给人看的辅助手段，安全性上以指纹为准。''',
+    options: '''- `-t 类型`：指定要生成的密钥类型，可用 rsa、ecdsa、ecdsa-sk、ed25519、ed25519-sk 等。省略时的默认类型取决于 OpenSSH 版本，现代版本默认 ed25519，旧版本默认 rsa。
+
+- `-b 位数`：指定密钥的位数，主要对 rsa 有效，常见取 2048 或 4096，位数越高越难被破解但生成和验证稍慢。对 ed25519 无效，因为它的位数是固定的。
+
+- `-C 注释`：给密钥附加一段说明文字，写在公钥文件末尾。通常用邮箱或主机用途，方便在多把密钥中区分，注释不参与密钥运算，改动它不会影响指纹。
+
+- `-f 文件`：指定密钥的保存路径，生成时会写入该文件以及同名加 .pub 后缀的公钥文件。省略时使用默认的 ~/.ssh/id_类型。
+
+- `-N 口令`：直接设定新私钥的口令，脚本里常跟空字符串表示不设口令。交互式生成时这一项通过提示输入，写成选项可以避免停下来等待。
+
+- `-P 旧口令`：指定已有的旧口令，主要用于 -p 修改口令或 -c 修改注释时验证身份。交互式操作会提示输入，给出该选项就能非交互执行。
+
+- `-p`：修改已有私钥的口令，需要配合 -f 指定私钥文件，并用 -P 和 -N 给出旧口令与新口令。修改口令不会改变密钥本身，公钥保持不变。
+
+- `-F 主机名`：在 known_hosts 文件中查找指定主机的密钥记录，会打印出匹配的主机名、算法和密钥内容以及所在行号。常用来确认某台主机的密钥是否被记录、记录在哪一行。
+
+- `-R 主机名`：从 known_hosts 文件中删除指定主机的所有密钥记录。删除前会显示被移除记录的行号，原文件会被保留为同名的 .old 备份。
+
+- `-l`：显示指定密钥文件的指纹，输出依次包含位数、指纹值、注释和密钥类型，默认使用 SHA256 哈希算法。
+
+- `-v`：与 -l 配合显示密钥的随机图，用一幅字符画呈现指纹，方便人工快速比对两把公钥是否一致。
+
+- `-E 算法`：指定指纹使用的哈希算法，常用 sha256 和 md5。旧系统或旧文档里的指纹多为 MD5 格式，比对时需要用它切换。
+
+- `-y`：从私钥文件中读取并输出对应的公钥，输出为 OpenSSH 单行公钥格式。适用于私钥还在但公钥文件丢失的情况。
+
+- `-e`：把 OpenSSH 格式的公钥导出为 SECSH 格式，输出以 BEGIN SSH2 PUBLIC KEY 开头的多行文本，供其他类型的 SSH 工具使用。
+
+- `-i`：把 SECSH 格式的公钥转换回 OpenSSH 单行格式，是 -e 的逆操作，便于把外部工具提供的公钥导入到本机使用。
+
+- `-q`：安静模式，生成密钥时不输出点阵进度、指纹和随机图。在脚本中批量生成密钥、不希望终端被无关信息打扰时使用。''',
+    examples: '''**交互式生成默认的 RSA 密钥对**
+
+不带任何参数运行，按提示确认保存位置并设置口令，这里三次回车分别表示接受默认路径、输入空口令、再次确认空口令。
+
+```bash
+ssh-keygen -t rsa
+```
+
+输出：
+
+```
+Generating public/private rsa key pair.
+Enter file in which to save the key (/home/user/.ssh/id_rsa): 
+Created directory \u0027/home/user/.ssh\u0027.
+Enter passphrase (empty for no passphrase): 
+Enter same passphrase again: 
+Your identification has been saved in /home/user/.ssh/id_rsa
+Your public key has been saved in /home/user/.ssh/id_rsa.pub
+The key fingerprint is:
+SHA256:sk69gerWbXzjykFesc2dmNRX2PZimpoO61zBtPq3TvA user@localhost
+The key\u0027s randomart image is:
++---[RSA 2048]----+
+|               o.|
+|             .. +|
+|          o . ..o|
+|         o B +oo.|
+|      . S B =+o. |
+|       B o +o    |
+|     .+oB .oE    |
+|    .+.o+O=..    |
+|   oo .oB=++o.   |
++----[SHA256]-----+
+```
+
+输出分为几部分。identification saved 那一行是私钥路径，public key saved 那一行是公钥路径。fingerprint 一行里 SHA256 是哈希算法、冒号后面的一串字符是摘要值、user@localhost 是注释。随机图的边框标明算法 RSA 和位数 2048，底边标明指纹算法 SHA256，中间的字符画由指纹映射而来，只对肉眼比对有意义。
+
+**指定类型位数注释和文件生成密钥**
+
+把全部参数一次性写全，适合脚本里使用。-f 指定路径，-N 用空字符串表示不设口令，因此不会再询问任何问题。
+
+```bash
+ssh-keygen -t rsa -b 4096 -C "work@example.com" -f ~/.ssh/id_rsa_work -N ""
+```
+
+输出：
+
+```
+Generating public/private rsa key pair.
+Your identification has been saved in /home/user/.ssh/id_rsa_work
+Your public key has been saved in /home/user/.ssh/id_rsa_work.pub
+The key fingerprint is:
+SHA256:c8TQhY3H5k7mPzL9nV2xW1aB6dF4gR0sKjNuE7yQwIo work@example.com
+The key\u0027s randomart image is:
++---[RSA 4096]----+
+|        .+oo=.   |
+|      .o o=X+o   |
+|     o  o=*+=.   |
+|    . .  +o+     |
+|   .  .  S .     |
+|  .  ...         |
+| .    ..         |
+|   .  ..         |
+|    ..           |
++----[SHA256]-----+
+```
+
+这里 -b 4096 让 RSA 密钥长度提升到 4096 位，随机图边框中的 4096 也印证了这一点。注释 work@example.com 出现在指纹行末尾，并且会被写进公钥文件末尾。
+
+**生成 ed25519 密钥**
+
+ed25519 位数固定，不需要 -b，-C 仍可用来加注释，生成速度通常比 RSA 快很多。
+
+```bash
+ssh-keygen -t ed25519 -C "web@example.com" -f ~/.ssh/id_ed25519 -N ""
+```
+
+输出：
+
+```
+Generating public/private ed25519 key pair.
+Your identification has been saved in /home/user/.ssh/id_ed25519
+Your public key has been saved in /home/user/.ssh/id_ed25519.pub
+The key fingerprint is:
+SHA256:FBIYIkLO5IaU06It+dJdbDRHMVu33uOJ7nfZw2qdemc web@example.com
+The key\u0027s randomart image is:
++--[ED25519 256]--+
+|+++ .ooo=.. .    |
+|O= o. o..= . .   |
+|oBo  o oo   .    |
+|= .   +.   . .   |
+| + . o  S   . o  |
+|. o .        o o |
+| .          . = +|
+|           . ..BE|
+|           .+++oo|
++----[SHA256]-----+
+```
+
+随机图边框显示 ED25519 256，说明这是 256 位的 ed25519 密钥。因为没有指定 -b，即使加上 -b 参数也不会改变这个位数。
+
+**查看公钥文件的内容**
+
+公钥文件只有一行，由算法名、一长串 base64 编码的密钥数据和末尾注释三部分组成。
+
+```bash
+cat ~/.ssh/id_rsa.pub
+```
+
+输出：
+
+```
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCcp+nddEpJdG7723/0ruKsytS1ELpBqlpO5RsmfrNVYd1Wnbqk9Z98jBCkfTzfquGvnPvZRLG7CRvPGNrBGw69TQm2KNCMO80Cf3ZajBT7KXUYrJM0Cph3roS2228GEir9sMrYYvErFZlwJLAfMqcXxcFWSm2osNAFReSXKPCdWTSQRXXXx2J/5yJUmr1jhHch0OLleftlnwIOImkEfaoq/4pwBTEboXd3wTEH9QLmlxEJAhhQPDmJAbgmE8hpDgyYoSlAoDYtyIS9SKJ9Y8gZG+qgLzI6/PtXs9I8D7336OIpx7fVytIjcJXjucfQ/Nf31R+U46jYwIsz9pTnHR8x demo@example.com
+```
+
+开头 ssh-rsa 是算法标识，中间那段可以安全复制给任何人，末尾 demo@example.com 是注释。复制公钥时应当整行复制，中间不要换行或插入空格。
+
+**查看密钥指纹与随机图**
+
+-l 显示指纹，-v 追加随机图，这是核对两把公钥是否一致的最常用方式。
+
+```bash
+ssh-keygen -lv -f ~/.ssh/id_rsa.pub
+```
+
+输出：
+
+```
+2048 SHA256:sk69gerWbXzjykFesc2dmNRX2PZimpoO61zBtPq3TvA demo@example.com (RSA)
++---[RSA 2048]----+
+|               o.|
+|             .. +|
+|          o . ..o|
+|         o B +oo.|
+|      . S B =+o. |
+|       B o +o    |
+|     .+oB .oE    |
+|    .+.o+O=..    |
+|   oo .oB=++o.   |
++----[SHA256]-----+
+```
+
+第一行的四个字段依次是密钥位数 2048、SHA256 指纹、注释 demo@example.com 和密钥类型 RSA。随机图让指纹有了可视形态，把两台机器上的输出并排一看就能判断是否相同。
+
+**从私钥导出公钥**
+
+当公钥文件丢失而私钥还在时，用 -y 从私钥重新推导出公钥。
+
+```bash
+ssh-keygen -y -f ~/.ssh/id_rsa
+```
+
+输出：
+
+```
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCcp+nddEpJdG7723/0ruKsytS1ELpBqlpO5RsmfrNVYd1Wnbqk9Z98jBCkfTzfquGvnPvZRLG7CRvPGNrBGw69TQm2KNCMO80Cf3ZajBT7KXUYrJM0Cph3roS2228GEir9sMrYYvErFZlwJLAfMqcXxcFWSm2osNAFReSXKPCdWTSQRXXXx2J/5yJUmr1jhHch0OLleftlnwIOImkEfaoq/4pwBTEboXd3wTEH9QLmlxEJAhhQPDmJAbgmE8hpDgyYoSlAoDYtyIS9SKJ9Y8gZG+qgLzI6/PtXs9I8D7336OIpx7fVytIjcJXjucfQ/Nf31R+U46jYwIsz9pTnHR8x
+```
+
+输出是标准 OpenSSH 单行公钥格式，与原公钥文件的区别只是末尾少了注释。要覆盖原公钥文件，可以用重定向把输出写回 ~/.ssh/id_rsa.pub。
+
+**修改已有私钥的口令**
+
+-p 配合 -f 指定私钥，-P 给出旧口令，-N 给出新口令，密钥本身不变。
+
+```bash
+ssh-keygen -p -f ~/.ssh/id_rsa -P "oldpass" -N "newpass"
+```
+
+输出：
+
+```
+Key has comment \u0027demo@example.com\u0027
+Your identification has been saved with the new passphrase.
+```
+
+第一行回显密钥的注释，第二行确认口令已经更新。因为公钥没有变化，已经安装到远端的公钥无需重新分发，以后使用私钥时改用新口令即可。
+
+**导出与导入 SECSH 格式公钥**
+
+-e 把公钥转成 SECSH 多行格式，-i 把它转回 OpenSSH 单行格式。
+
+```bash
+ssh-keygen -e -f ~/.ssh/id_rsa.pub
+ssh-keygen -i -f key_secsh.pub
+```
+
+输出：
+
+```
+---- BEGIN SSH2 PUBLIC KEY ----
+Comment: "2048-bit RSA, converted by user@host from OpenSSH"
+AAAAB3NzaC1yc2EAAAADAQABAAABAQCcp+nddEpJdG7723/0ruKsytS1ELpBqlpO5RsmfrNVYd1Wnbqk9Z98jBCkfTzfquGvnPvZRLG7CRvPGNrBGw69TQm2KNCMO80Cf3ZajBT7KXUYrJM0Cph3roS2228GEir9sMrYYvErFZlwJLAfMqcXxcFWSm2osNAFReSXKPCdWTSQRXXXx2J/5yJUmr1jhHch0OLleftlnwIOImkEfaoq/4pwBTEboXd3wTEH9QLmlxEJAhhQPDmJAbgmE8hpDgyYoSlAoDYtyIS9SKJ9Y8gZG+qgLzI6/PtXs9I8D7336OIpx7fVytIjcJXjucfQ/Nf31R+U46jYwIsz9pTnHR8x
+---- END SSH2 PUBLIC KEY ----
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQCcp+nddEpJdG7723/0ruKsytS1ELpBqlpO5RsmfrNVYd1Wnbqk9Z98jBCkfTzfquGvnPvZRLG7CRvPGNrBGw69TQm2KNCMO80Cf3ZajBT7KXUYrJM0Cph3roS2228GEir9sMrYYvErFZlwJLAfMqcXxcFWSm2osNAFReSXKPCdWTSQRXXXx2J/5yJUmr1jhHch0OLleftlnwIOImkEfaoq/4pwBTEboXd3wTEH9QLmlxEJAhhQPDmJAbgmE8hpDgyYoSlAoDYtyIS9SKJ9Y8gZG+qgLzI6/PtXs9I8D7336OIpx7fVytIjcJXjucfQ/Nf31R+U46jYwIsz9pTnHR8x
+```
+
+前半段是导出结果，以 BEGIN 与 END 两行包裹，注释单独占一行；后半段是导入结果，重新变成以 ssh-rsa 开头的单行。两次转换不改变密钥数据本身，用 -l 检查会得到相同的指纹。
+
+**查找 known_hosts 中的主机密钥**
+
+-F 按主机名检索已知主机文件，输出中带 # 的一行说明命中位置。
+
+```bash
+ssh-keygen -F example.com
+```
+
+输出：
+
+```
+# Host example.com found: line 1 
+example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGk9xQ2vB7nLp0WtYzR4sM8cJ1dH6fU3aKq9eZ5nR7 example.com
+```
+
+第一行指出记录在 known_hosts 的第 1 行，第二行是完整记录，字段依次为主机名、算法 ed25519 和公钥数据。如果主机用了非默认端口，检索时方括号形式如 [example.com]:2222。
+
+**移除 known_hosts 中的旧主机密钥**
+
+远程主机重装后密钥变化，先用 -R 清掉旧记录，下次连接会重新登记新密钥。
+
+```bash
+ssh-keygen -R example.com
+```
+
+输出：
+
+```
+# Host example.com found: line 1
+/home/user/.ssh/known_hosts updated.
+Original contents retained as /home/user/.ssh/known_hosts.old
+```
+
+第一行说明被删记录的位置，第二行确认文件已更新，第三行说明原内容被保留在 .old 备份里。如果担心误删，可以先查看备份文件再决定是否恢复。''',
   ),
   LinuxCommand(
     name: 'ssh',

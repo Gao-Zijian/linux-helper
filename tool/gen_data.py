@@ -26,6 +26,8 @@ CATEGORY_MAP = {
     '软件包管理':     ('package',   'commands_package.dart',   'packageCommands'),
     '系统服务':       ('service',   'commands_service.dart',   'serviceCommands'),
     'Shell 内建':    ('shell',     'commands_shell.dart',     'shellCommands'),
+    '系统监控与排障': ('monitor',   'commands_monitor.dart',   'monitorCommands'),
+    '编译与构建':     ('build',     'commands_build.dart',     'buildCommands'),
 }
 
 

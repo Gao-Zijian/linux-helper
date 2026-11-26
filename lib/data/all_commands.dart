@@ -12,6 +12,8 @@ import 'commands_user.dart';
 import 'commands_package.dart';
 import 'commands_service.dart';
 import 'commands_shell.dart';
+import 'commands_monitor.dart';
+import 'commands_build.dart';
 
 /// 全部 Linux 命令数据（离线内置，无需网络）
 final List<LinuxCommand> allCommands = [
@@ -28,6 +30,8 @@ final List<LinuxCommand> allCommands = [
   ...packageCommands,
   ...serviceCommands,
   ...shellCommands,
+  ...monitorCommands,
+  ...buildCommands,
 ];
 
 /// 命令总数
